@@ -2088,6 +2088,39 @@ describe('App, cache and hub', () => {
       m.app.stop();
     });
 
+    it('keeps the same list once, not at every question, and again when it is a while old or was cleared', async () => {
+      const clock = { token: 't', now: 1000 };
+      const m = make(clock);
+      m.hub.doc = snapshot([task('pub/a', { etag: 'e1' })]);
+      m.hub.areaList = [{ name: 'pub', data_class: 'public' }];
+      const again = async () => {
+        await m.app.refresh();
+        await new Promise((r) => setTimeout(r, 10));
+      };
+      await m.app.start(null);
+      await vi.waitFor(() => expect(m.saved.length).toBe(1));
+      await again();
+      await again();
+      expect(m.saved.length).toBe(1);
+      // A list that differs is kept at once.
+      m.hub.doc = snapshot([task('pub/a', { etag: 'e2' })], 'rev:2');
+      await again();
+      expect(m.saved.length).toBe(2);
+      // The age a start shows for the list stays true: after a while the confirmed list is written again.
+      clock.now += 6 * 60_000;
+      await again();
+      expect(m.saved.length).toBe(3);
+      expect(m.saved[2]?.savedAt).toBe(clock.now);
+      // Cleared (nothing may be kept for a moment), then the same list as before: it is not there, so it is written.
+      m.hub.areaList = [{ name: 'pub', data_class: 'private' }];
+      tell(m.app, 'classes');
+      await vi.waitFor(() => expect(m.cleared()).toBe(1));
+      m.hub.areaList = [{ name: 'pub', data_class: 'public' }];
+      tell(m.app, 'classes');
+      await vi.waitFor(() => expect(m.saved.length).toBe(4));
+      m.app.stop();
+    });
+
     it('lets go of the old classes when the new ones cannot be read, and reads them with the next list', async () => {
       const m = await readWithTwoAreas();
       const original = m.hub.areas.bind(m.hub);

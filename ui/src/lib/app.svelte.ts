@@ -601,6 +601,8 @@ export const FIRST_READ_RETRIES = 3;
 function isSlowRead(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 408 || error.status === 504);
 }
+/** The same list is written to the browser's cache again at most this often (`keepList`). */
+const KEEP_AGAIN_MS = 5 * 60_000;
 /** A failed first read of ai-desktop is asked again after 1 s, 2 s and 4 s, then at the next focus of the window. */
 const AI_DESKTOP_RETRIES = 3;
 const AI_DESKTOP_RETRY_MS = 1_000;
@@ -1438,6 +1440,8 @@ export class App {
   detail = $state.raw<Detail>({ state: 'none' });
   /** What the hub found in the text of the tasks for the words in the filter. */
   textSearch = $state.raw<{ query: string; result: SearchResult } | null>(null);
+  /** What was kept in the browser last (`keepList`); null: nothing, or it was cleared. */
+  #kept: { doc: Snapshot; etag: string | null; areas: readonly HubArea[]; hubVault: string | null; at: number } | null = null;
   /** When the list shown was saved, if it is from the cache and not yet confirmed. */
   cachedAt = $state<number | null>(null);
 
@@ -8215,6 +8219,26 @@ export class App {
     }
   }
 
+  /**
+   * Keep the list in the browser, unless exactly this one was kept a moment ago: the page asks again on every stream
+   * that opens and every focus, and "not modified" is the same list. Writing it once more would only make it likelier
+   * that a list is under way to the browser when the class of an area changes. After `KEEP_AGAIN_MS` it is written
+   * again, so that the age a start shows for it stays true.
+   */
+  private keepList(list: CachedList, doc: Snapshot): void {
+    const hubVault = this.vaultList?.active ?? null;
+    const last = this.#kept;
+    const sameList = last !== null && (last.doc === doc || (list.etag !== null && last.etag === list.etag));
+    if (sameList && last.areas === this.hubAreas && last.hubVault === hubVault && list.savedAt - last.at < KEEP_AGAIN_MS) return;
+    this.#kept = { doc, etag: list.etag, areas: this.hubAreas, hubVault, at: list.savedAt };
+    void this.env.cache.save({ ...list, hubVault });
+  }
+
+  private clearKept(): Promise<void> {
+    this.#kept = null;
+    return this.env.cache.clear();
+  }
+
   /** The classes of the areas, the cache, and the next task. */
   private async readBeside(): Promise<void> {
     void this.loadEngineLists();
@@ -8248,7 +8272,7 @@ export class App {
           // What is kept in the browser rests on the old classes too: it goes, and a list is kept again once they are read.
           if (moved && this.areasNewest === reading) {
             this.hubAreas = [];
-            void this.env.cache.clear();
+            void this.clearKept();
           }
           throw error;
         }
@@ -8257,8 +8281,8 @@ export class App {
       }
       const list = cacheableList(doc, this.etag, this.hubAreas, this.env.now());
       // The list is kept with the vault the hub reads, so that a start can tell a list of another vault.
-      if (list) void this.env.cache.save({ ...list, hubVault: this.vaultList?.active ?? null });
-      else void this.env.cache.clear();
+      if (list) this.keepList(list, doc);
+      else void this.clearKept();
     } catch {
       // No classes, no cache: nothing is written.
     }
@@ -8315,7 +8339,7 @@ export class App {
       return; // A hub that does not answer says nothing against the list.
     }
     if (cached.hubVault === undefined || now.name === cached.hubVault) return;
-    void this.env.cache.clear();
+    void this.clearKept();
     // Only while the cached list is what is shown: a list the hub sent meanwhile stays.
     if (this.cachedAt !== cached.savedAt) return;
     this.tasks = [];
@@ -8458,7 +8482,7 @@ export class App {
     try {
       done = await this.vaultsState.select(name, async () => {
         // The list that is cached belongs to the vault that was left.
-        await this.env.cache.clear();
+        await this.clearKept();
         // The page that loads next starts with what is kept for that vault; what is kept for this one stays.
         const scope = this.env.vaultScope;
         if (scope) return void safe(() => scope.next(name));
@@ -8497,7 +8521,7 @@ export class App {
     try {
       result = await this.vaultsState.move(name, path, async () => {
         // The list that is cached is the one of the old folder.
-        await this.env.cache.clear();
+        await this.clearKept();
       });
     } finally {
       if (result !== 'reread') this.switchingVault = false;
