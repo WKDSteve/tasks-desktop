@@ -54,3 +54,51 @@ for (const theme of ['light', 'dark'] as const) {
     }
   });
 }
+
+// A phone's width and a finger, then the keys alone: a long title wraps, nothing is wider than the page, and what the tile
+// names is as large as a finger and opens with a tap or Enter.
+test('today: the tile of the plans on a narrow window, by finger and by keys', async ({ newContext, baseURL }) => {
+  const roadmap = join(state().vault, 'lib.nvim', 'ROADMAP');
+  const plan = join(roadmap, 'plans', 'tile-e2e-narrow-t001.md');
+  const task = join(roadmap, 'tasks', 'tile-e2e-narrow-step-t001.md');
+  const title = 'Tile e2e narrow plan with a title that is longer than the window of a phone is wide';
+  const day = 'created: 2026-11-28\nupdated: 2026-11-28\n---\n\nInvented.\n';
+  writeFileSync(plan, `---\ntitle: ${title}\nstatus: doing\nareas: [lib.nvim]\nphase_order: []\n${day}`);
+  writeFileSync(task, `---\ntitle: Tile e2e narrow step t001\nstatus: open\nkind: task\nplan: lib.nvim/tile-e2e-narrow-t001\n${day}`);
+  try {
+    const context = await newContext({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true, locale: 'en-US', baseURL: baseURL! });
+    const page = await context.newPage();
+    await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
+    const row = page.locator('[data-tile="plans"] li[data-plan="lib.nvim/tile-e2e-narrow-t001"]');
+    const name = row.getByRole('button', { name: title });
+    const step = row.getByRole('button', { name: 'Tile e2e narrow step t001' });
+    const select = page.locator('label.plan-select select');
+
+    await page.goto('/#view=today');
+    await expect(step).toBeVisible({ timeout: 15_000 });
+    await row.scrollIntoViewIfNeeded();
+    if (process.env.SHOT_DIR) await page.locator('[data-tile="plans"]').screenshot({ path: join(process.env.SHOT_DIR, 'plans-narrow.png') });
+    for (const target of [name, step]) {
+      const box = (await target.boundingBox())!;
+      expect(box.height).toBeGreaterThanOrEqual(43.5);
+      expect(box.x + box.width).toBeLessThanOrEqual(360);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await expectAccessible(page, 'today with the plans, narrow');
+    await name.tap();
+    await expect(select).toHaveValue('lib.nvim/tile-e2e-narrow-t001');
+
+    await page.goto('/#view=today');
+    await expect(step).toBeVisible({ timeout: 15_000 });
+    await name.focus();
+    await page.keyboard.press('Tab');
+    await expect(step).toBeFocused();
+    await page.keyboard.press('Shift+Tab');
+    await expect(name).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(select).toHaveValue('lib.nvim/tile-e2e-narrow-t001');
+  } finally {
+    removeFile(task);
+    removeFile(plan);
+  }
+});
