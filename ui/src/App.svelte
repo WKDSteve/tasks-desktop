@@ -982,7 +982,7 @@
           <Lazy {app} load={loadInbox} />
         {:else if app.view === 'abnahme'}
           <Lazy {app} load={() => import('./views/AbnahmeView.svelte')} />
-        {:else if app.view === 'decisions'}
+        {:else if !__WEB_PAGE__ && app.view === 'decisions'}
           <Lazy {app} load={() => import('./views/DecisionsView.svelte')} />
         {:else if app.view === 'workorder'}
           <Lazy {app} load={() => import('./views/WorkOrderView.svelte')} />
@@ -1113,8 +1113,11 @@
   {#if !__WEB_PAGE__}
     <Lazy {app} when={app.managingVaults} load={() => import('./views/VaultsDialog.svelte')} onfailed={() => app.closeVaults()} />
   {/if}
-  <Lazy {app} when={app.agentFor !== null} load={() => import('./views/AgentDialog.svelte')} onfailed={() => app.closeAgent()} />
-  <Lazy {app} when={app.splitFor !== null} load={() => import('./views/SplitDialog.svelte')} onfailed={() => app.closeSplit()} />
+  <!-- They ask the ai-desktop of the hub's machine: the page opened from disk has none. -->
+  {#if !__WEB_PAGE__}
+    <Lazy {app} when={app.agentFor !== null} load={() => import('./views/AgentDialog.svelte')} onfailed={() => app.closeAgent()} />
+    <Lazy {app} when={app.splitFor !== null} load={() => import('./views/SplitDialog.svelte')} onfailed={() => app.closeSplit()} />
+  {/if}
   <Lazy {app} when={app.answer !== null} load={() => import('./views/AnswerDialog.svelte')} onfailed={() => app.closeAnswer()} />
   <Lazy {app} when={app.tagging !== null} load={() => import('./views/TagDialog.svelte')} onfailed={() => app.closeTagging()} />
 {/if}
