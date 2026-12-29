@@ -15,7 +15,7 @@ use tasks_hub::classes::AreaPolicy;
 use tasks_hub::engine::Engine;
 use tasks_hub::server::{start_with, Extras, HubStatus, Limits, ServerConfig, WatchConfig};
 use tasks_hub::store::RefreshOptions;
-use tasks_hub::time_export::TimeExport;
+use tasks_hub::time_export::{TimeExport, LOOK_EVERY};
 use tasks_hub::time_feed::TimeFeed;
 
 use crate::real_calendars::{copy_dir, engine, fixture, session};
@@ -280,7 +280,8 @@ async fn every_calendar_has_a_file_and_an_address_of_its_own_and_follows_the_vau
         }
         fetch_until(address, |t| unfolded(t).contains(LATER)).await;
         let file = out.join(format!("{word}.ics"));
-        let deadline = Instant::now() + Duration::from_secs(60);
+        // A change just after a look waits for the whole time to the next one, and the writing comes on top.
+        let deadline = Instant::now() + LOOK_EVERY + Duration::from_secs(60);
         while !unfolded(&std::fs::read_to_string(&file).unwrap()).contains(LATER) {
             assert!(Instant::now() < deadline, "{word}: the file did not follow");
             tokio::time::sleep(Duration::from_millis(200)).await;
