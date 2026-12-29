@@ -47,6 +47,7 @@ export const LOADS_WITH_VIEWS: Readonly<Record<string, string>> = {
   'engine_vars.': 'the dialog of the engine variables',
   'graph.': 'the graph of a plan',
   'inbox.': 'the inbox',
+  'keys.': 'the overview of the keys in the status bar',
   'intent.': 'the intent dialog',
   'mail_account.': 'the dialog of the mail account',
   'mark.': 'the marks and their legends in the views',

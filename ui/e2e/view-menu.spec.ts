@@ -411,3 +411,30 @@ test('the addresses of the merged views open the page on their inner tab', async
   await expectAccessible(page, 'the inner tabs, narrow');
   expect(problems).toEqual([]);
 });
+
+test('Keys and help stands last in the status bar of every view and shows the keys of the one that is open', async ({ page }) => {
+  await pair(page, '/#view=list');
+  const help = statusField(page, 'help');
+  const places: number[] = [];
+  for (const [view, words] of [['List', 'j / k move, o opens'], ['Board', 'h / l change the column'], ['Inbox', 'Priority']] as const) {
+    await goTo(page, view);
+    await expect(page.locator('footer [data-status]').last()).toHaveAttribute('data-status', 'help');
+    const button = help.getByRole('button', { name: 'Keys and help' });
+    places.push(Math.round((await button.boundingBox())!.x));
+    await button.click();
+    await expect(help).toContainText(`Keys of ${view}`);
+    await expect(help).toContainText(words);
+    await expect(help).toContainText('Palette: find a task or a command');
+    await expect(help).toContainText('Areas: 1 Tasks, 2 Plan');
+    // Above its button, not over it: a second click closes it.
+    const box = (await help.getByRole('group').boundingBox())!;
+    expect(box.y + box.height).toBeLessThanOrEqual((await button.boundingBox())!.y);
+    if (view === 'Board') await expectAccessible(page, 'the overview of the keys');
+    await page.keyboard.press('Escape');
+    await expect(help).not.toContainText(`Keys of ${view}`);
+  }
+  expect(new Set(places).size).toBe(1);
+  await help.getByRole('button', { name: 'Keys and help' }).click();
+  await help.getByRole('button', { name: 'Documentation ...' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+});

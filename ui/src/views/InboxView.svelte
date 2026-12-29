@@ -7,6 +7,7 @@
   import { contextTarget } from 'appkit-ui/contextmenu';
   import { taskTarget } from '../lib/context';
   import { markGesture } from '../lib/markDom';
+  import InboxKeys from './InboxKeys.svelte';
   import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import type { App } from '../lib/app.svelte';
@@ -20,8 +21,6 @@
 
   let { app }: { app: App } = $props();
   // What the keys write (see `triageKey`): shown as they are read, never worked out here.
-  const EFFORT_KEYS = [['a', 'XS'], ['s', 'S'], ['d', 'M'], ['f', 'L'], ['⇧F', 'XL']] as const;
-  const WHO_KEYS = [['m', 'me'], ['p', 'pair'], ['i', 'cdx']] as const;
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const rows = $derived(app.inbox);
@@ -72,19 +71,7 @@
         <p class="count" role="status">{t(rows.length === 1 ? 'inbox.count_one' : 'inbox.count', { n: rows.length })}</p>
       </div>
       <p class="about">{t('inbox.intro')}</p>
-      <ul class="keys" aria-label={t('inbox.keys.label')}>
-        <li><span class="kgroup">{t('inbox.keys.move')}</span><kbd translate="no">j</kbd><kbd translate="no">k</kbd></li>
-        <li><span class="kgroup">{t('inbox.keys.prio')}</span><kbd translate="no">1</kbd><kbd translate="no">2</kbd><kbd translate="no">3</kbd></li>
-        <li>
-          <span class="kgroup">{t('inbox.keys.effort')}</span>
-          {#each EFFORT_KEYS as [key, size] (size)}<span class="pair"><kbd translate="no">{key}</kbd>{size}</span>{/each}
-        </li>
-        <li>
-          <span class="kgroup">{t('inbox.keys.who')}</span>
-          {#each WHO_KEYS as [key, who] (who)}<span class="pair"><kbd translate="no">{key}</kbd>{t(`inbox.who.${who}` as Key)}</span>{/each}
-        </li>
-        <li><span class="kgroup">{t('inbox.keys.undo')}</span><kbd translate="no">u</kbd></li>
-      </ul>
+      <InboxKeys {app} />
     </header>
     <div class="rows">
       {#each drawn as task, i (task.id)}
@@ -181,41 +168,6 @@
     margin: 0.3rem 0 0.5rem;
     color: var(--muted);
     font-size: 0.85rem;
-  }
-  .keys {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.4rem 1.1rem;
-    font-size: 0.8rem;
-  }
-  .keys li {
-    display: flex;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .kgroup {
-    color: var(--muted);
-    margin-right: 0.1rem;
-  }
-  .pair {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.2rem;
-    margin-right: 0.2rem;
-  }
-  kbd {
-    font-family: var(--mono);
-    font-size: 0.75rem;
-    min-width: 1.4em;
-    text-align: center;
-    padding: 0.05rem 0.3rem;
-    background: var(--surface-2);
-    border: 1px solid var(--border);
-    border-bottom-width: 2px;
-    border-radius: var(--radius);
   }
   .area {
     display: flex;

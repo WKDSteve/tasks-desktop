@@ -476,6 +476,24 @@
       onselect: () => app.setView(view as View),
     })),
   );
+  /** The keys of the page for the overview in the status bar: from the tables `onKey` goes by, for what is offered. */
+  const pageKeys = $derived({
+    view: alone ? null : app.view,
+    name: alone ? t('peek.label') : shownLabel(app.view),
+    goes: [
+      ...Object.entries(keymap.chord.targets).flatMap(([key, view]) => (offered.has(view) ? [{ key, label: shownLabel(view) }] : [])),
+      // The areas in one line: the overview stays above the bar in a low window.
+      ...(rail.length === 0
+        ? []
+        : [
+            {
+              key: [rail[0]!, rail.at(-1)!].map((r) => areaKeyOf(r.id)).join('–'),
+              label: t('footer.areas', { areas: rail.map(({ id }) => `${areaKeyOf(id)} ${t(`shell.area.${id}`)}`).join(', ') }),
+            },
+          ]),
+    ],
+    ondocs: () => void openDocs(null),
+  });
   const tabOf = (view: string) => ({ label: entryLabel(view), hint: viewHint(view, true), href: placeOf(view) });
   /** The strip above the content; none in a window of one task or one card, which has nothing beside it. */
   const strip = $derived.by(() => {
@@ -890,7 +908,7 @@
 {/snippet}
 
 {#snippet status()}
-  {#if app.phase === 'ready'}<PageStatus {app} />{/if}
+  {#if app.phase === 'ready'}<PageStatus {app} keys={pageKeys} />{/if}
 {/snippet}
 
 <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>

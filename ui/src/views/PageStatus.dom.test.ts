@@ -38,7 +38,7 @@ async function page(doc: VaultSync, overrides: Parameters<typeof make>[0] = {}):
   await m.app.setLang('en');
   const target = document.createElement('div');
   document.body.append(target);
-  mounted = mount(PageStatus, { target, props: { app: m.app } });
+  mounted = mount(PageStatus, { target, props: { app: m.app, keys: { view: 'list', name: 'List', goes: [], ondocs: () => undefined } } });
   await settle();
   return m;
 }
@@ -68,7 +68,7 @@ describe('the status bar', () => {
     await vi.waitFor(() => expect(words('hub')).toBe('live'));
     expect(tone('hub')).toContain('ok');
     expect(words('vault')).not.toBe('');
-    expect([...document.querySelectorAll('[data-status]')].map((x) => x.getAttribute('data-status'))).toEqual(['vault', 'hub']);
+    expect([...document.querySelectorAll('[data-status]')].map((x) => x.getAttribute('data-status'))).toEqual(['vault', 'hub', 'help']);
     expect(told()).toBe('');
   });
 

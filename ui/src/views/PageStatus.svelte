@@ -1,3 +1,15 @@
+<script lang="ts" module>
+  /** What the page knows of its keys, for the field "Keys and help". */
+  export interface PageKeys {
+    /** The view whose keys hold now; null in a window of one task, where a view's keys do not reach. */
+    view: View | null;
+    name: string;
+    /** Where the keys after the prefix go: the views and areas that are offered. */
+    goes: readonly { key: string; label: string }[];
+    ondocs: () => void;
+  }
+</script>
+
 <script lang="ts">
   // The status bar of the page: the states that last (which vault, the connection, a vault behind its server, conflict
   // copies, old claims, a browser that cannot write), one field each, in the kit's bar. What a field means stands in the
@@ -5,14 +17,14 @@
   // on (the hub ended, folders that could not be read).
   import StatusBar from 'appkit-ui/StatusBar.svelte';
   import type { StatusField } from 'appkit-ui/shell';
-  import type { App } from '../lib/app.svelte';
+  import type { App, View } from '../lib/app.svelte';
   import { ago, translate, type Key } from '../lib/i18n';
   import { shownVault } from '../lib/vaultMenu';
   import { vaultSyncLines } from '../lib/vaultSync';
   import Lazy from './Lazy.svelte';
   import VaultSyncText from './VaultSyncText.svelte';
 
-  let { app }: { app: App } = $props();
+  let { app, keys }: { app: App; keys: PageKeys } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   /** A text with a number: one has its own words. */
   const counted = (key: 'footer.sync.behind' | 'footer.copies', n: number) => t(n === 1 ? `${key}_one` : key, { n });
@@ -73,6 +85,8 @@
         // Not told: its age changes with the clock, and nothing is lost by hearing it on the field.
         popover: claims,
       });
+    // Last at the far end, the same place in every view.
+    list.push({ id: 'help', label: t('footer.help'), text: t('footer.keys'), hint: t('footer.help.hint'), end: true, popover: help });
     return list;
   });
 </script>
@@ -82,6 +96,7 @@
 {#snippet behind()}<VaultSyncText {app} />{/snippet}
 {#snippet copied(close: () => void)}<Lazy {app} load={() => import('./SyncCopies.svelte')} extra={{ close }} />{/snippet}
 {#snippet claims()}<p class="status-text">{app.claimsFresh.text(app.lang)}</p>{/snippet}
+{#snippet help(close: () => void)}<Lazy {app} load={() => import('./KeysHelp.svelte')} extra={{ keys, close }} />{/snippet}
 
 <StatusBar {fields} />
 
