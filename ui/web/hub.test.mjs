@@ -110,6 +110,8 @@ test('a request the Rust hub refuses never reaches the engine', async () => {
     ['learn_notes?kind=video', 400, 'bad_query'],
     ['learn_notes?limit=501', 400, 'bad_query'],
     ['learn_evidence?competence=os', 400, 'bad_query'],
+    ['learn_questions?all=yes', 400, 'bad_query'],
+    ['learn_questions?include_done=1', 400, 'bad_query'],
     ['learn_history?since=2026-1-01', 400, 'bad_query'],
     ['learn_history?step=year', 400, 'bad_query'],
     ['competences?path=a/b', 400, 'bad_query'],
@@ -221,7 +223,7 @@ test('list_groups asks the engine\'s list for the sums by area with the words of
 });
 
 test('the reads of the tab Lernpläne pass their question to the engine of the same name', async () => {
-  const docs = { learn_next: '{"a":1}', learn_notes: '{"b":1}', learn_evidence: '{"c":1}', learn_history: '{"d":1}', competences: '{"e":1}' };
+  const docs = { learn_next: '{"a":1}', learn_notes: '{"b":1}', learn_evidence: '{"c":1}', learn_questions: '{"q":1}', learn_history: '{"d":1}', competences: '{"e":1}' };
   const h = hub(docs);
   const r = await h.get('learn_next?area=lib.nvim&machine=wsl&n=5&path=lib.nvim/lua');
   assert.equal(await r.text(), docs.learn_next, 'the bytes of the engine');
@@ -232,6 +234,7 @@ test('the reads of the tab Lernpläne pass their question to the engine of the s
   await h.get('learn_notes?q=%EF%BB%BF%20');
   await h.get('learn_notes?q=%EF%BB%BF%20Shell%20%EF%BB%BF');
   await h.get('learn_evidence?competence=ALL/os&include_done=1');
+  await h.get('learn_questions?areas=lib.nvim/ALL&path=lib.nvim/lua&all=1');
   await h.get('learn_history?since=2026-11-01&until=2026-11-22&step=week&area=lib.nvim');
   await h.get('competences?area=ALL');
   // several areas (the area filter of the page names more than one): the engine's list
@@ -246,6 +249,7 @@ test('the reads of the tab Lernpläne pass their question to the engine of the s
     ['learn_notes', { params: {} }],
     ['learn_notes', { params: { query: 'Shell' } }],
     ['learn_evidence', { params: { competence: 'ALL/os', include_done: true } }],
+    ['learn_questions', { params: { all: true, areas: ['lib.nvim', 'ALL'], paths: ['lib.nvim/lua'] } }],
     ['learn_history', { params: { since: '2026-11-01', until: '2026-11-22', step: 'week', area: 'lib.nvim' } }],
     ['competences', { params: { area: 'ALL' } }],
     ['learn_notes', { params: { areas: ['lib.nvim', 'ALL'] } }],

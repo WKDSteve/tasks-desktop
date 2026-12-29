@@ -13,7 +13,7 @@ export interface Rules {
   validTaskId(id: unknown): id is string;
 }
 
-export type LearnRead = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_history' | 'competences';
+export type LearnRead = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_questions' | 'learn_history' | 'competences';
 
 
 /** The most bytes of the search text of `learn_notes` (the engine's bound). */
@@ -138,6 +138,14 @@ export function learnRequest(rules: Rules, name: LearnRead, query: string): Para
         out['competence'] = competence;
       }
       return first(out, [area(rules, q, out), areas(rules, q, out), path(rules, q, out), done(q, out)]);
+    }
+    case 'learn_questions': {
+      const q = rules.parseQuery(query, ['area', 'areas', 'path', 'all']);
+      if (typeof q === 'string') return q;
+      const all = q.get('all');
+      if (all !== undefined && all !== '1') return 'all is 1 or absent';
+      if (all !== undefined) out['all'] = true;
+      return first(out, [area(rules, q, out), areas(rules, q, out), path(rules, q, out)]);
     }
     case 'learn_history': {
       const q = rules.parseQuery(query, ['since', 'until', 'step', 'area', 'areas', 'path']);

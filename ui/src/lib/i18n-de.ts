@@ -137,6 +137,7 @@ const de: Record<MainKey, string> = {
   'nav.paths': 'Lernpfade',
   'nav.pathmap': 'Kompetenzkarte',
   'nav.learnnext': 'Nächster Lernschritt',
+  'nav.learncards': 'Fragekarten',
   'nav.learntime': 'Lernzeit',
   'nav.learnnotes': 'Notizen & Quellen',
   'nav.learn': 'Übersicht',

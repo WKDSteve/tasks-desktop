@@ -80,6 +80,7 @@ const hintsEn = {
   'hint.form.paths.xp': 'The XP of this learning point, written as {xp=N} into its line. Filled in with its XP or a suggestion of the engine; empty removes them; Escape cancels.',
   'hint.item.nav.paths': 'The learning paths of the vault: a tree of learning points to tick as learned, seen or not applicable, with links and notes; a point can become a task of its own.',
   'hint.item.nav.learnnext': 'For every running learning path the next point to learn now, marked learned, seen or not applicable right here.',
+  'hint.item.nav.learncards': 'Answer the questions of the self checks yourself, then compare: those due today of all learning paths, one after the other.',
   'hint.item.nav.learntime': 'Planned against done hours per learning path, what is left and when it will be done.',
   'hint.item.nav.learnnotes': 'Search the notes, links and images of the points of all learning paths.',
   'hint.item.nav.learn': 'Your learning of a period at a glance, the next steps, the running paths.',

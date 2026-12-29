@@ -28,6 +28,7 @@ export const LEARN_SECTIONS: readonly { section: LearnSection; views: readonly L
     views: [
       { id: 'learn', needs: LEARN_NEEDS },
       { id: 'learnnext', needs: [...LEARN_NEEDS, 'learn_next'] },
+      { id: 'learncards', needs: [...LEARN_NEEDS, 'learn_questions'] },
     ],
   },
   {

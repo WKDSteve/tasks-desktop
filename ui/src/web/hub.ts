@@ -1574,6 +1574,7 @@ export function createWebHub(deps: HubDeps): WebHub {
       case 'learn_next':
       case 'learn_notes':
       case 'learn_evidence':
+      case 'learn_questions':
       case 'learn_history':
       case 'competences': {
         // The reads of the tab "Lernpläne" over all paths (`server/learn.rs` of the hub): the engine's documents.
@@ -2237,6 +2238,8 @@ export const OPS_ALLOWED = [
   'path_levels',
   // questions of the self check of a path added or taken out
   'path_questions',
+  // a question of a self check answered, known or not
+  'question_answer',
   // the XP of several points and the rewards of the levels of a path in one write
   'path_xp',
   // the head of a learning path (title, status, project, areas, links, icon, cover, tags)

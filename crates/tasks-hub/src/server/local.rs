@@ -136,7 +136,7 @@ mod tests {
         meetings meeting meeting/ics meeting/thumb meeting/transcript contacts time_entries worktime time_stats time_by_path \
         time_type_list calendars calendar_events calendar_released time_feed contact contacts_export checklists checklist asset media \
         chapters paths path task_tree milestone milestones learn_next learn_notes learn_evidence learn_history \
-        competences decisions meeting_parse ops estimate upload board promote_targets promote_across check_all \
+        learn_questions competences decisions meeting_parse ops estimate upload board promote_targets promote_across check_all \
         engine_vars control intent setup vault_sync repos repos/image repos/suggest repos/status brief phone_view \
         brief/mine repos/commits repos/save reminders/mail mail_account mail_password";
 

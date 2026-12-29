@@ -967,6 +967,8 @@
           <Lazy {app} load={() => import('./views/LearnView.svelte')} />
         {:else if app.view === 'learnnext'}
           <Lazy {app} load={() => import('./views/LearnNextView.svelte')} />
+        {:else if app.view === 'learncards'}
+          <Lazy {app} load={() => import('./views/LearnCardsView.svelte')} />
         {:else if app.view === 'learnstats'}
           <Lazy {app} load={() => import('./views/LearnStatsView.svelte')} />
         {:else if app.view === 'learntime'}

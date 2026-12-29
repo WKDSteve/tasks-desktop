@@ -542,6 +542,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("learn_next"), get(self::learn::learn_next))
         .route(&r("learn_notes"), get(self::learn::learn_notes))
         .route(&r("learn_evidence"), get(self::learn::learn_evidence))
+        .route(&r("learn_questions"), get(self::learn::learn_questions))
         .route(&r("learn_history"), get(self::learn::learn_history))
         .route(&r("competences"), get(self::learn::competences))
         .route(&r("decisions"), get(self::learn::decisions))

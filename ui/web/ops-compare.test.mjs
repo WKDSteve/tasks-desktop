@@ -109,6 +109,16 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     assert.equal(here, there, `the token to finish ${id}`);
     return here;
   };
+  /** The key of a question of a self check: both engines must name it alike. */
+  const questionKey = (id, text) => {
+    const params = { paths: [id], all: true };
+    const here = JSON.parse(web.call('learn_questions', JSON.stringify({ params }), { root: '/vault', today: TODAY }).text);
+    const there = JSON.parse(nvim('learn_questions', JSON.stringify(params)));
+    const key = here.items.find((q) => q.text === text)?.key;
+    assert.ok(key, `the question ${text} of ${id}`);
+    assert.equal(key, there.items.find((q) => q.text === text)?.key);
+    return key;
+  };
   const steps = [
     ['new with fields', () => ops({ op: 'new', area: 'lib.nvim', title: 'Compare new', fields: { prio: 2, effort: '0.5d', value: 4 }, body: 'Body text.\n' })],
     ['new between two tasks (a fraction of order)', () => ops({ op: 'new', area: 'lib.nvim', title: 'In between', fields: { order: 2.5 } })],
@@ -130,6 +140,9 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     // the questions of the self check: put in, one taken out again (what is left is read back and compared)
     ['path_questions (add)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', add: ['Was ist eine Metatable?', 'Wozu dient __index?'] }), 'changed'],
     ['path_questions (remove)', () => ops({ op: 'path_questions', id: 'lib.nvim/lua-lernen', remove: ['Wozu dient __index?'] }), 'changed'],
+    // a question answered, and the answer of the day replaced: one line in the series of the answers, the path untouched
+    ['question_answer (known)', () => ops({ op: 'question_answer', id: 'lib.nvim/lua-lernen', key: questionKey('lib.nvim/lua-lernen', 'Was ist eine Metatable?'), known: true }), 'changed'],
+    ['question_answer (changed the same day)', () => ops({ op: 'question_answer', id: 'lib.nvim/lua-lernen', key: questionKey('lib.nvim/lua-lernen', 'Was ist eine Metatable?'), known: false }), 'changed'],
     // XP and rewards in one write: the levels are named by their number as text, which the shim must not read as a list
     ['path_levels', () => ops({ op: 'path_levels', id: 'lib.nvim/lua-lernen', levels: { list: [{ threshold: 20, unit: 'xp' }, { threshold: 60, unit: 'xp' }] } }), 'changed'],
     ['path_xp (points and rewards)', () => ops({ op: 'path_xp', id: 'lib.nvim/lua-lernen', points: { meta: 40, cc: 20 }, rewards: { 1: 'Tee', 2: 'Kino' } }), 'changed'],
@@ -157,13 +170,21 @@ test('every kind of write answers and writes as nvim does on the same commit', {
     ['contact_set (a key changed, one removed)', () => ops({ op: 'contact_set', id: 'lib.nvim/rick-beispiel', patch: { role: 'Lead', org: null } })],
     ['contact_set refused (no mail address, and the answer names none)', () => ops({ op: 'contact_set', id: 'lib.nvim/rick-beispiel', patch: { emails: ['nope'] } })],
   ];
+  /**
+   * The bytes of a file (hex). A line of the answers to the self checks names the second it was written in (`at`), and
+   * the two engines write one after the other: only that is left out.
+   */
+  const bytes = (path, hex) =>
+    hex !== undefined && /\/answers-\d{4}-\d{2}\.jsonl$/.test(path)
+      ? Buffer.from(hex, 'hex').toString('utf8').replace(/"at":(?:"[^"]*"|\d+)/g, '"at":0')
+      : hex;
   const compare = (name, request) => {
     const here = web.call('ops', request, { root: '/vault', today: TODAY });
     const there = nvim('ops', request);
     assert.equal(mask(here.text), mask(there), `${name}: the answer differs`);
     const left = filesInVm(web.fs, '/vault');
     const right = filesOnDisk(nvimVault);
-    const differ = [...new Set([...Object.keys(left), ...Object.keys(right)])].filter((p) => left[p] !== right[p]);
+    const differ = [...new Set([...Object.keys(left), ...Object.keys(right)])].filter((p) => bytes(p, left[p]) !== bytes(p, right[p]));
     assert.deepEqual(differ, [], `${name}: files that differ between the web engine and nvim`);
     return JSON.parse(here.text);
   };

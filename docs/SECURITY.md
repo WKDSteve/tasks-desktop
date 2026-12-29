@@ -1895,10 +1895,10 @@ reason for an id of a released area (`device_refusal`, as for a path), and the e
 task of that area as well, where before it refused the id. The phone page offers it for paths only and reads no tree of
 a task; the area and the level (`change`) are those it has anyway, and no note and no XP are among its fields.
 
-## The reads of the tab Lernpläne (`learn_next`, `learn_notes`, `learn_evidence`, `learn_history`, `competences`)
+## The reads of the tab Lernpläne (`learn_next`, `learn_notes`, `learn_evidence`, `learn_questions`, `learn_history`, `competences`)
 
-Five data routes, each behind a session (in the security matrix). A paired phone has two of them, `learn_next` and
-`learn_history` (released at `read`, for its page Lernen); the other three refuse it before a handler runs. For a phone
+Six data routes, each behind a session (in the security matrix). A paired phone has two of them, `learn_next` and
+`learn_history` (released at `read`, for its page Lernen); the other four refuse it before a handler runs. For a phone
 the hub asks the engine for the series of the released areas alone (`areas`: the released ones of the areas the hub
 holds, narrowed to the `area` asked for; an area that is not released, or none known, is an empty list and asks for no
 path), so the sums, the learning days and the streak of the series are the engine's over what the phone may know,
@@ -1915,6 +1915,10 @@ engine searches with it as a plain part of a text, never as a pattern. The docum
 them; their labels, notes and texts are untrusted and drawn as text or through the kit's Markdown reader, an image only
 as an image, a link only `http://` or `https://`. `paths?levels=1` adds the levels of each path; a phone's cut
 (`device_cut::paths`) keeps only its listed fields, so it never sees them.
+
+The answer to a question of a self check is the operation `question_answer` (`id`, `key`, `known`) through `ops`; no phone
+may send it. It writes the series of the answers in the vault, never the path. What the person types as their own answer
+stays in the page and is sent nowhere.
 
 ## The ranges of the fields (`GET /api/tasks/enums`)
 

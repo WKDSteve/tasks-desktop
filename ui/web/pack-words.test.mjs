@@ -14,8 +14,13 @@ const source = async (file) => {
 };
 const url = (code) => `data:text/javascript;base64,${Buffer.from(code, 'utf8').toString('base64')}`;
 const load = (code) => import(url(code));
-/** The two objects of a file with both languages, whatever it exports. */
-const both = (code) => load(`${code.replace(/^import .*$/gm, '')}\nexport { en as __en, de as __de };`);
+/** The two objects of a file with both languages, whatever it exports; what it imports is a function that does nothing. */
+const both = (code) => {
+  const [en, de] = /^const EN\b/m.test(code) ? ['EN', 'DE'] : ['en', 'de'];
+  const names = [...code.matchAll(/^import \{([^}]*)\} from .*$/gm)].flatMap((m) => m[1].split(',').map((one) => one.trim().split(' as ').at(-1))).filter(Boolean);
+  const stubs = names.map((name) => `const ${name} = () => ({});`).join('\n');
+  return load(`${stubs}\n${code.replace(/^import .*$/gm, '')}\nexport { ${en} as __en, ${de} as __de };`);
+};
 
 test('a pair of files holds, packed, the texts of its sources', async () => {
   for (const { first, second } of WEB_DICTIONARIES.pairs) {
@@ -39,10 +44,14 @@ test('a pair of files holds, packed, the texts of its sources', async () => {
 test('a file with both languages holds, packed, the texts of its source', async () => {
   for (const file of WEB_DICTIONARIES.both) {
     const code = await source(file);
-    const packed = await both(packBoth(code, file, parseAst));
+    const text = packBoth(code, file, parseAst);
+    const packed = await both(text);
     const plain = await both(code);
     assert.deepEqual(packed.__en, plain.__en, file);
     assert.deepEqual(packed.__de, plain.__de, file);
+    assert.deepEqual(Object.keys(packed.__en), Object.keys(plain.__en), file);
+    // the point of the step: fewer bytes than as written
+    assert.ok(text.length < code.length, `${file} did not get smaller`);
   }
 });
 
@@ -50,6 +59,8 @@ test('a file that is not in the expected form fails instead of being guessed', (
   const pack = (code) => () => packBoth(code, 'x.ts', parseAst);
   assert.throws(pack("const en = { 'a': 'b' };"), /no top-level `const de/);
   assert.throws(pack("const de = { 'a': 'b' };\nconst en = { 'a': 'c' };"), /written before/);
+  assert.throws(pack("const EN = { 'a': 'b' };"), /no top-level `const DE/);
+  assert.throws(pack("const DE = { 'a': 'b' };\nconst EN = { 'a': 'c' };"), /written before/);
   assert.throws(pack("const en = { 'a': 'b', 'c': 'd' };\nconst de = { 'a': 'x' };"), /lacks 1 key/);
   assert.throws(pack("const en = { 'a': 'b' };\nconst de = { 'a': 'x', 'c': 'y' };"), /does not/);
   assert.throws(pack("const en = { 'a': 'b', 'a': 'c' };\nconst de = { 'a': 'x' };"), /twice/);

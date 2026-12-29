@@ -76,6 +76,7 @@ import type {
   Competences,
   Decisions,
   LearnEvidence,
+  LearnQuestions,
   LearnHistory,
   LearnNext,
   LearnNotes,
@@ -103,7 +104,7 @@ import { ClaimsFresh } from './claimsFresh.svelte';
 import { entryOf, patchOf, type TimeEntryForm, type TimeNear, type TimeOrigin } from './timeEntries';
 import { bookOf, FALLBACK_BOOK, isStudy, type TimeBook } from './timeTypes';
 import { expandAreas, isAreaGroup, NO_AREA, type AreaGroupInfo } from './areaGroups';
-import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, Op } from './api';
+import type { AssetAnswer, AssetOwner, ReportFileAnswer, FinishedQuery, LearnEvidenceQuery, LearnHistoryQuery, LearnNextQuery, LearnNotesQuery, LearnQuestionsQuery, Op } from './api';
 import { adoptOps, followUpOp, runAnswer, type Answer, type AnswerKind } from './agentAnswer';
 import { agentDashboardUrl } from './agentDashboard';
 
@@ -295,7 +296,7 @@ const RUN_HIDDEN_MS = 30_000;
 
 export type Phase = 'starting' | 'needs_pairing' | 'offline' | 'unavailable' | 'ready';
 export type Connection = 'live' | 'reconnecting' | 'offline';
-export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'machines' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup' | 'brief';
+export type View = 'today' | 'list' | 'board' | 'plan' | 'workorder' | 'inbox' | 'abnahme' | 'decisions' | 'cross' | 'tree' | 'meetings' | 'contacts' | 'lists' | 'calendar' | 'taskcalendar' | 'timeline' | 'worktime' | 'reminders' | 'stats' | 'statsareas' | 'statshistory' | 'statsfigures' | 'machines' | 'done' | 'views' | 'repos' | 'repostatus' | 'paths' | 'pathmap' | 'competences' | 'badges' | 'rewards' | 'evidence' | 'learn' | 'learnnext' | 'learncards' | 'learnstats' | 'learntime' | 'learnnotes' | 'reports' | 'references' | 'lookup' | 'brief';
 export type Theme = 'auto' | 'light' | 'dark';
 /** The blocks of the Today view that a person may hide. */
 export { ORDERED_TILES, TILES, type OrderedTile, type Tile } from './tiles-list';
@@ -2237,6 +2238,11 @@ export class App {
   /** The evidence of all learning paths (`tasks.learn_evidence`). */
   learnEvidence(query: LearnEvidenceQuery = {}, signal?: AbortSignal): Promise<LearnEvidence> {
     return this.env.hub.learnEvidence(query, signal);
+  }
+
+  /** The questions of the self checks one by one (`tasks.learn_questions`): which is due is the engine's (WEB-13). */
+  learnQuestions(query: LearnQuestionsQuery = {}, signal?: AbortSignal): Promise<LearnQuestions> {
+    return this.env.hub.learnQuestions(query, signal);
   }
 
   /** The series of the learning figures over a window (`tasks.learn_history`): every figure is the engine's. */

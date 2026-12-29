@@ -1,7 +1,7 @@
 // A build step of the web page (vite.config.ts): the dictionaries go into the one file with every key once, and short.
 //
-// A dictionary holds plain `'key': 'text'` entries, as `const en` and `const de` of one file, or as the object of one file
-// each (i18n-en.ts and i18n-de.ts). As written, every key is in the file twice. Here `en` becomes one string of its keys
+// A dictionary holds plain `'key': 'text'` entries, as `const en` and `const de` (or `EN` and `DE`) of one file, or
+// as the object of one file each (i18n-en.ts and i18n-de.ts). As written, every key is in the file twice. Here `en` becomes one string of its keys
 // (each written as what it does not share with the key before it) and one of its texts, `de` one string of its texts in
 // the order of those keys; the objects are built again when the script runs, before anything reads them. The source
 // stays as it is. The step is that of testing-desktop (ui/build/packWords.ts), with the two files of a pair added.
@@ -98,14 +98,18 @@ function second(file, table, keys, keysOf) {
 
 const put = (code, node, text) => code.slice(0, node.start) + text + code.slice(node.end);
 
-/** The code of a file that declares `const en` and, after it, `const de`, packed. `parse` gives the ESTree of it. */
+/**
+ * The code of a file that declares `const en` and, after it, `const de` (or `EN` and `DE`, as the words of a view do:
+ * lib/chunkTexts.ts), packed. `parse` gives the ESTree of it.
+ */
 export function packBoth(code, file, parse) {
   const program = parse(code);
-  const en = tableOf(file, program, 'en');
-  const de = tableOf(file, program, 'de');
-  if (de.node.start < en.node.end) return fail(file, '`de` is written before `en`');
+  const [enName, deName] = declared(program, 'EN') === null ? ['en', 'de'] : ['EN', 'DE'];
+  const en = tableOf(file, program, enName);
+  const de = tableOf(file, program, deName);
+  if (de.node.start < en.node.end) return fail(file, `\`${deName}\` is written before \`${enName}\``);
   // from the end: the place of `en` stays valid
-  return put(put(code, de.node, second(file, de, en.keys, 'en')), en.node, first(file, en));
+  return put(put(code, de.node, second(file, de, en.keys, enName)), en.node, first(file, en));
 }
 
 /** The code of the first file of a pair, packed, and its keys. */
@@ -121,8 +125,8 @@ export function packSecond(code, file, name, parse, keys, from) {
 }
 
 /**
- * The Vite plugin. `both`: files with `en` and `de`; `pairs`: `{ first: [file, name], second: [file, name] }`, files as
- * the end of a module id with `/`. The build fails when a file named was not part of it, so a moved file is noticed.
+ * The Vite plugin. `both`: files with `en` and `de` (or `EN` and `DE`); `pairs`: `{ first: [file, name], second: [file, name] }`,
+ * files as the end of a module id with `/`. The build fails when a file named was not part of it, so a moved file is noticed.
  *
  * @param {{ both: readonly string[], pairs: readonly { first: readonly [string, string], second: readonly [string, string] }[] }} what
  * @returns {import('vite').Plugin}
@@ -175,7 +179,39 @@ export function packWordsPlugin({ both, pairs }) {
 
 /** The dictionaries of the web page. */
 export const WEB_DICTIONARIES = Object.freeze({
-  both: ['src/lib/machinesTexts.ts'],
+  // Of the words of the views those that get smaller packed (a file of a few words does not).
+  both: [
+    'src/lib/machinesTexts.ts',
+    'src/lib/badgeTexts.ts',
+    'src/lib/competenceTexts.ts',
+    'src/lib/contactsIoTexts.ts',
+    'src/lib/contactsTexts.ts',
+    'src/lib/durationMarkTexts.ts',
+    'src/lib/evidenceTexts.ts',
+    'src/lib/exportAskTexts.ts',
+    'src/lib/foreignTexts.ts',
+    'src/lib/inkTexts.ts',
+    'src/lib/learnCardsTexts.ts',
+    'src/lib/learnNextTexts.ts',
+    'src/lib/learnNotesTexts.ts',
+    'src/lib/learnOverviewTexts.ts',
+    'src/lib/learnStatsTexts.ts',
+    'src/lib/learnTimeTexts.ts',
+    'src/lib/listsTexts.ts',
+    'src/lib/lookupTexts.ts',
+    'src/lib/meetingsTexts.ts',
+    'src/lib/milestoneReachedTexts.ts',
+    'src/lib/pathDraftTexts.ts',
+    'src/lib/pathMapTexts.ts',
+    'src/lib/pathSafetyTexts.ts',
+    'src/lib/reportsTexts.ts',
+    'src/lib/rewardTexts.ts',
+    'src/lib/timeExportTexts.ts',
+    'src/lib/viewTablesTexts.ts',
+    'src/lib/workOrderTexts.ts',
+    'src/lib/worktimeFigureTexts.ts',
+    'src/lib/worktimeTexts.ts',
+  ],
   pairs: [
     { first: ['src/lib/i18n-en.ts', 'en'], second: ['src/lib/i18n-de.ts', 'de'] },
     { first: ['src/lib/i18n-views-en.ts', 'viewsEn'], second: ['src/lib/i18n-views-de.ts', 'viewsDe'] },

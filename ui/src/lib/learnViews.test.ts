@@ -12,7 +12,7 @@ const caps = (...list: string[]) => (c: string) => list.includes(c);
 describe('learnViews', () => {
   it('names the views of the concept in its order and sections', () => {
     expect(LEARN_SECTIONS.map((s) => [s.section, s.views.map((v) => v.id)])).toEqual([
-      ['overview', ['learn', 'learnnext']],
+      ['overview', ['learn', 'learnnext', 'learncards']],
       ['paths', ['paths', 'pathmap', 'competences']],
       ['progress', ['learnstats', 'learntime', 'badges', 'rewards']],
       ['knowledge', ['evidence', 'learnnotes']],
@@ -34,7 +34,7 @@ describe('learnViews', () => {
   });
 
   it('leaves out a view whose capability is missing, and badges and rewards without their levels, xp or gamification', () => {
-    const every = caps('paths', 'path', 'learn_next', 'competences', 'path_hours', 'xp', 'paths_levels', 'path_reward', 'learn_evidence', 'learn_notes');
+    const every = caps('paths', 'path', 'learn_next', 'competences', 'path_hours', 'xp', 'paths_levels', 'path_reward', 'learn_evidence', 'learn_notes', 'learn_questions');
     expect(learnMenu({ can: every, gamification: true, built: ALL_VIEWS }).flatMap((s) => s.views)).toEqual(ALL_VIEWS);
     const off = learnMenu({ can: every, gamification: false, built: ALL_VIEWS });
     expect(off.find((s) => s.section === 'progress')?.views).toEqual(['learnstats', 'learntime']);

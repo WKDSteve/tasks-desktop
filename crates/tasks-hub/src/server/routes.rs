@@ -629,7 +629,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 67] = [
+pub(super) const OPS_ALLOWED: [&str; 68] = [
     "set",
     "new",
     "reorder",
@@ -704,6 +704,8 @@ pub(super) const OPS_ALLOWED: [&str; 67] = [
     "path_levels",
     // questions of the self check of a path added or taken out (capability `path_questions`)
     "path_questions",
+    // a question of a self check answered, known or not (capability `learn_questions`); not for devices
+    "question_answer",
     // a decision of a session answered (capability `decisions`); not for devices
     "decision_answer",
     // the XP of several points and the rewards of the levels of a path in one write (capability `path_xp`)

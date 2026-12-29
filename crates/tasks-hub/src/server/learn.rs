@@ -237,6 +237,25 @@ pub(super) fn learn_evidence_request(
     Ok(serde_json::Value::Object(request))
 }
 
+/// The question of `learn_questions` from the query (`area`, `areas`, `path`, `all`).
+pub(super) fn learn_questions_request(
+    query: Option<&str>,
+) -> Result<serde_json::Value, &'static str> {
+    let params = parse_query(query, &["area", "areas", "path", "all"])?;
+    let mut request = serde_json::Map::new();
+    take_area(&params, &mut request)?;
+    take_areas(&params, &mut request)?;
+    take_path(&params, &mut request)?;
+    match params.get("all").map(String::as_str) {
+        None => {}
+        Some("1") => {
+            request.insert("all".to_owned(), json!(true));
+        }
+        Some(_) => return Err("all is 1 or absent"),
+    }
+    Ok(serde_json::Value::Object(request))
+}
+
 /// The question of `learn_history` from the query (`since`, `until`, `step`, `area`, `areas`, `path`).
 pub(super) fn learn_history_request(
     query: Option<&str>,
@@ -437,6 +456,20 @@ pub(super) async fn learn_evidence(
     .await
 }
 
+/// `GET /api/tasks/learn_questions?area=&path=&all=1`: the questions of the self checks one by one, those due today or
+/// with `all` every one (`tasks.learn_questions`, capability `learn_questions`).
+pub(super) async fn learn_questions(
+    State(st): State<Arc<Shared>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    read(
+        &st,
+        Calls::LearnQuestions,
+        learn_questions_request(query.as_deref()),
+    )
+    .await
+}
+
 /// `GET /api/tasks/learn_history?since=&until=&step=&area=&path=`: the series of the learning figures over a window
 /// (`tasks.learn_history`, capability `learn_history`); for a phone over the released areas, cut.
 pub(super) async fn learn_history(
@@ -626,6 +659,24 @@ mod tests {
             learn_evidence_request(Some("include_done=yes")),
             Err("include_done is 1 or absent")
         );
+    }
+
+    #[test]
+    fn the_query_of_learn_questions_is_a_scope_and_all_or_is_refused() {
+        assert_eq!(learn_questions_request(None), Ok(json!({})));
+        assert_eq!(
+            learn_questions_request(Some("areas=lib.nvim/ALL&path=lib.nvim/lua&all=1")),
+            Ok(json!({ "areas": ["lib.nvim", "ALL"], "paths": ["lib.nvim/lua"], "all": true }))
+        );
+        assert_eq!(
+            learn_questions_request(Some("all=yes")),
+            Err("all is 1 or absent")
+        );
+        assert_eq!(
+            learn_questions_request(Some("path=lua")),
+            Err("path must be <area>/<slug>")
+        );
+        assert!(learn_questions_request(Some("include_done=1")).is_err());
     }
 
     #[test]

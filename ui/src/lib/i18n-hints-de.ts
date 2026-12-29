@@ -80,6 +80,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.paths.xp': 'Die XP dieses Lernpunkts, als {xp=N} in seine Zeile geschrieben. Vorausgefüllt mit seinen XP oder einem Vorschlag der Engine; leer entfernt sie; Escape bricht ab.',
   'hint.item.nav.paths': 'Die Lernpfade des Vaults: ein Baum aus Lernpunkten zum Abhaken als gelernt, angeschaut oder nicht zutreffend, mit Links und Notizen; ein Punkt lässt sich zur eigenen Task befördern.',
   'hint.item.nav.learnnext': 'Je laufendem Lernpfad der nächste Punkt, den du jetzt lernen kannst, gleich hier als gelernt, angeschaut oder nicht zutreffend markiert.',
+  'hint.item.nav.learncards': 'Die Fragen der Selbstchecks erst selbst beantworten, dann vergleichen: die heute fälligen aller Lernpfade, eine nach der anderen.',
   'hint.item.nav.learntime': 'Geplante gegen geleistete Stunden je Lernpfad, was übrig ist und wann er fertig ist.',
   'hint.item.nav.learnnotes': 'Notizen, Links und Bilder der Punkte aller Lernpfade durchsuchen.',
   'hint.item.nav.learn': 'Dein Lernen eines Zeitraums auf einen Blick, die nächsten Schritte, die laufenden Pfade.',

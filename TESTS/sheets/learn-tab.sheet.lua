@@ -12,7 +12,7 @@ local MORE = "[data-pop=more-views]"
 -- The views of the area (shellAreas.ts); which of them it offers is the engine's (its capabilities) and the switch of
 -- gamification. Those of ALWAYS need no capability of their own.
 local AREA_VIEWS =
-  "['learn','learnnext','paths','pathmap','competences','learnstats','learntime','badges','evidence','learnnotes']"
+  "['learn','learnnext','learncards','paths','pathmap','competences','learnstats','learntime','badges','evidence','learnnotes']"
 
 --- The ids of the views the links of `selector` lead to, in their order.
 ---@param selector string
