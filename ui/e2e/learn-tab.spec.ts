@@ -38,7 +38,7 @@ test('the area Learning: its tabs and the views under More, by keys, axe', async
   await expect(railItem(page, 'learning')).toHaveAttribute('aria-current', 'page');
   // In the order of the concept: what is next, the paths, the knowledge, the badges; only what the engine serves.
   const tabs = viewTabs(page).getByRole('tab');
-  await expect(tabs).toHaveText(['Overview', 'Next learning step', 'Learning paths', 'Competence map', 'Knowledge', 'Badges']);
+  await expect(tabs).toHaveText(['Overview', 'Next learning step', 'Question cards', 'Learning paths', 'Competence map', 'Knowledge', 'Badges']);
   await expect(viewTab(page, 'Competence map')).toHaveAttribute('href', /#view=pathmap/);
   await moreViews(page).click();
   const more = page.locator('[data-pop="more-views"]');
@@ -59,13 +59,14 @@ test('the area Learning: its tabs and the views under More, by keys, axe', async
   await page.keyboard.press('Home');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
   await expect(viewTab(page, 'Learning paths')).toBeFocused();
   await expect(page).toHaveURL(/#view=learntime/);
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view=paths/);
   await expect(viewTab(page, 'Learning paths')).toHaveAttribute('aria-selected', 'true');
   await expect(viewTab(page, 'Learning paths')).toBeFocused();
-  await expect(tabs).toHaveCount(6);
+  await expect(tabs).toHaveCount(7);
 
   // Another area and back: the area opens on the view left there.
   await goToArea(page, 'tasks');

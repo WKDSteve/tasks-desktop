@@ -63,6 +63,7 @@ export const AREAS: readonly Area[] = [
     views: [
       { id: 'learn' },
       { id: 'learnnext' },
+      { id: 'learncards' },
       { id: 'paths', side: true },
       { id: 'pathmap' },
       { id: 'evidence', side: true },

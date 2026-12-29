@@ -29,6 +29,7 @@ import type {
   History,
   Machines,
   LearnEvidence,
+  LearnQuestions,
   LearnHistory,
   LearnNext,
   LearnNotes,
@@ -242,6 +243,11 @@ export type Op =
   | { op: 'path_levels'; id: string; levels: LevelsSpec; if_match?: string }
   /** Questions added to `## Selbstcheck` of a path, or taken out again (capability `path_questions`): one of the two. */
   | { op: 'path_questions'; id: string; add?: string[]; remove?: string[]; if_match?: string }
+  /**
+   * Whether the question `key` of a self check was known (capability `learn_questions`); again on the same day replaces
+   * the answer. The path itself is not written.
+   */
+  | { op: 'question_answer'; id: string; key: string; known: boolean }
   /**
    * The XP of several points (by their key or `#<index>`) and the rewards of levels (by their number or `done`) of a path in
    * one write, all or nothing (capability `path_xp`); `''` takes a value away.
@@ -1883,6 +1889,11 @@ export class Hub extends HubClient<Snapshot> {
     return this.json<LearnEvidence>(`/api/tasks/learn_evidence${learnQuery(query)}`, signal ? { signal } : undefined);
   }
 
+  /** The questions of the self checks one by one, those due or with `all` every one (capability `learn_questions`). */
+  learnQuestions(query: LearnQuestionsQuery = {}, signal?: AbortSignal): Promise<LearnQuestions> {
+    return this.json<LearnQuestions>(`/api/tasks/learn_questions${learnQuery(query)}`, signal ? { signal } : undefined);
+  }
+
   /** The series of the learning figures over a window (capability `learn_history`). */
   learnHistory(query: LearnHistoryQuery = {}, signal?: AbortSignal): Promise<LearnHistory> {
     return this.json<LearnHistory>(`/api/tasks/learn_history${learnQuery(query)}`, signal ? { signal } : undefined);
@@ -1994,6 +2005,15 @@ export interface LearnEvidenceQuery {
   areas?: string;
   path?: string;
   include_done?: boolean;
+}
+
+/** The query of `learnQuestions`: an area, one path, every question instead of the due ones. */
+export interface LearnQuestionsQuery {
+  area?: string;
+  /** Several areas or area groups joined by `/` (no area name holds one). */
+  areas?: string;
+  path?: string;
+  all?: boolean;
 }
 
 /** The query of `learnHistory`: a window of days, its step, an area, one path. */

@@ -153,7 +153,7 @@ const VIEWS: readonly View[] = [
   'today', 'list', 'board', 'plan', 'workorder', 'inbox', 'abnahme', 'cross', 'tree', 'meetings', 'contacts', 'lists', 'calendar',
   'taskcalendar', 'timeline', 'worktime', 'reminders', 'stats', 'statsareas', 'statshistory', 'statsfigures', 'done',
   'views', 'repos', 'repostatus', 'paths', 'pathmap', 'competences', 'badges', 'rewards', 'evidence', 'learn',
-  'learnnext', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
+  'learnnext', 'learncards', 'learnstats', 'learntime', 'learnnotes', 'reports', 'references',
 ];
 const VIEW_BATCH = 6;
 const VIEW_WORDS = (lang: string) => new RegExp(`/assets/i18n-views-${lang}-[^/]+\\.js$`);

@@ -119,7 +119,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 60] = [
+static SPECS: [MethodSpec; 61] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -229,6 +229,9 @@ static SPECS: [MethodSpec; 60] = [
     MethodSpec::read("work_order", "tasks.work_order"),
     // What each machine did and does: finished tasks and the claims it works on (capability `machines`).
     MethodSpec::read("machines", "tasks.machines"),
+    // The questions of the self checks one by one with what was answered so far (capability `learn_questions`): the
+    // question cards of the tab "Lernpläne"; the answer is the operation `question_answer`. Never for a phone.
+    MethodSpec::read("learn_questions", "tasks.learn_questions"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -296,9 +299,10 @@ impl Calls {
     pub const Decisions: Method = Method::new(&SPECS[57]);
     pub const WorkOrder: Method = Method::new(&SPECS[58]);
     pub const Machines: Method = Method::new(&SPECS[59]);
+    pub const LearnQuestions: Method = Method::new(&SPECS[60]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 60] = [
+    pub const ALL: [Method; 61] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -359,6 +363,7 @@ impl Calls {
         Self::Decisions,
         Self::WorkOrder,
         Self::Machines,
+        Self::LearnQuestions,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -424,6 +429,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 60);
+        assert_eq!(Calls::ALL.len(), 61);
     }
 }

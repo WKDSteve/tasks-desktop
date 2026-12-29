@@ -639,7 +639,8 @@ over the tasks, not the paths):
   `GET /api/tasks/learn_next?area=&path=&machine=&n=` (what to learn next in every running path),
   `GET /api/tasks/learn_notes?q=&kind=note|link|image&area=&path=&include_done=1&limit=` (the notes, links and images of
   the points, the engine searches), `GET /api/tasks/learn_evidence?competence=&area=&path=&include_done=1` (the
-  evidence), `GET /api/tasks/learn_history?since=&until=&step=day|week|month&area=&path=` (the series of the learning
+  evidence), `GET /api/tasks/learn_questions?area=&path=&all=1` (the questions of the self checks one by one, those due
+  today or every one), `GET /api/tasks/learn_history?since=&until=&step=day|week|month&area=&path=` (the series of the learning
   figures) and `GET /api/tasks/competences?area=` (the fields of knowledge and their scale).
 
 A point is ticked, marked seen, dropped or blocked with `node_set`, made a task of its own with `promote` and taken
@@ -859,6 +860,16 @@ source of the point, its planned hours and XP; **Learned** marks it, **Seen…**
 first, **Open in the path** shows the point in the view of the paths. On a focused card `l`, `s` and `n` do the same and
 Enter opens it. A point under `{safety}` says so and asks before it is closed (in the view of the paths too); only a
 yes sends it. **Project** and **Machine** narrow the list (the engine leaves out what the machine does not take).
+
+The view **Learning plans › Question cards** (`#view=learncards`, an engine with `learn_questions`) asks the questions
+under `## Selbstcheck` of the learning paths, finished ones too, one card each. A card shows the question alone; answer it
+in your head or in the field (nothing of it is saved), then **Compare** (`Ctrl`+`Enter` in the field) shows what the author
+wrote below the question, or leads to the path when nothing is written there. Such an answer is indented and stands after
+a blank line: a line right below the question still belongs to the question and is shown with it. **Knew it** or
+**Did not know it** is written down, and the card says on which day the question comes again: a missed one the next day, a known one after a
+week, then four, then twelve. The choice can be changed on the same day, on the card (**Previous**) or later under
+**Answered today**. The questions due today come one after the other; the ones never answered are not due and are begun
+per path. A run left for the path goes on where it was. The engine decides what is due.
 
 The view **Learning plans › Learning time** (`#view=learntime`, an engine with `path_hours`) lists the paths that plan
 hours (`{h=N}`, `{h=N-M}`) or record them (`{done_h=N}`): planned, done, left, a bar of done against planned (more than

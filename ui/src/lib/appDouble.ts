@@ -37,7 +37,7 @@ import type { VaultSync } from './vaultSync';
 import { FALLBACK_BOOK } from './timeTypes';
 
 /** The reads of the tab "Lernpläne" over all paths, by the name of their route. */
-export type LearnReadName = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_history' | 'competences';
+export type LearnReadName = 'learn_next' | 'learn_notes' | 'learn_evidence' | 'learn_questions' | 'learn_history' | 'competences';
 
 /** One row of `tasks.activity` for the tests: a day (or the days `start`..`end`), created and finished. */
 export function activityRow(start: string, created: number, finished: number, end = start): ActivityRow {
@@ -894,6 +894,9 @@ export class FakeHub {
   }
   learnEvidence(query: unknown = {}) {
     return this.learnRead('learn_evidence', query);
+  }
+  learnQuestions(query: unknown = {}) {
+    return this.learnRead('learn_questions', query);
   }
   learnHistory(query: unknown = {}) {
     return this.learnRead('learn_history', query);

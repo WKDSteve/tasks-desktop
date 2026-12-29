@@ -136,6 +136,7 @@ const en = {
   'nav.paths': 'Learning paths',
   'nav.pathmap': 'Competence map',
   'nav.learnnext': 'Next learning step',
+  'nav.learncards': 'Question cards',
   'nav.learntime': 'Learning time',
   'nav.learnnotes': 'Notes & sources',
   'nav.learn': 'Overview',

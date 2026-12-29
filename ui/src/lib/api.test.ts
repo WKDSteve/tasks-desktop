@@ -75,6 +75,7 @@ describe('the reads of the tab Lernpläne', () => {
     await hub.learnNext({ machine: 'wsl', n: 3 });
     await hub.learnNotes({ q: 'shell' });
     await hub.learnEvidence();
+    await hub.learnQuestions({ path: 'lib/lua', all: true });
     await hub.learnHistory({ step: 'week' });
     await hub.competences({ area: 'ALL' });
     await hub.pathsWithLevels();
@@ -82,6 +83,7 @@ describe('the reads of the tab Lernpläne', () => {
       '/api/tasks/learn_next?machine=wsl&n=3',
       '/api/tasks/learn_notes?q=shell',
       '/api/tasks/learn_evidence',
+      '/api/tasks/learn_questions?path=lib/lua&all=1',
       '/api/tasks/learn_history?step=week',
       '/api/tasks/competences?area=ALL',
       '/api/tasks/paths?levels=1',
