@@ -22,6 +22,7 @@
   let doc = $state<ContactDocument | null>(null);
   let failed = $state<'gone' | 'failed' | null>(null);
   let asking = $state(false);
+  let removing = $state(false);
 
   const id = $derived(app.contactOpen);
   const c = $derived(doc?.contact ?? null);
@@ -33,7 +34,8 @@
     if (id === null && dialog.open) dialog.close();
   });
 
-  // Read the contact when it is opened, after each write (`app.writes`) and when the vault changed.
+  // Read the contact when it is opened, after each write (`app.writes`) and when the vault changed. Not while it is
+  // being deleted: the change of the vault can be told before the answer is there, and the file is gone by then (404).
   $effect(() => {
     const which = id;
     void app.writes;
@@ -44,6 +46,7 @@
       asking = false;
       return;
     }
+    if (removing) return;
     const abort = new AbortController();
     app
       .readContact(which, abort.signal)
@@ -62,7 +65,13 @@
   async function remove(): Promise<void> {
     if (!c) return;
     asking = false;
-    await deleteContact(app, c);
+    removing = true;
+    try {
+      await deleteContact(app, c);
+    } finally {
+      // refused: the page stays, and reads the contact as it is now
+      removing = false;
+    }
   }
 </script>
 

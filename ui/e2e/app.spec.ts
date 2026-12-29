@@ -7794,7 +7794,8 @@ test('a task of the overview is dropped on an area: the engine is asked first, a
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: /^Move \(becomes cascade\.nvim\/drop-move-e2e\)/ }).click();
   await expect.poll(() => existsSync(to)).toBe(true);
-  expect(existsSync(from)).toBe(false);
+  // the engine makes the new file first and takes the old one away after it
+  await expect.poll(() => existsSync(from)).toBe(false);
   // The way back is offered, as for every write.
   await expect(page.getByRole('status').getByRole('button', { name: 'Undo' })).toBeVisible();
   expect(await violations(page)).toEqual([]);
@@ -7840,7 +7841,8 @@ test('marked tasks dropped together on an area are moved in one batch, after the
   for (const slug of slugs) expect(existsSync(where('lib.nvim', slug))).toBe(true);
   await dialog.getByRole('button', { name: 'Move 2' }).click();
   await expect.poll(() => slugs.every((slug) => existsSync(where('cascade.nvim', slug)))).toBe(true);
-  for (const slug of slugs) expect(existsSync(where('lib.nvim', slug))).toBe(false);
+  // the engine makes the new file first and takes the old one away after it
+  await expect.poll(() => slugs.some((slug) => existsSync(where('lib.nvim', slug)))).toBe(false);
   expect(await violations(page)).toEqual([]);
   for (const slug of slugs) removeFile(where('cascade.nvim', slug));
 });
@@ -7867,7 +7869,8 @@ test('a task of the overview is given another area with the key m and a dialog, 
   expect(existsSync(from)).toBe(true);
   await confirm.click();
   await expect.poll(() => existsSync(to)).toBe(true);
-  expect(existsSync(from)).toBe(false);
+  // the engine makes the new file first and takes the old one away after it
+  await expect.poll(() => existsSync(from)).toBe(false);
   expect(await violations(page)).toEqual([]);
   removeFile(to);
 });

@@ -5,6 +5,7 @@
 // toasts never holds an address or a number. The engine's reading is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ApiError } from '../lib/api';
 import { make, snapshot } from '../lib/appDouble';
 import { formOfContact } from '../lib/contacts';
 import type { ContactEntry, Result } from '../lib/contract';
@@ -254,6 +255,31 @@ describe('the page of a contact', () => {
     ]);
     expect(toastText(m)).not.toContain(MAIL);
     expect(toastText(m)).not.toContain('gone@example.org');
+  });
+
+  it('does not read a contact again while it is being deleted, and does after a refusal', async () => {
+    const m = await boot([RICK]);
+    m.app.openContact('pub/rick');
+    const root = await show(ContactPage, m);
+    const reads = m.hub.contactReads.length;
+    const held = Promise.withResolvers<void>();
+    m.hub.holdOps = held.promise;
+    root.querySelector<HTMLButtonElement>('[data-contact-delete]')!.click();
+    await settle();
+    root.querySelector<HTMLButtonElement>('[data-contact-delete-yes]')!.click();
+    await settle();
+    // the file is gone and the vault says so, the answer of the write is still on its way
+    m.hub.contactItems = [];
+    m.app.snapshot = { ...m.app.snapshot!, rev: 'rev:deleted' };
+    await settle();
+    expect(m.hub.contactReads.length).toBe(reads);
+    expect(root.querySelector('[data-contact-failed]')).toBeNull();
+    m.hub.contactItems = [RICK];
+    m.hub.next_ops = new ApiError(500, 'internal', 'no');
+    held.resolve();
+    await settle();
+    expect(m.app.contactOpen).toBe('pub/rick');
+    expect(m.hub.contactReads.length).toBeGreaterThan(reads);
   });
 
   it('says that a contact is gone', async () => {
