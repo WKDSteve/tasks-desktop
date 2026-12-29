@@ -2,7 +2,7 @@
   // The filter bar: the search words, the quick filters (areas, status, who), the fold "More filters" with one choice
   // per further field, and the chips of what is on. It changes `app.filter`, the one filter of the page: the list and
   // the statistics show the same bar, and a change in one holds in the other. What only one view needs comes from that
-  // view: `extras` after the quick filters (the list: order, export), `moreExtras` inside the fold. The saved filters
+  // view: `moreExtras` inside the fold. The saved filters
   // (SavedFilters: load, save, delete) close the row in every view that shows the bar.
   import { tick, type Snippet } from 'svelte';
   import ClearSelect from 'appkit-ui/ClearSelect.svelte';
@@ -50,14 +50,12 @@
   let {
     app,
     searchBox = $bindable(null),
-    extras,
     moreExtras,
     moreOn = 0,
   }: {
     app: App;
     searchBox?: HTMLInputElement | null;
     /** What the view adds after the quick filters, in the same row. */
-    extras?: Snippet;
     /** What the view adds inside "More filters" (between the ranges and the days). */
     moreExtras?: Snippet;
     /** How many of the view's own choices in the fold are on: counted in its summary with the filters. */
@@ -243,7 +241,6 @@
       <span>{t('filter.hide_acceptance')}</span>
     </label>
   {/if}
-  {@render extras?.()}
   <SavedFilters {app} />
 </div>
 <details class="more" open={moreOpen} ontoggle={(e) => (moreOpen = e.currentTarget.open)}>

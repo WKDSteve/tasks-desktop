@@ -11,7 +11,6 @@
   import { tick, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { GroupField, View, ViewSelect } from '../lib/contract';
-  import ExportMenu from './ExportMenu.svelte';
   import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
@@ -25,6 +24,7 @@
   import Groups from 'appkit-ui/Groups.svelte';
   import GroupMatrix from 'appkit-ui/GroupMatrix.svelte';
   import BoardView from './BoardView.svelte';
+  import ViewOptions from './ViewOptions.svelte';
 
   /** `board`: the built-in view is shown, the board (columns by status, with its order, runs and finishing). */
   let { app, board = false }: { app: App; board?: boolean } = $props();
@@ -463,21 +463,7 @@
   {:else}
     <section class="open" aria-label={open.title} aria-busy={app.saving}>
       <h2 bind:this={heading} tabindex="-1">{open.title}</h2>
-      <div class="head">
-        <form class="rename" onsubmit={(e) => void rename(e, open)}>
-          <label data-hint={t('hint.form.views.title')}>
-            {t('views.form.title')}
-            <input
-              spellcheck="true"
-              bind:value={renaming}
-              maxlength="300"
-              readonly={app.readOnly && open.id !== DRAFT_ID}
-              {...invalidAttrs(incomplete.tried === 'rename' && cleanTitle(renaming) === null, 'views-rename-error')}
-            />
-          </label>
-          <FieldError id="views-rename-error" text={incomplete.tried === 'rename' && cleanTitle(renaming) === null ? t('form.name_required') : null} />
-          <button type="submit" disabled={app.locked}>{t('views.rename')}</button>
-        </form>
+      <ViewOptions {app}>
         <label data-hint={t('hint.form.views.group_by')}>
           {t('views.form.group_by')}
           <select
@@ -508,13 +494,28 @@
             </select>
           </label>
         {/if}
+      </ViewOptions>
+      <div class="head">
+        <form class="rename" onsubmit={(e) => void rename(e, open)}>
+          <label data-hint={t('hint.form.views.title')}>
+            {t('views.form.title')}
+            <input
+              spellcheck="true"
+              bind:value={renaming}
+              maxlength="300"
+              readonly={app.readOnly && open.id !== DRAFT_ID}
+              {...invalidAttrs(incomplete.tried === 'rename' && cleanTitle(renaming) === null, 'views-rename-error')}
+            />
+          </label>
+          <FieldError id="views-rename-error" text={incomplete.tried === 'rename' && cleanTitle(renaming) === null ? t('form.name_required') : null} />
+          <button type="submit" disabled={app.locked}>{t('views.rename')}</button>
+        </form>
         {#if open.id === DRAFT_ID}
           <button type="button" disabled={app.locked || making} onclick={() => saveDraft(open)}>{t('views.save_draft')}</button>
           <button type="button" onclick={() => void saved.remove(open)}>{t('views.discard')}</button>
         {:else}
           <button type="button" class="danger" disabled={app.locked} onclick={() => void saved.remove(open)}>{t('views.delete')}</button>
         {/if}
-        <ExportMenu {app} />
       </div>
       {#if open.id === DRAFT_ID}<p class="note">{t('views.draft')}</p>{/if}
       <p class="muted">{t('views.selection', { what: selectionText(open) })}{open.id === DRAFT_ID ? '' : ` · ${open.id}`}</p>

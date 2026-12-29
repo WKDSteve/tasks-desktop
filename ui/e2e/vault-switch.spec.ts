@@ -1,3 +1,4 @@
+import { expectOrder } from './menu';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { freePort } from 'appkit-web/e2e-node';
@@ -27,7 +28,6 @@ test('the view, the order and the filter of a vault do not go along to another o
     if ((m.type() === 'error' || m.type() === 'warning') && !isMachineFault(m.text())) problems.push(`${m.type()}: ${m.text()}`);
   });
   const heading = page.getByRole('heading', { level: 1 });
-  const order = page.locator('select[data-sort]');
   /** Choose a vault in the menu Project and wait for the page that loads again for it, on the view it opens. */
   const choose = async (label: RegExp, name: string, opens: string): Promise<void> => {
     const loaded = page.waitForEvent('load', { timeout: 30_000 });
@@ -48,7 +48,7 @@ test('the view, the order and the filter of a vault do not go along to another o
     });
     await page.goto(linkOf(config, port));
     await expect(heading).toHaveText('List', { timeout: 15_000 });
-    await expect(order).toHaveValue('roi');
+    await expectOrder(page, 'roi');
     await expect.poll(() => vaultPref(page, 'sort')).toBe('roi');
     expect(await page.evaluate(() => localStorage.getItem('tasks-desktop.sort'))).toBeNull();
     await page.getByRole('button', { name: /^Status/ }).click();
@@ -72,14 +72,14 @@ test('the view, the order and the filter of a vault do not go along to another o
     await expect(page).toHaveTitle('Tasks - vault-second');
     expect(new URL(page.url()).hash).not.toMatch(/sort=|filter=/);
     await page.goto(`http://127.0.0.1:${port}/#view=list`);
-    await expect(order).toHaveValue('default');
+    await expectOrder(page, 'default');
     await expect(page.locator('button.row')).toHaveCount(1, { timeout: 15_000 });
     await expect(page.locator('button.row')).toContainText('Solo s001');
     expect(await vaultPref(page, 'filter')).not.toContain('"open"');
 
     await choose(/\(main\)$/, 'main', 'List');
     await expect(page).toHaveTitle(first);
-    await expect(order).toHaveValue('roi');
+    await expectOrder(page, 'roi');
     expect(await vaultPref(page, 'filter')).toContain('"open"');
     expect(problems).toEqual([]);
   } finally {

@@ -21,8 +21,8 @@
   import MarksNote from './MarksNote.svelte';
   import { markGesture } from '../lib/markDom';
   import FoldButton from './FoldButton.svelte';
-  import ExportMenu from './ExportMenu.svelte';
   import { allButtonFold, foldOf, withAll, withFold } from '../lib/fold';
+  import ViewOptions from './ViewOptions.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) =>
@@ -225,6 +225,17 @@
 </script>
 
 <div class="wrap">
+  <ViewOptions {app}>
+    <span class="foldall">
+      <FoldButton
+        lang={app.lang}
+        fold={allFold}
+        what={t('fold.all_columns')}
+        onfold={(next) => app.setFolds('board', withAll(app.folds.board, [...COLUMNS], next))}
+      />
+      <span>{t('view_options.fold_columns')}</span>
+    </span>
+  </ViewOptions>
   <FilterNote {app} />
   <MarksNote {app} />
   <p class="count">
@@ -267,15 +278,6 @@
       >
         {t('board.done')}
       </div>
-    <div class="foldall">
-      <ExportMenu {app} />
-      <FoldButton
-        lang={app.lang}
-        fold={allFold}
-        what={t('fold.all_columns')}
-        onfold={(next) => app.setFolds('board', withAll(app.folds.board, [...COLUMNS], next))}
-      />
-    </div>
     <!-- A board that scrolls and holds no card (a filter hid them all) has nothing to focus: it takes the focus itself. -->
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="board" role="group" aria-label={t('nav.board')} style:grid-template-columns={columnsTemplate} tabindex={COLUMNS.every((c) => visible(c).length === 0) ? 0 : undefined}>
@@ -533,7 +535,6 @@
   }
   .foldall {
     display: flex;
-    justify-content: flex-end;
     align-items: center;
     gap: 0.5rem;
   }

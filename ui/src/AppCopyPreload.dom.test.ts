@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
-// The menus of the menu bar that copy an export as rich text or with the links written out load the copy kit as they
-// open (App.preloadCopy): a browser such as Safari takes a write to the clipboard only close to the click, not after a
-// part of the page was fetched first. Project has the export entries, View, Plan and Check its submenu Export.
+// The button Export copies as rich text or with the links written out: it loads the copy kit as it opens
+// (App.preloadCopy), for a browser such as Safari takes a write to the clipboard only close to the click, not after a
+// part of the page was fetched first.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from './App.svelte';
@@ -31,17 +31,19 @@ async function start(): Promise<ReturnType<typeof make>> {
   return made;
 }
 
-const open = (id: string): void => {
-  document.querySelector<HTMLButtonElement>(`button.mb-trigger[data-for="${id}"]`)!.click();
-  flushSync();
-};
-
-it('the menu Project loads the copy kit as it opens', async () => {
+it('the button Export loads the copy kit as it opens, and stands only where the view has something to export', async () => {
   const { app } = await start();
   expect(app.phase).toBe('ready');
+  const button = () => document.querySelector<HTMLButtonElement>('[data-pop="export"] > button');
+  app.setView('today');
+  flushSync();
+  expect(button()).toBeNull();
+  app.setView('list');
+  flushSync();
   const preload = vi.spyOn(app, 'preloadCopy');
   expect(preload).not.toHaveBeenCalled();
-  open('project');
-  expect(document.querySelector('[role="menu"][data-menu="project"]')).not.toBeNull();
+  button()!.click();
+  flushSync();
+  expect(document.querySelector('[data-export="menu.copy_md_html"]')).not.toBeNull();
   expect(preload).toHaveBeenCalled();
 });

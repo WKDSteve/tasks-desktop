@@ -1,6 +1,6 @@
 // The frame of the page from the tests: an area in the rail, a tab of it, a view under "More", an inner tab; and the
 // menu bar, which holds actions only (`ui/src/lib/shellAreas.ts` says which view stands where).
-import type { Locator, Page } from '@playwright/test';
+import { expect, type Locator, type Page } from '@playwright/test';
 
 export type Area = 'tasks' | 'plan' | 'review' | 'office' | 'lists' | 'documents' | 'learning';
 
@@ -77,7 +77,37 @@ export async function goTo(page: Page, item: string, area?: Area): Promise<void>
   if (family) await innerTabs(page).getByRole('link', { name: oneOf(INNER[family]!.find((all) => all.includes(item))!) }).click();
 }
 
-/** Open the menu that exports what the view shown draws: as a file, on the clipboard or on paper. */
-export async function openExportMenu(page: Page): Promise<void> {
-  await menuTab(page, ['Project', 'Projekt']).click();
+/** The button at the end of the tabs that exports what the view shown draws: as a file, on the clipboard or on paper. */
+export const exportButton = (page: Page): Locator => page.locator('[data-pop="export"] > button');
+
+/** The entries of that button while it is open. */
+export const exportEntries = (page: Page): Locator => page.getByRole('group', { name: 'Ways to export' });
+
+/** Export what the view shown draws, by the name of the entry. */
+export async function exportAs(page: Page, name: string): Promise<void> {
+  await exportButton(page).click();
+  await exportEntries(page).getByRole('button', { name, exact: true }).click();
 }
+
+/** Open "View options" (nothing to press when it is open): how the view shown groups, orders and draws. */
+export async function openViewOptions(page: Page): Promise<Locator> {
+  const button = page.locator('[data-pop="view-options"] > button');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+  return page.getByRole('group', { name: /^(View options|Ansichtsoptionen)$/ });
+}
+
+/** Do something in "View options" and close it again. */
+export async function inViewOptions(page: Page, act: (options: Locator) => Promise<unknown>): Promise<void> {
+  const options = await openViewOptions(page);
+  await act(options);
+  await page.locator('[data-pop="view-options"] > button').press('Escape');
+  await expect(options).toHaveCount(0);
+}
+
+/** Choose the order of the list. */
+export const setOrder = (page: Page, order: string | { label: string }): Promise<void> =>
+  inViewOptions(page, (options) => options.locator('select[data-sort]').selectOption(order));
+
+/** The order of the list is `order`. */
+export const expectOrder = (page: Page, order: string): Promise<void> =>
+  inViewOptions(page, (options) => expect(options.locator('select[data-sort]')).toHaveValue(order));

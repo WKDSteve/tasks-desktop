@@ -1,222 +1,88 @@
 <script lang="ts">
-  // The button Export of a view that shows tasks: what the view draws (or the marked tasks), as a file or on the
-  // clipboard. The same entries are in the View menu and the palette; this one is where the tasks are.
-  import { flushSync } from 'svelte';
-  import type { App } from '../lib/app.svelte';
+  // The button Export at the end of the tabs: what the view shows (or the marked tasks), as a file, on the clipboard or
+  // for the printer. The one place for it; the palette has the same entries.
   import type { CopyFormat } from 'appkit-ui/copy';
-  import { MARKDOWN_COPIES } from '../lib/copyAs';
+  import Pop from 'appkit-ui/Pop.svelte';
+  import type { App } from '../lib/app.svelte';
   import type { ExportFormat } from '../lib/export';
+  import { exportWord } from '../lib/exportWord';
   import { translate, type Key } from '../lib/i18n';
-  import { tooltip } from 'appkit-ui/tooltip';
 
   let { app }: { app: App } = $props();
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
-  const FORMATS: readonly [ExportFormat, string][] = [
-    ['csv', 'CSV'],
-    ['json', 'JSON'],
-    ['markdown', 'Markdown'],
+  /** The word of an entry: the view's own where it gives tables instead of tasks (`ViewTables.label`). */
+  const word = (key: Key): string => exportWord(app, key, t);
+
+  type Entry = readonly [word: Key, hint: Key, run: () => unknown];
+  const out = (key: Key, format: ExportFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): Entry => [
+    key,
+    `hint.item.${key}` as Key,
+    () => app.exportView(format, how, as),
   ];
-
-  let open = $state(false);
-  let details: HTMLDetailsElement | undefined = $state();
-  let summary: HTMLElement | undefined = $state();
-  let popup: HTMLDivElement | undefined = $state();
-  /** Where the popup stands in the window: fixed, so that a block that scrolls (a sized list) does not cut it. */
-  let place = $state<{ left: number; top: number } | null>(null);
-
-  /** The space kept between the popup and the edge of the window, and between the popup and its button. */
-  const EDGE = 8;
-  const GAP = 4;
-
-  /**
-   * Put the popup under its button, its right edge at the button's, kept inside the window (a button at the left of a
-   * narrow window); above the button when there is no room below and there is above. Where neither side has room (a
-   * short window, a large zoom) it is held inside the window and scrolls in itself (its height is at most the window's).
-   */
-  function placePopup(): void {
-    if (!open || !summary || !popup) return;
-    const button = summary.getBoundingClientRect();
-    const { offsetWidth: w, offsetHeight: h } = popup;
-    const { clientWidth, clientHeight } = document.documentElement;
-    const left = Math.max(EDGE, Math.min(button.right - w, clientWidth - EDGE - w));
-    const below = button.bottom + GAP;
-    const above = button.top - GAP - h;
-    const wanted = below + h > clientHeight - EDGE && above >= EDGE ? above : below;
-    place = { left, top: Math.max(EDGE, Math.min(wanted, clientHeight - EDGE - h)) };
-  }
+  const entries = $derived<readonly Entry[]>([
+    out('menu.save_csv', 'csv', 'save'),
+    out('menu.save_json', 'json', 'save'),
+    out('menu.save_md', 'markdown', 'save'),
+    out('menu.copy_csv', 'csv', 'copy'),
+    out('menu.copy_json', 'json', 'copy'),
+    // Markdown as it is, as rich text, or with the links written out (lib/copyAs.ts).
+    out('menu.copy_md', 'markdown', 'copy'),
+    out('menu.copy_md_html', 'markdown', 'copy', 'html'),
+    out('menu.copy_md_plain', 'markdown', 'copy', 'plain'),
+    ['menu.print_view', 'hint.item.menu.print_view', () => app.printView()],
+    ...(app.canPng ? ([['export.png', 'hint.item.menu.png', () => app.pngView()]] as const) : []),
+  ]);
 
   /**
-   * A scroll elsewhere (of the page, of a sized list) closes the popup: its button goes with the scroll and may be gone
-   * behind the edge of its block, the popup would stand alone. A scroll of the popup itself is its own.
+   * The copies as rich text and with the links written out need the kit: loaded as the list opens, so the press on an
+   * entry writes at once (a browser such as Safari takes a write only close to the press).
    */
-  function closeOnScroll(e: Event): void {
-    if (open && popup && !(e.target instanceof Node && popup.contains(e.target))) open = false;
-  }
-
-  // While it is open the popup follows its button: a change of the window's size, or a button that moved without a
-  // scroll (a banner that comes above the view), places it again - the button's place is read once a frame.
-  $effect(() => {
-    // the copies as rich text and with the links written out need the kit: loaded as the popup opens
-    if (open) void app.preloadCopy().catch(() => undefined);
-  });
-  $effect(() => {
-    if (!open) {
-      place = null;
-      return;
-    }
-    placePopup();
-    let seen = '';
-    let frame = requestAnimationFrame(function follow() {
-      const r = summary?.getBoundingClientRect();
-      const now = r ? `${r.left} ${r.top} ${r.right} ${r.bottom}` : '';
-      if (seen !== '' && now !== seen) placePopup();
-      seen = now;
-      frame = requestAnimationFrame(follow);
-    });
-    window.addEventListener('scroll', closeOnScroll, true);
-    window.addEventListener('resize', placePopup);
-    return () => {
-      cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', closeOnScroll, true);
-      window.removeEventListener('resize', placePopup);
-    };
-  });
-
-  /** Run one entry; the popup closes and the focus goes back to the button that opened it. */
-  function run(format: ExportFormat, how: 'save' | 'copy', as: CopyFormat = 'raw'): void {
-    open = false;
-    summary?.focus();
-    void app.exportView(format, how, as);
-  }
-
-  /**
-   * The page for the printer: the popup closes first and is drawn closed (the dialog blocks the page until it is done,
-   * and would stand over the open popup otherwise).
-   */
-  function png(): void {
-    open = false;
-    void app.pngView();
-  }
-
-  function print(): void {
-    flushSync(() => (open = false));
-    summary?.focus();
-    app.printView();
-  }
-
-  /**
-   * Escape closes the popup and gives the focus back to its button. The key is marked as taken (the page does not
-   * also take the selection away), but goes on: the kit's hint, on the document, closes on it too.
-   */
-  function closeOnEscape(e: KeyboardEvent): void {
-    if (e.key !== 'Escape' || !open) return;
-    e.preventDefault();
-    open = false;
-    summary?.focus();
-  }
-
-  /** A press or a focus elsewhere closes the popup: it would cover the rows below it. */
-  function closeOutside(e: Event): void {
-    if (open && details && e.target instanceof Node && !details.contains(e.target)) open = false;
+  function ready(_: HTMLElement): void {
+    void app.preloadCopy().catch(() => undefined);
   }
 </script>
 
-<svelte:document onpointerdown={closeOutside} onfocusin={closeOutside} />
-
-<details class="export" bind:open bind:this={details}>
-  <!-- No hint while it is open: it would lie over the entries and catch their clicks (ChoiceMenu.svelte). -->
-  <summary bind:this={summary} aria-label={t('export.label')} use:tooltip={open ? '' : t('export.hint')} onkeydown={closeOnEscape}>
-    <span aria-hidden="true">⤓</span> {t('export.button')}
-  </summary>
-  <div
-    class="popup"
-    role="group"
-    aria-label={t('export.choices')}
-    bind:this={popup}
-    class:placed={place !== null}
-    style:left={place ? `${place.left}px` : undefined}
-    style:top={place ? `${place.top}px` : undefined}
-  >
-    {#each FORMATS as [format, name] (format)}
-      <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={() => run(format, 'save')}
-        >{t('export.save', { format: name })}</button
-      >
-    {/each}
-    {#each FORMATS as [format, name] (format)}
-      <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={() => run(format, 'copy')}
-        >{t('export.copy', { format: name })}</button
-      >
-    {/each}
-    <!-- Markdown also as rich text and with the links written out (lib/copyAs.ts); as it is stands above. -->
-    {#each MARKDOWN_COPIES.filter((c) => c.as !== 'raw') as copy (copy.as)}
-      <button type="button" disabled={app.phase !== 'ready'} data-copy-md={copy.as} onkeydown={closeOnEscape} onclick={() => run('markdown', 'copy', copy.as)}
-        >{t('export.copy', { format: t(copy.format) })}</button
-      >
-    {/each}
-    <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={print}>{t('export.print')}</button>
-    {#if app.canPng}
-      <button type="button" disabled={app.phase !== 'ready'} onkeydown={closeOnEscape} onclick={png}>{t('export.png')}</button>
-    {/if}
-  </div>
-</details>
+<Pop label={t('export.choices')} hint={app.ownTables ? '' : t('export.hint')} name="export" kind="strip-button">
+  {#snippet button()}<span aria-hidden="true">⤓</span><span class="strip-word">{t('export.button')}</span>{/snippet}
+  {#snippet children(shut)}
+    <div class="entries" use:ready>
+      {#each entries as [name, hint, run] (name)}
+        <button
+          type="button"
+          data-export={name}
+          data-hint={word(hint)}
+          onclick={() => {
+            // The dialog of the printer blocks the page: the list is gone before it.
+            shut();
+            void run();
+          }}>{word(name)}</button
+        >
+      {/each}
+    </div>
+  {/snippet}
+</Pop>
 
 <style>
-  .export {
-    flex: none;
-    font-size: 0.85rem;
+  .entries {
+    display: grid;
   }
-  summary {
-    cursor: pointer;
-    list-style: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 0.3rem;
-    min-height: 1.6rem;
-    padding: 0.15rem 0.5rem;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    color: var(--text);
-    background: var(--surface-2);
-  }
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  /* Measured once open (see `placePopup`); until then it is not seen, so it does not flash at the window's corner. */
-  .popup {
-    position: fixed;
-    left: 0;
-    top: 0;
-    visibility: hidden;
-    z-index: 20;
-    display: flex;
-    flex-direction: column;
-    /* Its own width wherever it stands (a fixed box at the right edge would shrink to the room left), at most the window's. */
-    width: max-content;
-    min-width: 12rem;
-    max-width: calc(100vw - 16px);
-    max-height: calc(100vh - 16px);
-    overflow-y: auto;
-    padding: 0.25rem;
-    background: var(--surface);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    box-shadow: var(--shadow);
-  }
-  .popup.placed {
-    visibility: visible;
-  }
-  .popup button {
-    text-align: left;
+  .entries button {
+    min-block-size: 24px;
+    padding: 0.3rem 0.75rem;
     background: none;
-    border: none;
-    border-radius: var(--radius);
     color: var(--text);
-    padding: 0.3rem 0.5rem;
+    border: 0;
+    border-radius: var(--radius);
+    text-align: start;
     cursor: pointer;
   }
-  .popup button:hover,
-  .popup button:focus-visible {
+  .entries button:hover {
     background: var(--surface-2);
+  }
+  @media (pointer: coarse) {
+    .entries button {
+      min-block-size: 44px;
+    }
   }
 </style>

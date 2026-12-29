@@ -22,7 +22,6 @@
   import PlanPaths from './PlanPaths.svelte';
   import ReleaseTargets from './ReleaseTargets.svelte';
   import FoldButton from './FoldButton.svelte';
-  import ExportMenu from './ExportMenu.svelte';
   import PlanGraph from './PlanGraph.svelte';
   import ProjectPage from './ProjectPage.svelte';
   import ClosePanel from './ClosePanel.svelte';
@@ -253,7 +252,6 @@
         {#if app.can('project_new')}
           <button type="button" class="newplan" data-hint={t('hint.ui.project.new')} onclick={() => app.openPlanWizard('project')}>{t('project.new.button')}</button>
         {/if}
-        <ExportMenu {app} />
       </div>
       {#if closingShown && chosen}
         <ClosePanel {app} kind="plan" id={chosen.id} title={chosen.title} {names} label={t('plan.close')} onclose={() => (closing = '')} />

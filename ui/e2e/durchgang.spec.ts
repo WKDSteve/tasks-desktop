@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { goTo, goToArea, moreViews, railItem, viewTabs, type Area } from './menu';
+import { type Area, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, viewTabs } from './menu';
 
 // The findings of the walk through the page (2026-10-17): layout, keyboard and wording, each with the test that was
 // red before its fix. The page is the one of `app.spec.ts`, paired the same way; every test runs axe on the state
@@ -648,15 +648,11 @@ test('Back closes the popup of a task and Forward opens it again; closing it by 
   await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
 });
 
-test('the tasks the list shows are saved as a CSV file from the Project menu', async ({ page }) => {
+test('the tasks the list shows are saved as a CSV file', async ({ page }) => {
   await pair(page);
   await showList(page);
   const shown = await page.locator('button.row').count();
-  await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
-  const [download] = await Promise.all([
-    page.waitForEvent('download'),
-    page.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click(),
-  ]);
+  const [download] = await Promise.all([page.waitForEvent('download'), exportAs(page, 'Save tasks as CSV file ...')]);
   // The name says the view and the day.
   expect(download.suggestedFilename()).toMatch(/^tasks-list-\d{4}-\d{2}-\d{2}\.csv$/);
   await expect(page.getByText(`${shown} tasks saved.`)).toBeVisible();
@@ -668,7 +664,7 @@ test('the tasks the list shows are saved as a CSV file from the Project menu', a
   expect(lines.length - 1, 'one row per task shown').toBe(shown);
 });
 
-test('the page may write the clipboard from the Project menu and may not read it', async ({ page, context }) => {
+test('the page may write the clipboard from the button Export and may not read it', async ({ page, context }) => {
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   await pair(page);
   await showList(page);
@@ -690,8 +686,7 @@ test('the page may write the clipboard from the Project menu and may not read it
       return write(text);
     };
   });
-  await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
-  await page.getByRole('menuitem', { name: 'Copy tasks as CSV', exact: true }).click();
+  await exportAs(page, 'Copy tasks as CSV');
   await expect(page.getByText(`${shown} tasks copied.`)).toBeVisible();
   const copied = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied);
   expect(copied).toHaveLength(1);
@@ -705,7 +700,7 @@ test('the list can be shown in an order of the engine, and the choice survives a
   await pair(page);
   await showList(page);
   const answered = page.waitForResponse((r) => r.url().includes('/api/tasks/order?sort=prio-effort'));
-  await page.locator('select[data-sort]').selectOption('prio-effort');
+  await setOrder(page, 'prio-effort');
   const doc = (await (await answered).json()) as { kind: string; ids: string[] };
   expect(doc.kind).toBe('tasks.order');
   expect(doc.ids.length).toBeGreaterThan(1);
@@ -715,5 +710,5 @@ test('the list can be shown in an order of the engine, and the choice survives a
     .poll(async () => (await page.locator('button.row .id').allTextContents()).slice(0, 5).map((t) => t.trim()))
     .toEqual(want);
   await page.reload();
-  await expect(page.locator('select[data-sort]')).toHaveValue('prio-effort');
+  await expectOrder(page, 'prio-effort');
 });

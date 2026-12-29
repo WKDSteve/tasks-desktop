@@ -4,7 +4,7 @@
 import { expect, test } from './load-guard';
 import type { Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
-import { goTo } from '../e2e/menu';
+import { exportButton, exportEntries, goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1280, height: 1100 } });
 
@@ -53,8 +53,8 @@ test('100 of 200 tasks are marked with two clicks on the boxes and copied as Mar
   await expect(boxes.nth(120)).not.toBeChecked();
   expect(await page.evaluate(() => getSelection()?.toString() ?? '')).toBe('');
   const ids = await page.locator('.line.marked button.row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-mark-id') ?? ''));
-  await page.locator('.filters details.export summary').click();
-  await page.getByRole('group', { name: 'Ways to export' }).getByRole('button', { name: 'Copy as Markdown', exact: true }).click();
+  await exportButton(page).click();
+  await exportEntries(page).getByRole('button', { name: 'Copy tasks as Markdown', exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as unknown as { __copied: string[] }).__copied.length)).toBe(1);
   const text = await page.evaluate(() => (window as unknown as { __copied: string[] }).__copied[0] ?? '');
   expect(ids).toHaveLength(100);

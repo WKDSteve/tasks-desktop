@@ -9,7 +9,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { goTo, viewTab } from './menu';
+import { expectOrder, goTo, setOrder, viewTab } from './menu';
 import { setVaultPref } from './vault-prefs';
 
 test.use({ locale: 'en-US' });
@@ -290,7 +290,8 @@ test('the plan, the order of the list and the field of the statistics belong to 
       return part === undefined ? null : decodeURIComponent(part.slice(k.length + 1));
     }, key);
   const plan = page.getByRole('combobox', { name: 'Plan', exact: true });
-  const order = page.locator('select[data-sort]');
+  // Where the list is shown: its button of the options.
+  const list = page.locator('[data-pop="view-options"] > button');
   const cut = page.getByRole('group', { name: 'Cut up by' });
 
   // The plan view with a plan: no entry of its own, the address names it.
@@ -301,7 +302,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   expect(await entries()).toBe(before);
   // The list in another order, the statistics by kind.
   await goTo(page, 'List');
-  await order.selectOption('roi');
+  await setOrder(page, 'roi');
   await expect.poll(() => inAddress('sort')).toBe('roi');
   await goTo(page, 'Overview');
   await cut.getByRole('button', { name: 'Kind' }).click();
@@ -313,7 +314,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   await goTo(page, 'Plan');
   await plan.selectOption('');
   await goTo(page, 'List');
-  await order.selectOption('default');
+  await setOrder(page, 'default');
   await goTo(page, 'Overview');
   await cut.getByRole('button', { name: 'Status' }).click();
   await page.waitForTimeout(600);
@@ -326,29 +327,29 @@ test('the plan, the order of the list and the field of the statistics belong to 
     }).toPass({ timeout: 10_000 });
   };
   // Back walks the places, each with its own.
-  await walk('goBack', order);
-  await expect(order).toHaveValue('default');
+  await walk('goBack', list);
+  await expectOrder(page, 'default');
   await walk('goBack', plan);
   await expect(plan).toHaveValue('');
   await walk('goBack', cut);
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
-  await walk('goBack', order);
-  await expect(order).toHaveValue('roi');
+  await walk('goBack', list);
+  await expectOrder(page, 'roi');
   await walk('goBack', plan);
   await expect(plan).toHaveValue('lib.nvim/the-plan');
   // Forward too.
-  await walk('goForward', order);
-  await expect(order).toHaveValue('roi');
+  await walk('goForward', list);
+  await expectOrder(page, 'roi');
   await walk('goForward', cut);
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
 
   // A link with plan and order: a new tab shows them (from the address: the order remembered in this browser is the
   // plan's order meanwhile).
-  await walk('goBack', order);
+  await walk('goBack', list);
   await setVaultPref(page, 'sort', 'default');
   const tab = await context.newPage();
   await tab.goto(page.url());
-  await expect(tab.locator('select[data-sort]')).toHaveValue('roi');
+  await expectOrder(tab, 'roi');
   await tab.close();
   await walk('goBack', plan);
   const second = await context.newPage();

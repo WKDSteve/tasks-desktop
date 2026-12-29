@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, isMachineFault, test } from './load-guard';
 import { openVault, vaultFiles, violations, watchPage } from './page';
-import { goTo } from '../e2e/menu';
+import { exportButton, exportEntries, goTo } from '../e2e/menu';
 
 test.use({ locale: 'en-US' });
 
@@ -18,8 +18,8 @@ test('the view is saved as a PNG without the private areas, and the rules of the
   const shown = await rows.count();
 
   // The classes may still be on their way: the first answer is then "not read yet", and it is asked again.
-  const summary = page.locator('.filters details.export summary');
-  const button = page.getByRole('group', { name: 'Ways to export' }).getByRole('button', { name: 'Save as PNG ...' });
+  const summary = exportButton(page);
+  const button = exportEntries(page).getByRole('button', { name: 'Save as PNG ...' });
   let file;
   await expect(async () => {
     const ask = page.getByRole('dialog', { name: 'Export areas that are not released?' });

@@ -5,7 +5,7 @@ import { expectAccessible } from './a11y';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { openExportMenu } from './menu';
+import { exportAs } from './menu';
 
 // The format of a copy against the real hub and engine: a task's text, a document of the tab Documents and the export
 // of a view go to the clipboard as rich text (HTML beside the Markdown, one ClipboardItem), with the links written out
@@ -153,15 +153,13 @@ test('the export of a view copies its Markdown as rich text or with the links wr
   await context.grantPermissions(['clipboard-read', 'clipboard-write']);
   const copies = await recordCopies(page);
   await open(page, '/#view=list');
-  await openExportMenu(page);
-  await page.getByRole('menuitem', { name: 'Copy tasks as rich text', exact: true }).click();
+  await exportAs(page, 'Copy tasks as rich text');
   await expect(page.getByText(/^\d+ tasks copied\.$/)).toBeVisible();
   let got = await copies();
   expect(got).toHaveLength(1);
   expect(got[0]!.html).toMatch(/<ul>.*<li>/s);
   expect(got[0]!.text).toMatch(/^- \[[ x]\] `/m);
-  await openExportMenu(page);
-  await page.getByRole('menuitem', { name: 'Copy tasks as Markdown with links written out', exact: true }).click();
+  await exportAs(page, 'Copy tasks as Markdown with links written out');
   await expect.poll(async () => (await copies()).length).toBe(2);
   got = await copies();
   expect(got[1]!.html).toBeNull();

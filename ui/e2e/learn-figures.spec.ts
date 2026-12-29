@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { openExportMenu } from './menu';
+import { exportButton } from './menu';
 import { removeFile } from './hub';
 
 // The figures of the tab Lernpläne against the real hub and the real engine (capability learn_history): the overview
@@ -158,11 +158,11 @@ test('the statistics: one path over days of its own, the charts as tables, the e
     await page.locator('section[aria-labelledby="learnstats-hours"]').getByRole('button', { name: 'As table' }).click();
     await expect(page.getByRole('region', { name: 'Hours per week, stacked by path' })).toBeVisible();
 
-    // the menu View saves the tables of the view, and says tables, not tasks
-    await openExportMenu(page);
-    await expect(page.getByRole('menuitem', { name: 'Save tasks as CSV file ...' })).toHaveCount(0);
+    // Export saves the tables of the view, and says tables, not tasks
+    await exportButton(page).click();
+    await expect(page.getByRole('button', { name: 'Save tasks as CSV file ...' })).toHaveCount(0);
     const download = page.waitForEvent('download');
-    await page.getByRole('menuitem', { name: 'Save tables as CSV file ...' }).click();
+    await page.getByRole('button', { name: 'Save tables as CSV file ...' }).click();
     const file = await download;
     expect(file.suggestedFilename()).toBe(`tasks-learnstats-${dayFrom(0)}.csv`);
     const csv = readFileSync(await file.path(), 'utf8');

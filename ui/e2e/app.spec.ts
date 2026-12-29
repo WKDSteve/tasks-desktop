@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { goTo, openExportMenu, railItem, viewTab } from './menu';
+import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -421,7 +421,7 @@ test('a saved view is made in the tab of the views, kept as a file of the vault,
   const region = page.getByRole('region', { name: 'E2e view v001' });
   await region.getByLabel('Name').fill('E2e view v001 typed');
   const shown = nextAnswer(page);
-  await region.getByLabel('Show as').selectOption({ label: 'List' });
+  await inViewOptions(page, (options) => options.getByLabel('Show as').selectOption({ label: 'List' }));
   await shown;
   await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toContain('display: list');
   await expect(region.getByRole('button', { name: /^P2/ })).toBeVisible();
@@ -1133,11 +1133,11 @@ test('the export: the button of a view, the View menu and the palette take what 
       await expect(page.locator('.rows .line')).toHaveCount(3, { timeout: 2000 });
     }).toPass({ timeout: WRITE_BUDGET });
 
-    // The list: the button stands in its row of filters and says what it does; its popup is reached by the keyboard
-    // and closed by Escape, back on the button.
-    const button = page.locator('.filters details.export summary');
+    // The button stands at the end of the tabs and nowhere else; its popup is reached by the keyboard and closed by
+    // Escape, back on the button.
+    const button = exportButton(page);
     await expect(button).toHaveText(/Export/);
-    await expect(button).toHaveAttribute('aria-label', 'Export the tasks of this view');
+    await expect(page.locator('main').getByText('Export', { exact: true })).toHaveCount(0);
     // A task is selected (its float closed again): the Escape that closes the popup is the popup's, and the selection
     // stays.
     await page.locator('button.row', { hasText: `export-e2e-${tag}-one` }).click();
@@ -1147,11 +1147,11 @@ test('the export: the button of a view, the View menu and the palette take what 
     await expect(chosen).toHaveText(lib[0]!);
     await button.focus();
     await page.keyboard.press('Enter');
-    const popup = page.getByRole('group', { name: 'Ways to export' });
-    await expect(popup.getByRole('button', { name: 'Save as JSON ...' })).toBeVisible();
+    const popup = exportEntries(page);
+    await expect(popup.getByRole('button', { name: 'Save tasks as JSON file ...' })).toBeVisible();
     await expectAccessible(page, 'the list with the export open');
     await page.keyboard.press('Tab');
-    await expect(popup.getByRole('button', { name: 'Save as CSV ...' })).toBeFocused();
+    await expect(popup.getByRole('button', { name: 'Save tasks as CSV file ...' })).toBeFocused();
     await page.keyboard.press('Escape');
     await expect(popup).toBeHidden();
     await expect(button).toBeFocused();
@@ -1164,7 +1164,7 @@ test('the export: the button of a view, the View menu and the palette take what 
 
     // JSON of the list: the tasks shown in the list's order, the private one left in the app and said so.
     await button.click();
-    await popup.getByRole('button', { name: 'Save as JSON ...' }).click();
+    await popup.getByRole('button', { name: 'Save tasks as JSON file ...' }).click();
     await expect(page.getByRole('dialog', { name: 'Export areas that are not released?' })).toContainText('Private (1)');
     await expectAccessible(page, 'the question before an export');
     const [json] = await Promise.all([page.waitForEvent('download'), released()]);
@@ -1176,12 +1176,10 @@ test('the export: the button of a view, the View menu and the palette take what 
     expect(doc.tasks.every((x) => x.group === undefined)).toBe(true);
     await expect(page.getByText(`2 ${said}`)).toBeVisible();
 
-    // The board from the View menu: CSV with the column each task stands in, open before parked. (Parked, not doing:
+    // The board: CSV with the column each task stands in, open before parked. (Parked, not doing:
     // the overview's list of doing tasks is dragged in by another test, and a row coming and going there moves it.)
     await chooseView(page, 'Board');
-    await expect(page.locator('.foldall details.export summary')).toBeVisible();
-    await openExportMenu(page);
-    await page.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click();
+    await exportAs(page, 'Save tasks as CSV file ...');
     const [csv] = await Promise.all([page.waitForEvent('download'), released()]);
     expect(csv.suggestedFilename()).toMatch(/^tasks-board-\d{4}-\d{2}-\d{2}\.csv$/);
     const lines = readFileSync((await csv.path()) as string, 'utf8').slice(1).trimEnd().split('\r\n');
@@ -1190,7 +1188,7 @@ test('the export: the button of a view, the View menu and the palette take what 
 
     // The plan from the palette: each task with its stage.
     await chooseView(page, 'Plan');
-    await expect(page.locator('.toolbar details.export summary')).toBeVisible();
+    await expect(button).toBeVisible();
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('dialog', { name: 'Command palette' })).toBeVisible();
     await page.keyboard.type('Export: Save as JSON');
@@ -1209,8 +1207,8 @@ test('the export: the button of a view, the View menu and the palette take what 
     await showList(page);
     await box.fill(`${word} none of these`);
     await expect(page.locator('.rows .line')).toHaveCount(0);
-    await page.locator('.filters details.export summary').click();
-    await popup.getByRole('button', { name: 'Save as CSV ...' }).click();
+    await button.click();
+    await popup.getByRole('button', { name: 'Save tasks as CSV file ...' }).click();
     await expect(page.getByText('Nothing to export: the view shows no task.')).toBeVisible();
     expect(await violations(page)).toEqual([]);
     expect(consoleProblems.get(page)).toEqual([]);
@@ -1257,8 +1255,7 @@ test('the view prints as a page of its own: its rows and groups, the filters on 
     }).toPass({ timeout: WRITE_BUDGET });
 
     await chooseView(page, 'Board');
-    await page.locator('.foldall details.export summary').click();
-    await page.getByRole('button', { name: 'Print or save as PDF ...' }).click();
+    await exportAs(page, 'Print tasks or save as PDF ...');
     const ask = page.getByRole('dialog', { name: 'Export areas that are not released?' });
     await expect(ask).toBeVisible();
     expect(await page.evaluate(() => (window as unknown as { __prints: number }).__prints)).toBe(0);
@@ -1730,7 +1727,9 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
 /** Each entry of the open popup of Export: whole in the window, and the element at its middle is the entry itself. */
 async function exportEntriesReachable(page: Page): Promise<{ name: string; inside: boolean; hit: boolean }[]> {
   return page.evaluate(() =>
-    [...document.querySelectorAll<HTMLElement>('details.export[open] .popup button')].map((b) => {
+    [...document.querySelectorAll<HTMLElement>('[data-pop="export"] .entries button')].map((b) => {
+      // in a short window the popup scrolls
+      b.scrollIntoView({ block: 'nearest' });
       const r = b.getBoundingClientRect();
       const root = document.documentElement;
       const inside = r.width > 0 && r.left >= 0 && r.top >= 0 && r.right <= root.clientWidth && r.bottom <= root.clientHeight;
@@ -1744,10 +1743,10 @@ async function exportEntriesReachable(page: Page): Promise<{ name: string; insid
  * a moment and may lie on the first entries.
  */
 async function openExport(page: Page): Promise<void> {
-  await page.locator('.filters details.export summary').click();
+  await exportButton(page).click();
   await page.mouse.move(0, 0);
   await expect(page.locator('#hint-tip')).toBeHidden();
-  await expect(page.locator('details.export[open] .popup.placed')).toBeVisible();
+  await expect(exportEntries(page)).toBeVisible();
 }
 
 test('the popup of Export stays whole: in a list sized small and in a narrow window', async ({ page }) => {
@@ -1761,18 +1760,18 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   await pair(page);
   await showList(page);
   await expect(page.locator('section.list')).toHaveCSS('overflow', 'auto');
-  const button = page.locator('.filters details.export summary');
-  const popup = page.locator('details.export .popup');
+  const button = exportButton(page);
+  const popup = exportEntries(page);
   await openExport(page);
   let entries = await exportEntriesReachable(page);
   // Save as CSV, JSON, Markdown; copy as CSV, JSON, Markdown, rich text, Markdown with links written out; print.
   expect(entries).toHaveLength(9);
   expect(entries.filter((e) => !e.inside || !e.hit)).toEqual([]);
   // The entry works from there: a click saves.
-  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save as CSV ...' }).click()]);
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Save tasks as CSV file ...' }).click()]);
   expect(download.suggestedFilename()).toMatch(/^tasks-list-/);
 
-  // A narrow window, the list in its own size again: the row of filters wraps and the button can stand at the left.
+  // A narrow window, the list in its own size again: the button is its sign alone, and still has its name.
   await page.evaluate(() => localStorage.removeItem('tasks-desktop.sizes'));
   await page.setViewportSize({ width: 420, height: 800 });
   await page.reload();
@@ -1785,27 +1784,21 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   await button.press('Escape');
   await expect(popup).toBeHidden();
 
-  // A wide window: the popup hangs under its button, its right edge at the button's.
+  // A wide window: the popup hangs under its button, and stays there while the list scrolls.
   await page.setViewportSize({ width: 1280, height: 800 });
   await openExport(page);
-  const at = await page.evaluate(() => {
-    const b = document.querySelector('.filters details.export summary')!.getBoundingClientRect();
-    const p = document.querySelector('details.export[open] .popup')!.getBoundingClientRect();
-    // `+ 0` makes a -0 of a fraction below the pixel 0 (`toEqual` tells them apart)
-    return { right: Math.round(p.right - b.right) + 0, gap: Math.round(p.top - b.bottom) + 0 };
-  });
-  expect(at).toEqual({ right: 0, gap: 4 });
-  // A scroll of a block around the button (here the rows of the list, or whatever scrolls) closes the popup: it would
-  // stand alone where the button went.
-  const scrolled = await page.evaluate(() => {
-    const blocks = [document.scrollingElement as HTMLElement, ...document.querySelectorAll<HTMLElement>('main, section.list, .rows')];
-    const block = blocks.find((el) => el.scrollHeight > el.clientHeight + 50);
-    if (!block) return null;
-    block.scrollBy(0, 40);
-    return block.tagName;
-  });
-  expect(scrolled).not.toBeNull();
-  await expect(popup).toBeHidden();
+  const gap = () =>
+    page.evaluate(() => {
+      const b = document.querySelector('[data-pop="export"] > button')!.getBoundingClientRect();
+      const p = document.querySelector('[data-pop="export"] .kit-pop-box')!.getBoundingClientRect();
+      // `+ 0` makes a -0 of a fraction below the pixel 0 (`toEqual` tells them apart)
+      return Math.round(p.top - b.bottom) + 0;
+    });
+  expect(await gap()).toBe(4);
+  await page.evaluate(() => document.querySelectorAll('main, section.list, .rows').forEach((el) => el.scrollBy(0, 40)));
+  await expect(popup).toBeVisible();
+  expect(await gap()).toBe(4);
+  await button.press('Escape');
 
   // A short window: neither below nor above the button is room; the popup is held inside the window.
   await page.evaluate(() =>
@@ -2088,7 +2081,7 @@ test('a tile of today and the list take the size their grip is dragged to, keep 
   // The list: made lower, it scrolls in itself.
   await showList(page);
   const sizeList = page.getByRole('button', { name: 'Change the size of the list' });
-  await sizeList.click();
+  await inViewOptions(page, () => sizeList.click());
   const list = page.locator('.sizing').first();
   // The grip is at the lower end of the list.
   await list.evaluate((el) => el.scrollIntoView({ block: 'end' }));
@@ -3155,7 +3148,6 @@ test('the controls of the list and the headings of the tiles explain themselves 
   const pairs = [
     [page.locator('input[type="search"]').first(), /words of their title or id/],
     [page.locator('.count [role="status"]'), /How many tasks the filters leave/],
-    [page.locator('label.sort'), /order of the list/],
     [page.locator('summary', { hasText: 'More filters' }), /narrow the list/],
     [page.getByRole('button', { name: 'Mark all shown' }), /Mark every task shown/],
   ] as const;
@@ -3164,6 +3156,10 @@ test('the controls of the list and the headings of the tiles explain themselves 
     await element.hover();
     await expect(tip).toHaveText(words);
   }
+  await inViewOptions(page, async (options) => {
+    await options.locator('label.sort').hover();
+    await expect(tip).toHaveText(/order of the list/);
+  });
 });
 
 test('the menus are Tasks, Project, View, Options and Help, with sections and the shortcuts of the keys', async ({ page }) => {
@@ -5672,10 +5668,10 @@ body
   await box.fill(`Duesort ${stamp}`);
   const rows = page.locator('button.row .title');
   await expect(rows).toHaveCount(2);
-  await page.locator('select[data-sort]').selectOption('due');
-  await expect(page.locator('select[data-sort]')).toHaveValue('due');
+  await setOrder(page, 'due');
+  await expectOrder(page, 'due');
   await expect(rows.first()).toContainText('sooner');
-  await page.locator('select[data-sort]').selectOption('default');
+  await setOrder(page, 'default');
   await box.fill('');
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -5705,7 +5701,7 @@ body
   await expect(rows.first().locator('.title')).toContainText('older');
   await expect(rows.first().locator('[data-stamp]')).toHaveCount(0);
 
-  const sort = page.locator('select[data-sort]');
+  const sort = (await openViewOptions(page)).locator('select[data-sort]');
   await expect(sort.locator('optgroup[label="Date"] option')).toHaveText([
     'Due date',
     'Newest created first',
@@ -5716,16 +5712,17 @@ body
   ]);
   await sort.selectOption({ label: 'Newest created first' });
   await expect(sort).toHaveValue('created-desc');
+  await page.keyboard.press('Escape');
   await expect(rows.first().locator('.title')).toContainText('newer');
   await expect(rows.first().locator('[data-stamp="created"]')).toHaveText('Created 2020-06-01');
 
   await page.reload();
-  await expect(sort).toHaveValue('created-desc');
+  await expectOrder(page, 'created-desc');
   await box.fill(`Datesort ${stamp}`);
   await expect(rows).toHaveCount(2);
   await expect(rows.first().locator('.title')).toContainText('newer');
 
-  await sort.selectOption('default');
+  await setOrder(page, 'default');
   await box.fill('');
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -7907,7 +7904,7 @@ test('a filter and an order are kept under a name, brought back from the list of
   await page.getByRole('button', { name: /^Status(: [0-9]+)?$/ }).click();
   await page.getByRole('checkbox', { name: 'doing', exact: true }).check();
   await page.keyboard.press('Escape');
-  await page.locator('select[data-sort]').selectOption('prio-effort');
+  await setOrder(page, 'prio-effort');
   await expect.poll(() => rows.count()).toBeLessThan(all);
   const kept = await rows.count();
   await page.getByText('Save filter ...').click();
@@ -7917,7 +7914,7 @@ test('a filter and an order are kept under a name, brought back from the list of
   await expect(page.locator('select[data-lists]')).toHaveValue('mine:E2E doing by prio');
 
   // Everything is shown again, in the plan order; the list brings the filter and the order back.
-  await page.locator('select[data-sort]').selectOption('default');
+  await setOrder(page, 'default');
   await page.getByRole('button', { name: 'Status: doing', exact: true }).click();
   await page.getByRole('checkbox', { name: 'doing', exact: true }).uncheck();
   await page.keyboard.press('Escape');
@@ -7925,7 +7922,7 @@ test('a filter and an order are kept under a name, brought back from the list of
   await expect(page.locator('select[data-lists]')).toHaveValue('');
   await page.locator('select[data-lists]').selectOption({ label: 'E2E doing by prio' });
   await expect.poll(() => rows.count()).toBe(kept);
-  await expect(page.locator('select[data-sort]')).toHaveValue('prio-effort');
+  await expectOrder(page, 'prio-effort');
 
   // The name is still there after a reload; deleting it takes it away.
   await page.reload();
@@ -8005,7 +8002,7 @@ test('the lists of the engine are offered next to the own ones and apply what th
   // One is chosen: its status, its readiness and its order are on the page; only what the page cannot say is told
   // (readiness is no longer among it: the page has the states the engine means by it).
   await lists.selectOption({ label: 'small-and-important' });
-  await expect(page.locator('select[data-sort]')).toHaveValue('prio-effort');
+  await expectOrder(page, 'prio-effort');
   await expect(page.getByRole('button', { name: 'Status: 2', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Switch off: State: ready' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Switch off: State: decision' })).toBeVisible();
@@ -8014,7 +8011,7 @@ test('the lists of the engine are offered next to the own ones and apply what th
   // The quick wins are the engine's own figure of the snapshot: a chip, the order, and nothing told.
   const all = await page.locator('button.row').count();
   await lists.selectOption({ label: 'quick-wins' });
-  await expect(page.locator('select[data-sort]')).toHaveValue('roi');
+  await expectOrder(page, 'roi');
   await expect(page.getByRole('button', { name: 'Switch off: Quick wins' })).toBeVisible();
   await expect(page.getByRole('alert').getByText(/not applied/)).toHaveCount(0);
   expect(await page.locator('button.row').count()).toBeLessThanOrEqual(all);
@@ -8057,7 +8054,7 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   await page.keyboard.type('quick-wins');
   await expect(palette.getByText('List of the engine: quick-wins')).toBeVisible();
   await page.keyboard.press('Enter');
-  await expect(page.locator('select[data-sort]')).toHaveValue('roi');
+  await expectOrder(page, 'roi');
   expect(await violations(page)).toEqual([]);
 
   // Taken away again.
@@ -8174,8 +8171,10 @@ test.describe('a finger', () => {
     await expect(card('doing')).toBeVisible();
 
     // As a matrix (rows by priority): the card of the opened cell onto the cell of priority 1 - both fields are read.
-    await write(page, () => open.getByLabel('Show as').selectOption({ label: 'Matrix' }));
-    await write(page, () => open.getByLabel('Rows').selectOption({ label: 'Priority' }));
+    const options = await openViewOptions(page);
+    await write(page, () => options.getByLabel('Show as').selectOption({ label: 'Matrix' }));
+    await write(page, () => options.getByLabel('Rows').selectOption({ label: 'Priority' }));
+    await page.keyboard.press('Escape');
     await open.getByRole('button', { name: 'not set · doing: 1 task, show it' }).click();
     const item = open.locator('li:has([data-matrix-item="lib.nvim/fingerview-v001"])');
     const down = await centre(item.locator('.grip'));
@@ -8902,6 +8901,7 @@ test('the size button shows the grip inside the window: the page scrolls in its 
   expect(await windowScrolls()).toBe(false);
   const list = page.getByRole('region', { name: 'List', exact: true });
   const toggle = page.getByRole('button', { name: 'Change the size of the list' });
+  await openViewOptions(page);
   await toggle.click();
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   // The grip (the browser's, in the lower right corner) is where the person can see it, without scrolling.
@@ -11104,12 +11104,12 @@ test('a filter and an order changed right before a reload are the ones after it'
   await page.getByRole('button', { name: /^Status(: .+)?$/ }).click();
   await page.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: 'doing' }).check();
   await page.keyboard.press('Escape');
-  const order = page.locator('select[data-sort]');
-  await order.selectOption('due');
+  await setOrder(page, 'due');
   const keptInAddress = () => ['filter=', 'sort='].filter((part) => new URL(page.url()).hash.includes(part));
   await expect.poll(keptInAddress).toEqual(['filter=', 'sort=']);
 
   // The choice is taken away, the order set back and the page reloaded in one turn: no step of the test lies between.
+  await openViewOptions(page);
   const loaded = page.waitForEvent('load');
   await page.getByRole('button', { name: 'Remove the selection Status', exact: true }).evaluate((x: HTMLElement) => {
     x.click();
@@ -11120,7 +11120,7 @@ test('a filter and an order changed right before a reload are the ones after it'
   });
   await loaded;
   await expect(page.getByRole('button', { name: 'Status', exact: true })).toBeVisible();
-  await expect(order).toHaveValue('default');
+  await expectOrder(page, 'default');
   expect(keptInAddress()).toEqual([]);
   // It is also the one that is kept: the next reload has it too.
   await page.reload();
@@ -11326,14 +11326,14 @@ for (const scheme of ['light', 'dark'] as const) {
     await mixed();
     await expectAccessible(page, `the list with bands (${scheme})`);
     const idsMixed = await rows.locator('button.row .id').allTextContents();
-    await page.locator('select[data-sort]').selectOption('title');
+    await setOrder(page, 'title');
     await expect(rows.locator('[data-stamp]')).toHaveCount(0);
     await mixed();
-    await page.locator('select[data-sort]').selectOption('default');
+    await setOrder(page, 'default');
     await expect.poll(() => rows.locator('button.row .id').allTextContents()).toEqual(idsMixed);
 
     // Grouped by area: one head per area, each a named group with its count; inside an area the order stays.
-    await page.getByRole('checkbox', { name: 'By area' }).check();
+    await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).check());
     await expect(rows).toHaveAttribute('data-areas', 'groups');
     const areas = await rows.locator('.area-group').evaluateAll((groups) => groups.map((g) => g.getAttribute('data-area')));
     expect(areas.length).toBeGreaterThan(1);
@@ -11399,7 +11399,7 @@ for (const scheme of ['light', 'dark'] as const) {
     // The box of the area says it too.
     await expect(firstGroup.locator('.area-head').getByRole('checkbox')).toBeChecked();
     await page.getByRole('button', { name: 'Clear marks' }).click();
-    await page.getByRole('checkbox', { name: 'By area' }).uncheck();
+    await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).uncheck());
     await mixed();
 
     // One area alone: neither heads nor bands.
@@ -11415,10 +11415,10 @@ for (const scheme of ['light', 'dark'] as const) {
     await toggleOption(page, 'Separate areas in lists');
     await expect(rows).toHaveAttribute('data-areas', 'none');
     await expect(rows.locator('.line.banded, .area-head, .area')).toHaveCount(0);
-    await page.getByRole('checkbox', { name: 'By area' }).check();
+    await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).check());
     await expect(rows.locator('button.row').first()).toBeVisible();
     await expect(rows.locator('.line.banded, .area-head, .area')).toHaveCount(0);
-    await page.getByRole('checkbox', { name: 'By area' }).uncheck();
+    await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).uncheck());
     await page.reload();
     await showList(page);
     await expect(rows).toHaveAttribute('data-areas', 'none');
@@ -12101,9 +12101,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await menu.getByRole('menuitem', { name: 'Copy as JSON' }).click();
     await expect.poll(copiedIds).toEqual([a, c].sort());
     // Export takes the marked ones too.
-    await page.locator('details.export summary').first().click();
-    await expect(page.locator('details.export[open] .popup.placed')).toBeVisible();
-    await page.getByRole('group', { name: 'Ways to export' }).getByRole('button', { name: 'Copy as JSON' }).click();
+    await exportAs(page, 'Copy tasks as JSON');
     await expect(page.getByRole('status').filter({ hasText: '2 tasks copied.' })).toBeVisible();
     expect(await copiedIds()).toEqual([a, c].sort());
 

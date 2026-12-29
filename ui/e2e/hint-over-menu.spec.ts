@@ -27,7 +27,6 @@ async function pair(page: Page, path: string): Promise<string[]> {
 }
 
 const PLACES = [
-  { name: 'Export of the list', path: '/#view=list', details: '.filters details.export' },
   { name: 'the menu of a card of the statistics', path: '/#view=stats', details: 'section.card details.menu' },
   { name: 'Export of a checklist', path: '/#view=lists', details: 'details[data-lists-export]' },
   { name: 'Save list', path: '/#view=list', details: 'details.save-list' },

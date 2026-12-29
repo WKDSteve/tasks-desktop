@@ -4,6 +4,7 @@
 
 import { untrack } from 'svelte';
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
+import type { Snippet } from 'svelte';
 import type { ChapterDraft } from './chapterDraft.svelte';
 import { chapterDraftKey, chapterDraftPlace } from './chapterDraftKey';
 import type { EngineVars } from './engineVars';
@@ -4477,6 +4478,8 @@ export class App {
    * the menu View take while it is shown. The view sets them once it is there and takes them back when it goes.
    */
   viewTables = $state.raw<ViewTables | null>(null);
+  /** The controls of the view shown for the popover "View options" beside the tabs (views/ViewOptions.svelte). */
+  viewOptions = $state.raw<Snippet | null>(null);
 
   /** The question before an export takes something of areas that are not released (views/ExportAskDialog.svelte). */
   exportAsk = $state.raw<ExportAsk | null>(null);

@@ -3,7 +3,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { goToArea, innerTabs, moreViews, openExportMenu, railItem, viewTab, viewTabs, type Area } from './menu';
+import { type Area, exportButton, goTo, goToArea, innerTabs, inViewOptions, menuTab, moreViews, openViewOptions, railItem, viewTab, viewTabs } from './menu';
 import { closeOptions, openOptions, setOption, toggleOption } from './options';
 
 // The areas Tasks, Plan and Review of the rail against the real hub and engine: their tabs, the rare views under "More",
@@ -233,17 +233,34 @@ test('Review: the statistics are one tab, their views inner tabs, each with its 
   expect(problems).toEqual([]);
 });
 
-test('Project: the export names the view it takes', async ({ page }) => {
+test('Export and View options stand at the end of the tabs, and only where the view has them', async ({ page }) => {
   await pair(page, '/#view=list');
-  await openExportMenu(page);
-  const menu = page.getByRole('menu', { name: 'Project' });
-  await expect(menu.getByText('Exporting: List')).toBeVisible();
-  await expect(menu.getByRole('group', { name: 'Export' })).toBeVisible();
-  const [csv] = await Promise.all([
-    page.waitForEvent('download'),
-    menu.getByRole('menuitem', { name: 'Save tasks as CSV file ...', exact: true }).click(),
-  ]);
-  expect(csv.suggestedFilename()).toMatch(/^tasks-list-\d{4}-\d{2}-\d{2}\.csv$/);
+  const options = page.locator('[data-pop="view-options"] > button');
+  await expect(exportButton(page)).toBeVisible();
+  // The order chosen there is the one of the list, and the box stays open for the next choice.
+  const box = await openViewOptions(page);
+  await expect(box.getByLabel('By area')).toBeVisible();
+  await expectAccessible(page, 'View options of the list');
+  await box.locator('select[data-sort]').selectOption('title');
+  await expect(box).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(box).toHaveCount(0);
+  await expect(options).toBeFocused();
+  await expect.poll(() => new URL(page.url()).hash).toContain('sort=title');
+  // The menu Project has the actions of the vault and no export any more.
+  await menuTab(page, 'Project').click();
+  await expect(page.getByRole('menu', { name: 'Project' }).getByRole('menuitem', { name: /CSV|Print/ })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  // The board: its columns under View options.
+  await goTo(page, 'Board');
+  await expect((await openViewOptions(page)).getByText('All columns')).toBeVisible();
+  await page.keyboard.press('Escape');
+  // Today has neither: an export from there would take the list, which is not shown.
+  await goTo(page, 'Today');
+  await expect(options).toHaveCount(0);
+  await expect(exportButton(page)).toHaveCount(0);
+  await goTo(page, 'List');
+  await inViewOptions(page, (o) => o.locator('select[data-sort]').selectOption('default'));
 });
 
 test('Options: the kinds of options open a dialog on their tab, the tiles only on Today', async ({ page }) => {

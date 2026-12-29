@@ -13,7 +13,6 @@
   import FilterBar from './FilterBar.svelte';
   import RowActions from './RowActions.svelte';
   import { areaColour, areaLayout, areaRuns, areaTotals } from '../lib/areaBands';
-  import ExportMenu from './ExportMenu.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { marksLegend } from '../lib/legend';
   import { areaLabel } from '../lib/filter';
@@ -26,6 +25,7 @@
   import { classChange, isApplyKey, marksKeyOf, type MoveCheck } from '../lib/bulk';
   import { REMIND_CHOICES } from '../lib/remind';
   import { parseSort, SORT_GROUPS, sortStamp } from '../lib/sort';
+  import ViewOptions from './ViewOptions.svelte';
 
   let { app, onsearchbox }: { app: App; onsearchbox?: (box: HTMLInputElement | null) => void } = $props();
 
@@ -247,22 +247,22 @@
     onsize: (size) => app.setTileSize('list', size),
   }}
 >
-  <FilterBar {app} bind:searchBox moreOn={app.showFinished && app.can('finished') ? 1 : 0}>
-    {#snippet extras()}
-      <label class="pick sort" data-hint={`${t('hint.ui.list.sort')} ${t(`sort.hint.${app.sort}` as Key)}`}>
-        <span>{t('sort.label')}</span>
-        <select data-sort value={app.sort} onchange={(e) => app.setSort(parseSort(e.currentTarget.value))}>
-          {#each SORT_GROUPS as g (g.group)}
-            <optgroup label={t(`sort.group.${g.group}` as Key)}>
-              {#each g.words as word (word)}<option value={word} title={t(`sort.hint.${word}` as Key)}>{t(`sort.${word}` as Key)}</option>{/each}
-            </optgroup>
-          {/each}
-        </select>
-      </label>
-      <label class="pick group-areas" data-hint={t('hint.ui.list.group_areas')}>
-        <input type="checkbox" checked={app.groupAreas} onchange={(e) => app.setGroupAreas(e.currentTarget.checked)} />
-        <span>{t('list.group_areas')}</span>
-      </label>
+  <ViewOptions {app}>
+    <label class="pick sort" data-hint={`${t('hint.ui.list.sort')} ${t(`sort.hint.${app.sort}` as Key)}`}>
+      <span>{t('sort.label')}</span>
+      <select data-sort value={app.sort} onchange={(e) => app.setSort(parseSort(e.currentTarget.value))}>
+        {#each SORT_GROUPS as g (g.group)}
+          <optgroup label={t(`sort.group.${g.group}` as Key)}>
+            {#each g.words as word (word)}<option value={word} title={t(`sort.hint.${word}` as Key)}>{t(`sort.${word}` as Key)}</option>{/each}
+          </optgroup>
+        {/each}
+      </select>
+    </label>
+    <label class="pick group-areas" data-hint={t('hint.ui.list.group_areas')}>
+      <input type="checkbox" checked={app.groupAreas} onchange={(e) => app.setGroupAreas(e.currentTarget.checked)} />
+      <span>{t('list.group_areas')}</span>
+    </label>
+    <span class="pick">
       <SizeToggle
         lang={app.lang}
         what={t('size.list')}
@@ -271,8 +271,10 @@
         ontoggle={() => app.toggleSizing('list')}
         onreset={() => app.setTileSize('list', null)}
       />
-      <ExportMenu {app} />
-    {/snippet}
+      <span>{t('view_options.size')}</span>
+    </span>
+  </ViewOptions>
+  <FilterBar {app} bind:searchBox moreOn={app.showFinished && app.can('finished') ? 1 : 0}>
     {#snippet moreExtras()}
       {#if app.can('finished')}
         <label class="pick" data-hint={t('hint.ui.list.show_finished')}>

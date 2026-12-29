@@ -7,6 +7,7 @@
   import type { App, View } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import { areaOf } from '../lib/shellAreas';
+  import ExportMenu from './ExportMenu.svelte';
   import MoreViews from './MoreViews.svelte';
 
   interface ViewTab {
@@ -111,10 +112,22 @@
       {/snippet}
     </Pop>
   {/if}
+  {#if app.viewOptions}
+    {@const options = app.viewOptions}
+    <Pop label={t('view_options.title')} hint={t('view_options.hint')} name="view-options" kind="strip-button">
+      {#snippet button()}
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"
+          ><path d="M1 4h6m4 0h4M1 12h2m4 0h8" /><circle cx="9" cy="4" r="2" /><circle cx="5" cy="12" r="2" /></svg
+        ><span class="strip-word">{t('view_options.title')}</span>
+      {/snippet}
+      {#snippet children()}<div class="options">{@render options()}</div>{/snippet}
+    </Pop>
+  {/if}
+  {#if app.exportable}<ExportMenu {app} />{/if}
   {#if make}
-    <button type="button" class="make" data-new-here={current} data-hint={make.hint} disabled={make.disabled} onclick={make.run}>
+    <button type="button" class="strip-button make" data-new-here={current} data-hint={make.hint} disabled={make.disabled} onclick={make.run}>
       <span aria-hidden="true">+</span>
-      <span class="word">{make.label}</span>
+      <span class="strip-word">{make.label}</span>
     </button>
   {/if}
 {/snippet}
@@ -122,7 +135,8 @@
 <TabStrip {label} {tabs} {current} {panel} {t} onselect={(tab) => go(viewOf(tab.id))} {actions} />
 
 <style>
-  .make {
+  /* The buttons at the end of the tabs, also those of ExportMenu. */
+  :global(.strip-button) {
     display: inline-flex;
     align-items: center;
     gap: 0.35rem;
@@ -130,10 +144,18 @@
     padding: 0.25rem 0.7rem;
     background: var(--surface-2);
     color: var(--text);
-    border: 1px solid var(--accent);
+    border: 1px solid var(--border);
     border-radius: var(--radius);
     white-space: nowrap;
     cursor: pointer;
+  }
+  .strip-button.make {
+    border-color: var(--accent);
+  }
+  .options {
+    display: grid;
+    gap: 0.6rem;
+    padding: 0.4rem 0.6rem;
   }
   .file {
     display: block;
@@ -147,7 +169,7 @@
     text-align: start;
     cursor: pointer;
   }
-  .make:disabled {
+  .strip-button.make:disabled {
     color: var(--muted);
     border-color: var(--border);
     cursor: default;
@@ -157,7 +179,7 @@
   }
   /* A narrow window needs the room for the tabs: the sign alone, the word stays for a screen reader. */
   @container kit-shell (inline-size < 40rem) {
-    .word {
+    :global(.strip-word) {
       position: absolute;
       inline-size: 1px;
       block-size: 1px;
@@ -167,7 +189,7 @@
     }
   }
   @media (pointer: coarse) {
-    .make,
+    :global(.strip-button),
     .file {
       min-block-size: 44px;
     }

@@ -101,7 +101,7 @@ for (const [name, path, ready] of [
 
 test('Tab through the list by area never leaves the focus under an area head', async ({ page }) => {
   await pair(page, '/#view=list');
-  await page.getByRole('checkbox', { name: 'By area' }).check();
+  await inViewOptions(page, (options) => options.getByRole('checkbox', { name: 'By area' }).check());
   const rows = page.locator('.rows[data-areas="groups"]');
   await expect(rows).toBeVisible();
   // A short window makes the rows scroll under the heads.

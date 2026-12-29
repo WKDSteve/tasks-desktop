@@ -11,7 +11,6 @@
   import ConflictsButton from './views/ConflictsButton.svelte';
   import { triageKey } from './lib/inbox';
   import { copyText } from './lib/exportDom';
-  import { exportWord } from './lib/exportWord';
   import Brand from 'appkit-ui/Brand.svelte';
   import { helpItems, type DocEntry } from 'appkit-ui/docs';
   import MenuBar, { type Menu, type MenuItem } from 'appkit-ui/MenuBar.svelte';
@@ -360,41 +359,6 @@
     app.cachedAt !== null ? 'cached' : app.streamsFull && app.connection !== 'live' ? 'full' : app.connection,
   );
 
-  /** The word of an export entry: the view's own where it gives tables instead of tasks (`ViewTables.label`). */
-  const tl = (key: Key): string => exportWord(app, key, t);
-
-  /**
-   * Load the kit of the copies as rich text and with the links written out where a menu offers them, so the click on
-   * an entry writes at once (App.preloadCopy: a browser such as Safari takes a write only close to the click).
-   */
-  const preloadCopy = (): void => void app.preloadCopy().catch(() => undefined);
-
-  /** The entries of the menu that export what the view shows: a file for each format, then the clipboard. */
-  const exportItems = (ready: boolean) =>
-    // Only where the view shows tasks: an export from Today or the inbox would take the list, which is not shown there.
-    (
-      [
-        ['menu.save_csv', 'csv', 'save'],
-        ['menu.save_json', 'json', 'save'],
-        ['menu.save_md', 'markdown', 'save'],
-        ['menu.copy_csv', 'csv', 'copy'],
-        ['menu.copy_json', 'json', 'copy'],
-        ['menu.copy_md', 'markdown', 'copy'],
-        ['menu.copy_md_html', 'markdown', 'copy', 'html'],
-        ['menu.copy_md_plain', 'markdown', 'copy', 'plain'],
-      ] as const
-    )
-      .map((entry) => ({
-        kind: 'action' as const,
-        label: tl(entry[0]),
-        hint: tl(`hint.item.${entry[0]}` as Key),
-        disabled: !ready || !app.exportable,
-        // Markdown goes to the clipboard as it is, as rich text, or with the links written out (lib/copyAs.ts).
-        onselect: () => void app.exportView(entry[1], entry[2], entry[3] ?? 'raw'),
-      }))
-      .concat({ kind: 'action' as const, label: tl('menu.print_view'), hint: tl('hint.item.menu.print_view'), disabled: !ready || !app.exportable, onselect: () => void app.printView() })
-      .concat(app.canPng ? [{ kind: 'action' as const, label: tl('export.png'), hint: tl('hint.item.menu.png'), disabled: !ready || !app.exportable, onselect: () => void app.pngView() }] : []);
-
   /** The name of a view in its tab. */
   const viewLabel = (id: string): string => (id === 'views' ? t('menu.saved_views') : id === 'lookup' ? t('menu.lookup') : t(`nav.${id}` as Key));
   /** The name of the tab that stands for a view in the strip of its area: its family's (viewFamilies.ts), or its own. */
@@ -627,10 +591,7 @@
         id: 'project',
         label: t('menu.project'),
         hint: t('hint.ui.menu.project'),
-        onopen: () => {
-          vaultMenuOpened(app);
-          preloadCopy();
-        },
+        onopen: () => vaultMenuOpened(app),
         items: [
           ...vaultMenuItems(app),
           {
@@ -648,9 +609,6 @@
             disabled: app.phase !== 'ready' || !app.can('plan_new'),
             onselect: () => app.openPlanWizard(),
           },
-          { kind: 'section', label: t('menu.sec.export') },
-          { kind: 'info', label: t('menu.export_of', { view: shownLabel(app.view) }) },
-          ...exportItems(ready),
           { kind: 'section', label: t('menu.sec.page') },
           { kind: 'action', label: t('menu.reload'), hint: t('hint.item.menu.reload'), onselect: () => window.location.reload() },
         ],
@@ -745,8 +703,6 @@
                 },
               ]
             : []),
-          { kind: 'section', label: t('menu.sec.export') },
-          { kind: 'info', label: t('menu.export_where') },
           ...(fromDisk
             ? [
                 { kind: 'section' as const, label: t('menu.sec.shortcut') },
