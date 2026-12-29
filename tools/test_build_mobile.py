@@ -1,8 +1,10 @@
 import importlib.util
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 SPEC = importlib.util.spec_from_file_location("build_mobile", Path(__file__).with_name("build-mobile.py"))
 build_mobile = importlib.util.module_from_spec(SPEC)
@@ -80,6 +82,27 @@ class OnMain(unittest.TestCase):
             self.assertTrue(build_mobile.on_main(folder, landed))
             self.assertFalse(build_mobile.on_main(folder, git("rev-parse", "HEAD")))
             self.assertFalse(build_mobile.on_main(folder, "0" * 40))
+
+
+class BuildEnv(unittest.TestCase):
+    def test_the_page_is_told_its_commit_and_its_day_but_not_for_a_changed_checkout(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.dict(os.environ, {"APP_COMMIT": "f" * 40, "APP_DATE": "x"}):
+
+            def git(*args):
+                base = ["git", "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"]
+                when = {**os.environ, "GIT_COMMITTER_DATE": "2026-12-29T01:30:00+01:00"}
+                done = subprocess.run([*base, "-c", "core.hooksPath=none", *args], cwd=d, check=True, capture_output=True, text=True, env=when)
+                return done.stdout.strip()
+
+            git("init", "--quiet")
+            git("commit", "--quiet", "--allow-empty", "-m", "one")
+            env = build_mobile.build_env(d)
+            self.assertEqual((env["APP_COMMIT"], env["APP_DATE"]), (git("rev-parse", "HEAD"), "2026-12-29T00:30:00Z"))
+            self.assertIn("PATH", {key.upper() for key in env})
+            (Path(d) / "changed.txt").write_text("x", encoding="utf-8")
+            env = build_mobile.build_env(d)
+            self.assertNotIn("APP_COMMIT", env)
+            self.assertNotIn("APP_DATE", env)
 
 
 class CopyPage(unittest.TestCase):

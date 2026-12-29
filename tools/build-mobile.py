@@ -23,6 +23,7 @@ import shutil
 import stat
 import subprocess
 import sys
+from datetime import datetime, timezone
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -64,11 +65,27 @@ def remove_tree(path):
     shutil.rmtree(path, onexc=writable_then_again)
 
 
-def run(args, cwd):
+def build_env(src):
+    """The environment of the build: the page names the commit it is made of and the day of that commit (its window
+    "Versions"). A checkout with changes of its own is no commit: then the page says "unknown". The day of the commit,
+    never the time of the build, so that the same commit gives the same files."""
+
+    def git(*args):
+        return subprocess.run(["git", *args], cwd=src, check=True, capture_output=True, text=True).stdout.strip()
+
+    env = {key: value for key, value in os.environ.items() if key not in ("APP_COMMIT", "APP_DATE")}
+    if not git("status", "--porcelain"):
+        env["APP_COMMIT"] = git("rev-parse", "HEAD")
+        made = datetime.fromtimestamp(int(git("show", "-s", "--format=%ct", "HEAD")), timezone.utc)
+        env["APP_DATE"] = made.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return env
+
+
+def run(args, cwd, env=None):
     print("+", " ".join(args), flush=True)
     # pnpm is a .cmd on Windows: found through shutil.which, still run without a shell.
     exe = shutil.which(args[0]) or args[0]
-    subprocess.run([exe, *args[1:]], cwd=cwd, check=True, timeout=TIMEOUT_S)
+    subprocess.run([exe, *args[1:]], cwd=cwd, check=True, timeout=TIMEOUT_S, env=env)
 
 
 def copy_page(dist, out):
@@ -141,7 +158,7 @@ def main(argv=None):
                 return 1
             run(["git", "-c", "advice.detachedHead=false", "checkout", "--quiet", commit], src)
         run(["pnpm", "install", "--frozen-lockfile"], src)
-        run(["pnpm", script], src)
+        run(["pnpm", script], src, build_env(src))
         copied = copy_page(src / dist, out)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"build-mobile: {error}", file=sys.stderr)
