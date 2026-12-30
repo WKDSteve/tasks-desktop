@@ -85,3 +85,20 @@ it('ticks areas and tags on the filter of the page; two tags may be asked for to
   // Both of them: only one task has the two.
   expect(app.shown.map((x) => x.id)).toEqual(['pub/b']);
 });
+
+it('in the learning views the areas stand without a number of tasks, and set the same filter', async () => {
+  const { app } = await show('areas');
+  expect(document.querySelector('.check')!.textContent).toMatch(/\(\d+\)/);
+  // An area may have learning paths and no open task.
+  app.hubAreas = [...app.hubAreas, { ...app.hubAreas[0]!, name: 'study' }];
+  await settle();
+  expect([...document.querySelectorAll('.check .name')].map((el) => el.textContent)).not.toContain('study');
+  app.setView('learn');
+  await settle();
+  expect([...document.querySelectorAll('.check .name')].map((el) => el.textContent)).toContain('study');
+  expect(document.querySelector('.check')!.textContent).not.toMatch(/\(\d+\)/);
+  expect(document.querySelector('.note')).toBeNull();
+  box('lib').click();
+  await settle();
+  expect(app.filter.areas).toEqual(['lib']);
+});

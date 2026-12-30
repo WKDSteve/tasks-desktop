@@ -18,6 +18,11 @@ describe('the sections of the side bar', () => {
     expect(sideOf('office', () => true).map((s) => s.id)).toEqual(['month', 'show', 'people', 'narrow']);
   });
 
+  it('of the lists and of the learning', () => {
+    expect(sideOf('lists', () => true)).toEqual([{ id: 'lists' }]);
+    expect(sideOf('learning', () => true)).toEqual([{ id: 'areas' }]);
+  });
+
   it('leaves out a section without anything to show', () => {
     expect(sideOf('tasks', (id) => id !== 'views').map((s) => s.id)).toEqual(['filters', 'areas', 'tags']);
   });

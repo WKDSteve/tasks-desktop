@@ -9,6 +9,7 @@ import { make, snapshot } from '../lib/appDouble';
 import type { ChecklistDocument, ChecklistEntry } from '../lib/contract';
 import type { ChecklistQuery } from '../lib/api';
 import ListsView from './ListsView.svelte';
+import SideLists from './SideLists.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -86,11 +87,23 @@ afterEach(() => {
 });
 
 describe('the tab Lists', () => {
+  it('has its lists in the side bar: how many entries are open, the one shown marked, and a press shows another', async () => {
+    const { m, root } = await boot();
+    const beside = document.createElement('div');
+    document.body.append(beside);
+    mounted.push(mount(SideLists, { target: beside, props: { app: m.app, section: 'lists' } }));
+    await settle();
+    const rows = () => [...beside.querySelectorAll<HTMLButtonElement>('[data-side-row]')];
+    expect(rows().map((r) => [r.textContent, r.getAttribute('aria-current')])).toEqual([['Support (1)', 'true'], ['Aha (0)', null]]);
+    rows()[1]!.click();
+    await settle();
+    expect(root.querySelector('[data-lists-shown]')?.textContent).toBe('Aha (0 offen)');
+    expect(rows().map((r) => r.getAttribute('aria-current'))).toEqual([null, 'true']);
+  });
+
   it('shows the first list with its open entries and their tags, the done ones in a folded part "Done" below it', async () => {
     const { m, root } = await boot();
-    const choose = root.querySelector<HTMLSelectElement>('[data-lists-choose]');
-    expect(choose?.value).toBe('_list-support');
-    expect([...(choose?.options ?? [])].map((o) => o.textContent)).toEqual(['Support (1 offen)', 'Aha (0 offen)']);
+    expect(root.querySelector('[data-lists-shown]')?.textContent).toBe('Support (1 offen)');
     const rows = [...root.querySelectorAll('[data-entry]')];
     expect(rows.map((r) => r.getAttribute('data-entry'))).toEqual(['_list-support/a']);
     expect(rows[0]?.querySelector('[data-entry-tag]')?.textContent).toBe('#sap');

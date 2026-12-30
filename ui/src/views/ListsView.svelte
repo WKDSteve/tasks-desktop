@@ -1,6 +1,6 @@
 <script lang="ts">
   // The tab Lists: quick lists of short entries, several per vault (a folder `_list-<slug>/` each), the one shown chosen
-  // above. A line typed and Enter adds an entry at the top (a `#word` becomes a tag, the engine's rule); a picture pasted
+  // in the side bar (SideLists). A line typed and Enter adds an entry at the top (a `#word` becomes a tag, the engine's rule); a picture pasted
   // into the field becomes an entry with that picture. The filter (words, tag, days, state) is the engine's
   // (`tasks.checklist`); the page shows what comes back and exports it (Markdown, CSV, the printer, a PNG where the page
   // can draw one). An entry opens in place (`ChecklistItem`): its text, tags, attachments, the way to a task.
@@ -11,6 +11,7 @@
   import type { App } from '../lib/app.svelte';
   import type { ChecklistDocument, Checklists } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
+  import { listsSide } from '../lib/listsSide.svelte';
   import { isListsKey, listsText, type ListsKey } from '../lib/listsTexts';
   import {
     addOps,
@@ -458,6 +459,17 @@
     }
   }
 
+  // The side bar shows the lists and which one is open; a press there chooses.
+  const side = untrack(() => listsSide(app));
+  $effect(() => {
+    side.items = phase === 'ready' ? lists : null;
+    side.shown = current;
+  });
+  $effect(() => {
+    side.choose = choose;
+    return () => (side.choose = null);
+  });
+
   function choose(id: string): void {
     app.checklistOpen = id;
     openEntry = null;
@@ -645,16 +657,8 @@
   <header class="head">
     <h2>{t('lists.title')}</h2>
     <Info hint={t('lists.intro')} label={t('hint.about', { what: t('nav.lists') })} />
-    {#if lists.length > 0}
-      <label class="field" data-hint={t('lists.choose.hint')}>
-        <span>{t('lists.choose')}</span>
-        <select value={current ?? ''} onchange={(e) => choose(e.currentTarget.value)} data-lists-choose>
-          {#each lists as l (l.id)}
-            <option value={l.id}>{t('lists.option', { title: markHidden(l.title), open: l.open })}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
+    <!-- Chosen in the side bar, which may be folded away: the list shown is named here. -->
+    {#if currentList}<h3 data-lists-shown={currentList.id}>{t('lists.option', { title: markHidden(currentList.title), open: currentList.open })}</h3>{/if}
     <span class="tools">
       {#if currentList}
         <button type="button" data-lists-rename data-hint={t('lists.rename.hint')} disabled={!canWrite} onclick={() => openForm('rename')}
@@ -951,6 +955,12 @@
     margin: 0;
     font-size: 1.1rem;
   }
+  .head h3 {
+    margin: 0;
+    font-size: 1rem;
+    font-weight: 400;
+    overflow-wrap: anywhere;
+  }
   .tools {
     display: inline-flex;
     flex-wrap: wrap;
@@ -980,6 +990,18 @@
     flex-wrap: wrap;
     align-items: end;
     gap: 0.5rem;
+  }
+  button {
+    cursor: pointer;
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  button:disabled {
+    cursor: default;
+    color: var(--muted);
   }
   .export {
     position: relative;

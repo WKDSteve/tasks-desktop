@@ -80,7 +80,7 @@ export async function goTo(page: Page, item: string, area?: Area): Promise<void>
   if (family) await innerTabs(page).getByRole('link', { name: oneOf(INNER[family]!.find((all) => all.includes(item))!) }).click();
 }
 
-export type SideSection = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut' | 'month' | 'show' | 'people' | 'narrow';
+export type SideSection = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut' | 'month' | 'show' | 'people' | 'narrow' | 'lists';
 
 /** A section of the side bar of an area. */
 export const sideSection = (page: Page, id: SideSection): Locator => page.locator(`[data-surface="side"] [data-section="${id}"]`);
@@ -176,4 +176,21 @@ export async function chooseProject(page: Page, title: string): Promise<void> {
   const row = (await openSide(page, 'projects')).getByRole('button', { name: title, exact: true });
   await expect(row).toHaveCount(1, { timeout: 20_000 });
   await row.click();
+}
+
+/** Show the checklist `id` with its row in the side bar. */
+export async function chooseList(page: Page, id: string): Promise<void> {
+  await (await openSide(page, 'lists')).locator(`[data-side-row="${id}"]`).click();
+  await expect(page.locator(`[data-lists-shown="${id}"]`)).toBeVisible();
+}
+
+/** See that the calendar shows its layer "Time" (side bar, "Show"; in a narrow window a drawer, closed again). */
+export async function showTimes(page: Page): Promise<void> {
+  const section = sideSection(page, 'show');
+  await expect(section).toBeAttached({ timeout: 30_000 });
+  const drawer = await page.locator('[data-shell-open="side"]').isVisible();
+  await (await openSide(page, 'show')).locator('[data-calendar-time]').check();
+  if (!drawer) return;
+  await page.keyboard.press('Escape');
+  await expect(section).toBeHidden();
 }

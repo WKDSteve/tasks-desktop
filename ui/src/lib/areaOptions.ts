@@ -12,7 +12,8 @@ export interface ChoiceOption {
   suffix?: string;
 }
 
-export function areaOptions(app: App): ChoiceOption[] {
+/** `names`: the areas offered beside the groups; those with an open task unless said. */
+export function areaOptions(app: App, names: readonly string[] = app.areaNames): ChoiceOption[] {
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
   // Beside each area how many tasks it would keep under the other filters (switched off in Options).
   const counts = app.areaCountsShown ? app.areaCounts : null;
@@ -27,7 +28,7 @@ export function areaOptions(app: App): ChoiceOption[] {
         title: t('areas.group.title', { members: g.members.join(', ') || '-' }),
         ...count(g.name),
       })),
-    ...app.areaNames
+    ...names
       .map((name) => ({ value: name, label: app.shortAreas ? areaLabel(name, app.allAreaNames) : name, title: name, ...count(name) }))
       .sort((x, y) => x.label.localeCompare(y.label)),
   ];

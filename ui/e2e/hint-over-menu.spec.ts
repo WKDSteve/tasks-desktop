@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { STATE } from './global';
+import { chooseList } from './menu';
 import { removeFile } from './hub';
 
 // A button with a hint that opens something below itself: with Tab and Enter the hint of the keyboard's focus stays
@@ -56,7 +57,7 @@ for (const place of PLACES) {
     }
     try {
       const problems = await pair(page, place.path);
-      if (place.path.endsWith('lists')) await page.locator('[data-lists-choose]').selectOption(LIST);
+      if (place.path.endsWith('lists')) await chooseList(page, LIST);
       const button = page.locator(`${place.details} > summary`).first();
       const tip = page.locator('#hint-tip');
       await expect(button).toBeVisible();

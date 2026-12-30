@@ -265,6 +265,7 @@ const hintsEn = {
   'hint.ui.list.search': 'Find tasks by the words of their title or id.',
   'hint.ui.list.areas': 'Show only the tasks of these areas (the folders of the vault).',
   'hint.ui.side.search': 'Narrow the rows below by their name. Escape empties the field.',
+  'hint.ui.side.learn_areas': 'Only the learning paths, cards and evidence of these areas; none ticked: of all.',
   'hint.ui.side.match': 'Whether a task needs one of the chosen or all of them.',
   'hint.ui.side.tags': 'Show only the tasks with the ticked tags.',
   'hint.ui.list.status': 'Show only the tasks with one of these statuses.',

@@ -5,7 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { WRITE_BUDGET } from './camera';
-import { menuTab, railItem } from './menu';
+import { chooseList, menuTab, railItem, sideSection } from './menu';
 import { removeFile } from './hub';
 
 // The tab Lists against the real hub and engine: a list made from the tab, a line typed with a #tag, the filter, a
@@ -65,7 +65,8 @@ test('Lists: an area of its own, New list in the menu Work makes a list', async 
   await expect(form.getByRole('textbox')).toBeFocused();
   await form.getByRole('textbox').fill('E2e Lists');
   await form.getByRole('button', { name: 'Make the list' }).click();
-  await expect(page.locator('[data-lists-choose]')).toHaveValue(LIST);
+  await expect(page.locator('[data-lists-shown]')).toHaveAttribute('data-lists-shown', LIST);
+  await expect(sideSection(page, 'lists').locator(`[data-side-row="${LIST}"]`)).toHaveAttribute('aria-current', 'true');
   expect(readFileSync(join(state().vault, LIST, 'list.md'), 'utf8')).toMatch(/title: E2e Lists/);
   expect(problems).toEqual([]);
 });
@@ -73,7 +74,7 @@ test('Lists: an area of its own, New list in the menu Work makes a list', async 
 test('Lists: a line with a #tag, the filter, a tick and the export', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   await line.fill('E2e first #e2etag');
   await line.press('Enter');
@@ -115,7 +116,7 @@ test('Lists: a picture pasted into the line is an entry with it, and the entry b
   test.slow();
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   await line.fill('E2e Lists picture');
   // A paste is two writes in a row (the entry, then its picture with the move to the folder form), each read again
@@ -184,7 +185,7 @@ test('Lists: an entry is made a task of another vault with its file, and stays h
   const problems = await pair(page, '/#view=lists');
   expect(await hubPost(page, '/api/vaults/add', { name, path: second, confirm: true })).toBe(200);
   try {
-    await page.locator('[data-lists-choose]').selectOption(LIST);
+    await chooseList(page, LIST);
     const entry = page.locator('[data-entry]').filter({ hasText: 'E2e across vaults' });
     await entry.locator('[data-entry-open]').click();
     const choice = entry.locator(`[data-entry-area] optgroup[data-vault="${name}"] option`, { hasText: 'solo.nvim' });
@@ -216,7 +217,7 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
 }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   await line.fill('E2e formatted');
   await line.press('Enter');
@@ -272,7 +273,7 @@ test('Lists: the text of an entry is formatted with the buttons above it and wit
 test('Lists: an open entry saves its title, tags and text by itself, and they are there after a reload', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   await line.fill('E2e autosave r000');
   await line.press('Enter');
@@ -303,7 +304,7 @@ test('Lists: an open entry saves its title, tags and text by itself, and they ar
 
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const again = page.locator('[data-entry]').filter({ hasText: 'E2e autosave r001' });
   await again.locator('[data-entry-open]').click();
   await expect(again.locator('[data-entry-body]')).toHaveValue('Typed and kept');
@@ -314,7 +315,7 @@ test('Lists: an open entry saves its title, tags and text by itself, and they ar
 test('Lists: a ticked entry goes into the folded part "Done" below the list, which opens and folds again', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   for (const title of ['E2e donepart r000', 'E2e donepart r001']) {
     await line.fill(title);
@@ -348,7 +349,7 @@ test('Lists: a ticked entry goes into the folded part "Done" below the list, whi
 test('Lists: the text of an open entry dragged larger at its corner makes the tile larger with it', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   await line.fill('E2e resized r000');
   await line.press('Enter');
@@ -390,7 +391,7 @@ test('Lists: the text of an open entry dragged larger at its corner makes the ti
 test('Lists: an entry moves with the arrow keys of its grip and by dragging it, the order is kept in the files', async ({ page }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   for (const title of ['E2e move one', 'E2e move two', 'E2e move three']) {
     await line.fill(title);
@@ -444,7 +445,7 @@ test('Lists: an entry moves with the arrow keys of its grip and by dragging it, 
 
   // The order is the engine's: read again after a reload, it stays.
   await page.reload();
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   await expect(titles).toHaveText([c, b, a]);
   const ranks = onDisk()
     .filter((name) => name.endsWith('.md'))
@@ -460,7 +461,7 @@ test('Lists: a favorite stays on top, several entries are pinned, ticked, moved 
   mkdirSync(other, { recursive: true });
   writeFileSync(join(other, 'list.md'), '---\ntitle: E2e Lists other\ncreated: 2026-01-02T08:00:00Z\n---\n');
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   for (const title of ['E2e fav one', 'E2e fav two', 'E2e fav three']) {
     await line.fill(title);
@@ -514,7 +515,7 @@ test('Lists: Undo puts a moved entry back (keys and drag) and brings a deleted o
 }) => {
   writeList();
   const problems = await pair(page, '/#view=lists');
-  await page.locator('[data-lists-choose]').selectOption(LIST);
+  await chooseList(page, LIST);
   const line = page.locator('[data-lists-line]');
   for (const title of ['E2e undo one #e2eundo', 'E2e undo two', 'E2e undo three']) {
     await line.fill(title);

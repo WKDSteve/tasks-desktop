@@ -1,11 +1,12 @@
 // The side bar of an area: which sections stand in it, in which order, and which of them are open at first. As data,
-// like the table of the areas (shellAreas.ts); what is in a section is drawn by views/SideTasks.svelte (Tasks),
-// views/SidePlan.svelte (Plan), views/SideReview.svelte (Review) and views/SideOffice.svelte (Office). What stands
+// like the table of the areas (shellAreas.ts); what is in a section is drawn by views/SideTasks.svelte (Tasks, Learning),
+// views/SidePlan.svelte (Plan), views/SideReview.svelte (Review), views/SideOffice.svelte (Office) and
+// views/SideLists.svelte (Lists). What stands
 // here does not stand in the view as well: the filter bar leaves out what the side bar of its area has (`inSide`).
 
 import type { AreaId } from './shellAreas';
 
-export type SideId = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut' | 'month' | 'show' | 'people' | 'narrow';
+export type SideId = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut' | 'month' | 'show' | 'people' | 'narrow' | 'lists';
 
 export interface SideEntry {
   id: SideId;
@@ -18,6 +19,9 @@ const SIDES: Partial<Record<AreaId, readonly SideEntry[]>> = {
   plan: [{ id: 'plans' }, { id: 'projects' }, { id: 'warnings', folded: true }],
   // which of them a view of the area has is said by the page (`sideHas` in App.svelte)
   review: [{ id: 'period' }, { id: 'cut' }, { id: 'areas' }],
+  lists: [{ id: 'lists' }],
+  // the lists of paths, evidence and notes are in the views (ListContent); every one of them follows the areas
+  learning: [{ id: 'areas' }],
   office: [{ id: 'month' }, { id: 'show' }, { id: 'people' }, { id: 'narrow' }],
 };
 

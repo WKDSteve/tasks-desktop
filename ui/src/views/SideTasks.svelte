@@ -6,6 +6,7 @@
   import { fieldOptions, wantsAll, withMatch, withSelected, withTagsChosen } from '../lib/filter';
   import { valueLabel } from '../lib/filter-chips';
   import { translate, type Key } from '../lib/i18n';
+  import { areaOf } from '../lib/shellAreas';
   import type { SideId } from '../lib/sideBar';
   import { DRAFT_ID } from '../lib/state/views.svelte';
   import CheckRows from './CheckRows.svelte';
@@ -15,6 +16,9 @@
   // `onopened`: a view was opened from here (a side bar that lies over the page goes away then).
   let { app, section, onopened }: { app: App; section: SideId; onopened?: () => void } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+  // The learning views follow the same areas, but show no tasks: no number of tasks beside them, and an area without an open
+  // task is one of them.
+  const learning = $derived(areaOf(app.view) === 'learning');
 
   const views = $derived(app.viewsState);
   const shownView = $derived(app.view === 'views' ? views.open?.id : undefined);
@@ -55,13 +59,13 @@
 {:else if section === 'areas'}
   <CheckRows
     label={t('nav.areas')}
-    options={areaOptions(app)}
+    options={learning ? areaOptions(app, app.allAreaNames).map(({ suffix: _tasks, ...o }) => o) : areaOptions(app)}
     selected={app.filter.areas}
     onchange={(areas) => (app.filter = { ...app.filter, areas })}
-    note={areasNote(app)}
+    note={learning ? '' : areasNote(app)}
     searchLabel={t('multi.search')}
     resetLabel={t('multi.reset')}
-    hint={t('hint.ui.list.areas')}
+    hint={t(learning ? 'hint.ui.side.learn_areas' : 'hint.ui.list.areas')}
     searchHint={t('hint.ui.side.search')}
   />
 {:else}

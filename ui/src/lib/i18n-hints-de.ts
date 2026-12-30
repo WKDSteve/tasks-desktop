@@ -266,6 +266,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.ui.list.search': 'Tasks über die Worte ihres Titels oder ihrer ID finden.',
   'hint.ui.list.areas': 'Nur die Tasks dieser Areas zeigen (die Ordner des Vaults).',
   'hint.ui.side.search': 'Die Zeilen darunter über ihren Namen eingrenzen. Escape leert das Feld.',
+  'hint.ui.side.learn_areas': 'Nur Lernpfade, Karten und Nachweise dieser Bereiche; keiner angehakt: aus allen.',
   'hint.ui.side.match': 'Ob ein Task eines der gewählten braucht oder alle.',
   'hint.ui.side.tags': 'Nur die Tasks mit den angehakten Tags zeigen.',
   'hint.ui.list.status': 'Nur die Tasks mit einem dieser Status zeigen.',

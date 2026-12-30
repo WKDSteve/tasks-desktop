@@ -86,6 +86,7 @@
   const loadSide = loader(() => import('./views/SideTasks.svelte'));
   const loadSidePlan = loader(() => import('./views/SidePlan.svelte'));
   const loadSideReview = loader(() => import('./views/SideReview.svelte'));
+  const loadSideLists = loader(() => import('./views/SideLists.svelte'));
   const loadSideOffice = loader(() => import('./views/SideOffice.svelte'));
   const loadBoard = loader(() => import('./views/BoardView.svelte'));
   const loadInbox = loader(() => import('./views/InboxView.svelte'));
@@ -543,6 +544,7 @@
     show: 'shell.side.show',
     people: 'shell.side.people',
     narrow: 'shell.side.narrow',
+    lists: 'nav.lists',
   } as const satisfies Record<SideId, Key>;
   // What the plan warns about: of the chosen plan, or of every task (counted only beside the views of the plan).
   const planWarnings = $derived.by(() => {
@@ -569,6 +571,7 @@
     if (id === 'show') return app.view === 'calendar' && (app.canMeetings || app.canStudyTime || (app.canTimeEntries && timeLayer(app).on));
     if (id === 'people') return app.view === 'calendar' && app.canMeetings;
     if (id === 'narrow') return (app.view === 'meetings' && app.canMeetings) || (app.view === 'contacts' && app.canContacts);
+    if (id === 'lists') return app.canChecklists;
     if (area !== 'review') return true;
     // By the view: the machines and the short report have none of these.
     const cards = cardsOf(app.view);
@@ -594,6 +597,7 @@
       show: sideShow,
       people: sidePeople,
       narrow: sideNarrow,
+      lists: sideLists,
     };
     return {
       label: t('shell.in_area', { area: t(`shell.area.${area}`) }),
@@ -969,7 +973,7 @@
 
 {#snippet taskHead()}<div class="task-head"><TaskHead {app} docked onreveal={() => void tick().then(() => document.querySelector<HTMLElement>('[data-shell-close="aside"]')?.focus())} /></div>{/snippet}
 {#snippet taskDetail()}<Lazy {app} load={loadDetail} words={false} extra={{ docked: true }} />{/snippet}
-{#snippet sidePart(id: SideId)}{#if sideDrawn(id)}<Lazy {app} load={area === 'plan' ? loadSidePlan : area === 'review' ? loadSideReview : area === 'office' ? loadSideOffice : loadSide} extra={{ section: id, onopened: () => shell.drawer === 'side' && shell.set('side', false) }} />{/if}{/snippet}
+{#snippet sidePart(id: SideId)}{#if sideDrawn(id)}<Lazy {app} load={area === 'plan' ? loadSidePlan : area === 'review' ? loadSideReview : area === 'office' ? loadSideOffice : area === 'lists' ? loadSideLists : loadSide} extra={{ section: id, onopened: () => shell.drawer === 'side' && shell.set('side', false) }} />{/if}{/snippet}
 {#snippet sideViews()}{@render sidePart('views')}{/snippet}
 {#snippet sideFilters()}{@render sidePart('filters')}{/snippet}
 {#snippet sideAreas()}{@render sidePart('areas')}{/snippet}
@@ -983,6 +987,7 @@
 {#snippet sideShow()}{@render sidePart('show')}{/snippet}
 {#snippet sidePeople()}{@render sidePart('people')}{/snippet}
 {#snippet sideNarrow()}{@render sidePart('narrow')}{/snippet}
+{#snippet sideLists()}{@render sidePart('lists')}{/snippet}
 <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
   <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must

@@ -8,8 +8,7 @@ const EN = {
   'lists.title': 'Lists',
   'lists.intro':
     'Quick lists of short entries, without the weight of a task: one per purpose (support cases, things learned, a scratch list). Type a line and press Enter; a #word of the line becomes a tag. An entry takes attachments (a picture, also pasted with Ctrl+V, a board, a recording, any file) and can become a task of an area.',
-  'lists.choose': 'List',
-  'lists.choose.hint': 'The list shown; the number is how many of its entries are open.',
+  'lists.side.none': 'No list yet.',
   'lists.option': '{title} ({open} open)',
   'lists.new.name': 'Name of the new list',
   'lists.new.make': 'Make the list',
@@ -188,8 +187,7 @@ const DE: Record<ListsKey, string> = {
   'lists.title': 'Listen',
   'lists.intro':
     'Schnelle Listen mit kurzen Einträgen, ohne den Aufwand einer Task: eine je Zweck (Support-Fälle, Aha-Momente, eine Notizliste). Zeile tippen und Enter drücken; ein #Wort der Zeile wird ein Tag. Ein Eintrag nimmt Anhänge (ein Bild, auch mit Strg+V eingefügt, ein Whiteboard, eine Aufnahme, eine beliebige Datei) und lässt sich zu einer Task eines Bereichs machen.',
-  'lists.choose': 'Liste',
-  'lists.choose.hint': 'Die gezeigte Liste; die Zahl sagt, wie viele ihrer Einträge offen sind.',
+  'lists.side.none': 'Noch keine Liste.',
   'lists.option': '{title} ({open} offen)',
   'lists.new.name': 'Name der neuen Liste',
   'lists.new.make': 'Liste anlegen',

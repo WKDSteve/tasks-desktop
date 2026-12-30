@@ -58,7 +58,7 @@ return {
       note = "the entry is there, its #word a tag and no longer in its title",
     },
     {
-      expect = "document.querySelector('[data-lists-choose]').value.startsWith('_list-') && "
+      expect = "document.querySelector('[data-lists-shown]').dataset.listsShown.startsWith('_list-') && "
         .. TITLES
         .. " === 'Sheet first line'",
       note = "the first list was made with the first line",
