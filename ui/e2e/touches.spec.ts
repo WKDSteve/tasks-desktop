@@ -4,6 +4,7 @@ import { expectAccessible } from './a11y';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { openSide } from './menu';
 
 // `touches` with the real engine (capability `touches`): a plan that plays into another, and a task that does, are
 // shown on the page of the plan they play into (chips and the list of contributions under the stages), the detail
@@ -97,9 +98,9 @@ test('a saved view grouped by the plans a task plays into names them by title, a
   try {
     await page.addInitScript((t) => sessionStorage.setItem('tasks-desktop.session', t), token);
     await page.goto('/#view=views');
-    const choose = page.getByRole('combobox', { name: 'Saved view', exact: true });
-    await expect(choose.locator('option', { hasText: 'Touch e2e by touches t002' })).toHaveCount(1, { timeout: 15_000 });
-    await choose.selectOption({ label: 'Touch e2e by touches t002' });
+    const choose = (await openSide(page, 'views')).getByRole('button', { name: 'Touch e2e by touches t002', exact: true });
+    await expect(choose).toHaveCount(1, { timeout: 15_000 });
+    await choose.click();
     const open = page.getByRole('region', { name: 'Touch e2e by touches t002' });
     const group = (slug: string) => open.locator(`section[data-group="lib.nvim/${slug}"]`);
     const card = (slug: string) => group(slug).locator('[data-view-item="lib.nvim/touch-e2e-moved-t002"]');

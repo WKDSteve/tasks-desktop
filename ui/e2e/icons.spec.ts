@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { openSide } from './menu';
 import { closeOptions, openOptions } from './options';
 
 // The icon of a task beside its title wherever the task stands as a card or a line: board, inbox, calendar, timeline
@@ -98,9 +99,9 @@ test('the icon of a task stands beside its title on the board, in the inbox, the
     await expectAccessible(page, 'timeline');
 
     await page.goto('/#view=views');
-    const choose = page.getByRole('combobox', { name: 'Saved view', exact: true });
-    await expect(choose.locator('option', { hasText: 'Icons e2e v01' })).toHaveCount(1, { timeout: 15_000 });
-    await choose.selectOption({ label: 'Icons e2e v01' });
+    const choose = (await openSide(page, 'views')).getByRole('button', { name: 'Icons e2e v01', exact: true });
+    await expect(choose).toHaveCount(1, { timeout: 15_000 });
+    await choose.click();
     const item = page.getByRole('region', { name: 'Icons e2e v01' }).locator('.title', { hasText: title }).locator('..');
     await expectIcon(item, item, title);
     await expectAccessible(page, 'saved view');

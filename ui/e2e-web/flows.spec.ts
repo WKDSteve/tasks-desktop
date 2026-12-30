@@ -10,7 +10,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
-import { goTo, showPlanAs, expectPlanAs } from '../e2e/menu';
+import { goTo, openSide, tickAreas, showPlanAs, expectPlanAs } from '../e2e/menu';
 import { setOption } from '../e2e/options';
 import { OPEN_TASK } from '../e2e/open-task';
 
@@ -234,9 +234,7 @@ test('the search clears with one press, and the reset of all filters takes the w
 
   // The reset takes the words away together with a chosen area.
   await search.fill('lib.nvim/alpha');
-  await page.getByRole('button', { name: /^Areas/ }).click();
-  await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^lib\.nvim( \(\d+\))?$/ }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'lib.nvim');
   await reset.click();
   await expect(search).toHaveValue('');
   await expect(page.locator('ul.active')).toHaveCount(0);
@@ -262,13 +260,11 @@ test('a word only the text of a task has finds it with the place, an area narrow
   // The area that was chosen holds for the text as well; a second area added, any of them counts.
   await box.fill('tracker.invalid');
   await expect(hit).toBeVisible();
-  await page.getByRole('button', { name: 'Areas' }).click();
-  await page.getByRole('checkbox', { name: 'cascade.nvim' }).check();
+  await tickAreas(page, 'cascade.nvim');
   await expect(hit).toHaveCount(0);
-  await page.getByRole('checkbox', { name: 'lib.nvim' }).check();
+  await tickAreas(page, 'lib.nvim');
   await expect(hit).toBeVisible();
   await page.getByRole('button', { name: 'Clear selection' }).click();
-  await page.keyboard.press('Escape');
   await expect(hit).toBeVisible();
 
   await box.fill('zzzqqqxxx');
@@ -276,32 +272,18 @@ test('a word only the text of a task has finds it with the place, an area narrow
   await expectQuiet(page, seen);
 });
 
-test('filters: a choice of several areas says how they combine and does not move, tags combine with all of them, chips say or and and', async ({ page }) => {
+test('filters: the areas and the tags in the side bar say how they combine, chips say or and and', async ({ page }) => {
   const seen = await start(page);
   await showList(page);
-  const areas = page.getByRole('button', { name: /^Areas/ });
-  await areas.click();
-  const popup = page.getByRole('group', { name: 'Areas' });
-  await expect(popup.getByText(/any of the ones chosen \(OR\)/)).toBeVisible();
-  const before = await areas.boundingBox();
-  const popupBefore = await popup.boundingBox();
-  // The label grows ("Areas: cascade.nvim") and shrinks ("Areas: 2"): the button and the popup stay where they were.
-  await popup.getByRole('checkbox', { name: 'cascade.nvim' }).check();
-  await popup.getByRole('checkbox', { name: 'lib.nvim' }).check();
-  expect(await areas.boundingBox()).toEqual(before);
-  const popupAfter = await popup.boundingBox();
-  expect({ x: popupAfter?.x, y: popupAfter?.y, width: popupAfter?.width }).toEqual({ x: popupBefore?.x, y: popupBefore?.y, width: popupBefore?.width });
-  await page.keyboard.press('Escape');
-  await expect(areas).toHaveText(/Areas: 2/);
+  const areas = await openSide(page, 'areas');
+  await expect(areas.getByText(/any of the ones chosen \(OR\)/)).toBeVisible();
+  await tickAreas(page, 'cascade.nvim', 'lib.nvim');
+  await expect(areas.locator('.kit-shell-count')).toHaveText('2');
 
-  // Tags: a task holds several, so the choice offers "all of them" and the chip says so.
-  await page.getByText('More filters', { exact: false }).first().click();
-  await page.getByRole('button', { name: /^Tag/ }).click();
-  const tags = page.getByRole('group', { name: 'Tag' });
+  // Tags: the chip of the one ticked.
+  const tags = await openSide(page, 'tags');
   await tags.getByRole('checkbox', { name: /^ui/ }).check();
-  await tags.getByRole('radio', { name: 'all of them (AND)' }).check();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /Tag \(all\): ui/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Tag: ui/ })).toBeVisible();
 
   // The words are text of the chips: or within a field, and between fields.
   await page.getByRole('button', { name: /^Status/ }).first().click();

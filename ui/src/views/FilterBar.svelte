@@ -46,6 +46,8 @@
   import { hintOf, labelOf, translate, type Key } from '../lib/i18n';
   import AreaFilter from './AreaFilter.svelte';
   import SavedFilters from './SavedFilters.svelte';
+  import { areaOf } from '../lib/shellAreas';
+  import { inSide, type SideId } from '../lib/sideBar';
 
   let {
     app,
@@ -63,6 +65,9 @@
   } = $props();
 
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+
+  // What the side bar of the area has is not here a second time.
+  const beside = (id: SideId): boolean => inSide(areaOf(app.view), id);
 
   // The engine names the values (`hello.enums`); a word this version has no text for is shown as it is.
   const statuses = $derived(app.ranges.statuses);
@@ -111,6 +116,7 @@
   );
   const fieldChoices = $derived(
     baseChoices
+      .filter((f) => f.key !== 'tag' || !beside('tags'))
       // A field that no task has a value for offers nothing to choose, unless it is on.
       .filter((f) => f.options.some((o) => o.value !== NONE) || (app.filter.fields[f.key]?.length ?? 0) > 0)
       // A value that is on although no task has it any more stays in the choice (with 0), so it can be switched off.
@@ -169,7 +175,7 @@
     app.setQuery('');
     searchBox?.focus();
   }
-  const extraOn = $derived(extraCount(app.filter) + moreOn);
+  const extraOn = $derived(extraCount(app.filter) + moreOn - (beside('tags') ? (app.filter.fields.tag?.length ?? 0) : 0));
 </script>
 
 <div class="filters">
@@ -203,7 +209,7 @@
       >
     {/if}
   </span>
-  <AreaFilter {app} hint={t('hint.ui.list.areas')} />
+  {#if !beside('areas')}<AreaFilter {app} hint={t('hint.ui.list.areas')} />{/if}
   <MultiSelect
     label={t('list.filter.status')}
     hint={t('hint.ui.list.status')}
@@ -241,7 +247,7 @@
       <span>{t('filter.hide_acceptance')}</span>
     </label>
   {/if}
-  <SavedFilters {app} />
+  {#if !beside('filters')}<SavedFilters {app} />{/if}
 </div>
 <details class="more" open={moreOpen} ontoggle={(e) => (moreOpen = e.currentTarget.open)}>
   <!-- No hint while it is open: it would lie over the fields and catch their clicks (ChoiceMenu.svelte). -->

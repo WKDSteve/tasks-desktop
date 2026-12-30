@@ -8,8 +8,8 @@ paragraph **Views** of the [README](../README.md); the README stays the full ref
 
 ## What it is, and what it is not
 
-- **Not the board.** The board is the built-in view of the views: columns by status, with its own order and runs. It sits
-  in the same bar (`g b`) and is chosen like a saved view, but it cannot be deleted and has no file.
+- **Not the board.** The board is the built-in view of the views: columns by status, with its own order and runs. It has
+  a tab of its own (`g b`), cannot be deleted and has no file; the saved ones are the rows of *Saved views* in the side bar.
 - **Look or keep.** *Open as a view* only looks (a view with no file: "Not saved: a view to look with"); *Save as view*
   makes it a file of the vault. A view you only look with is never written.
 - **What a file keeps:** a name, the area it lives in, the field to group by, the form (columns, list or matrix), a

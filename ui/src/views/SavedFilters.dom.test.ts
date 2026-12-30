@@ -8,6 +8,7 @@ import { filterText } from '../lib/filter';
 import { task } from '../lib/fixtures';
 import FilterBar from './FilterBar.svelte';
 import FilterNote from './FilterNote.svelte';
+import SavedFilters from './SavedFilters.svelte';
 import ViewFilter from './ViewFilter.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -33,7 +34,7 @@ async function started(): Promise<Made> {
   return m;
 }
 
-function show(component: typeof FilterBar | typeof FilterNote | typeof ViewFilter, m: Made, props: Record<string, unknown> = {}): HTMLElement {
+function show(component: typeof FilterBar | typeof FilterNote | typeof SavedFilters | typeof ViewFilter, m: Made, props: Record<string, unknown> = {}): HTMLElement {
   const target = document.createElement('div');
   document.body.append(target);
   mounted = mount(component, { target, props: { app: m.app, ...props } });
@@ -107,6 +108,7 @@ describe('saved filters', () => {
 
   it('deletes the one shown after asking, the focus on the safe answer first', async () => {
     const m = await started();
+    m.app.setView('stats');
     const page = show(FilterBar, m);
     m.app.filter = { ...m.app.filter, statuses: ['doing'] };
     await settle();
@@ -125,7 +127,7 @@ describe('saved filters', () => {
 
   it('in the strip of a view without the bar: only loading, offered once a filter is saved, also while nothing is on', async () => {
     const m = await started();
-    m.app.setView('board');
+    m.app.setView('abnahme');
     const page = show(FilterNote, m);
     // No filter on and none saved: no strip at all.
     expect(page.querySelector('select[data-lists]')).toBeNull();
@@ -145,11 +147,50 @@ describe('saved filters', () => {
     load(page, 'Doing');
     await settle();
     expect(m.app.filter.statuses).toEqual(['doing']);
-    expect(m.app.view).toBe('board');
+    expect(m.app.view).toBe('abnahme');
     // Now a filter is on: the strip names it and still offers the saved ones.
     await vi.waitFor(() => {
       flushSync();
       expect(page.querySelector<HTMLSelectElement>('[data-testid="filter-note"] select[data-lists]')?.value).toBe('mine:Doing');
     });
+  });
+
+  it('in the strip of a view of the area Tasks: no choice, the side bar has it', async () => {
+    const m = await started();
+    m.app.setView('board');
+    m.app.filter = { ...m.app.filter, statuses: ['doing'] };
+    m.app.saveList('Doing');
+    const page = show(FilterNote, m);
+    await settle();
+    expect(page.querySelector('[data-testid="filter-note"]')).not.toBeNull();
+    expect(page.querySelector('[data-testid="filter-note-load"]')).toBeNull();
+    expect(page.querySelector('select[data-lists]')).toBeNull();
+  });
+
+  it('as rows in the side bar: a press sets the whole filter, the one on is marked, deleting keeps the focus here', async () => {
+    const m = await started();
+    m.app.setView('list');
+    const page = show(SavedFilters, m, { rows: true });
+    m.app.filter = { ...m.app.filter, statuses: ['doing'] };
+    m.app.setQuery('pub');
+    await settle();
+    await saveAs(page, 'Doing');
+    const row = (): HTMLButtonElement => page.querySelector<HTMLButtonElement>('[data-list="mine:Doing"]')!;
+    expect(page.querySelector('select')).toBeNull();
+    expect(row().getAttribute('aria-current')).toBe('true');
+    m.app.resetFilter();
+    m.app.setQuery('');
+    await settle();
+    expect(row().getAttribute('aria-current')).toBeNull();
+    row().click();
+    await settle();
+    expect(m.app.filter.statuses).toEqual(['doing']);
+    expect(m.app.filter.query).toBe('pub');
+    page.querySelector<HTMLButtonElement>('button.list-delete')!.click();
+    await settle();
+    page.querySelector<HTMLButtonElement>('[data-list-delete-yes]')!.click();
+    await settle();
+    expect(m.app.lists).toEqual([]);
+    expect(page.contains(document.activeElement)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
+import { goTo } from './menu';
 
 test.use({ locale: 'en-US' });
 
@@ -92,6 +93,8 @@ test('the choice of the areas: Down opens it on the first option, the arrows and
   page,
 }) => {
   await pair(page);
+  // In the area Tasks the areas are rows of the side bar; the statistics have the choice.
+  await goTo(page, 'Overview');
   const button = page.locator('button.trigger', { hasText: 'Areas' }).first();
   await expect(button).toBeVisible();
   // A group of checkboxes, not a menu: no menu semantics on the button.
@@ -132,7 +135,8 @@ test('the choice of the areas: Down opens it on the first option, the arrows and
 
 test('the hint popup stays while the pointer is on it, and Escape closes it without moving the focus', async ({ page }) => {
   await pair(page);
-  // An element with a hint and the focus somewhere else: the search of the list keeps the focus all the way.
+  await goTo(page, 'Overview');
+  // An element with a hint and the focus somewhere else: the search of the statistics keeps the focus all the way.
   const search = page.getByRole('searchbox', { name: /search/i }).first();
   await search.focus();
   // The choice of the areas carries its hint as the kit's tooltip (an info button shows its text on focus and click).

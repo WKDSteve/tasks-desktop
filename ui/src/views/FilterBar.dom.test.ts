@@ -96,6 +96,7 @@ describe('FilterBar', () => {
 
   it('counts the choices a view adds to the fold with the filters, and offers a field only when a task has a value for it', async () => {
     const m = await started();
+    m.app.setView('stats');
     const page = show(FilterBar, m, { moreOn: 1 });
     expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (1)');
     const names = [...page.querySelectorAll('details.more .more-body .trigger .summary')].map((el) => el.textContent);
@@ -123,6 +124,7 @@ describe('FilterBar', () => {
     await m.app.start(null);
     m.app.setLang('en');
     made = m;
+    m.app.setView('stats');
     const page = show(FilterBar, m);
     const toggle = (): HTMLInputElement | null => page.querySelector<HTMLInputElement>('.filters input[data-hide-acceptance]');
     expect(toggle()?.checked).toBe(false);
@@ -162,6 +164,28 @@ describe('FilterBar', () => {
     const page = show(FilterBar, m);
     const names = [...page.querySelectorAll('details.more .more-body .trigger .summary')].map((el) => el.textContent);
     expect(names).toContain('Without tag');
+  });
+
+  it('leaves out what the side bar of its area holds, and does not count it on the fold', async () => {
+    const m = await started();
+    m.app.setView('list');
+    m.app.filter = { ...m.app.filter, fields: { tag: ['ui'], scope: ['docs'] } };
+    const page = show(FilterBar, m);
+    const names = () => [...page.querySelectorAll('.trigger .summary')].map((el) => el.textContent);
+    const texts = () => page.querySelector('.filters')!.textContent;
+    expect(names()).not.toContain('Tag');
+    expect(names().some((n) => n?.includes('ui'))).toBe(false);
+    expect(page.querySelector('[data-saved-filters]')).toBeNull();
+    expect(texts()).not.toContain('Area');
+    expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (1)');
+    // What is on is still named, whatever holds its control.
+    expect(page.querySelector('ul.active')?.textContent).toContain('ui');
+    // Another area has no such side bar: there the bar has them all.
+    m.app.setView('stats');
+    await settle();
+    expect(page.querySelector('[data-saved-filters]')).not.toBeNull();
+    expect(texts()).toContain('Area');
+    expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (2)');
   });
 });
 
@@ -214,6 +238,7 @@ describe('FilterBar, the places of the snippets of the view', () => {
 
   it('closes the row with the saved filters, and puts moreExtras in .more-body between the ranges and the dates; moreOn counts in the title of the fold', async () => {
     const m = await started(undefined, true);
+    m.app.setView('stats');
     const page = show(FilterBar, m, { moreExtras: mark('more'), moreOn: 2 });
     const filters = page.querySelector('.filters')!;
     // The saved filters close the row in every view.

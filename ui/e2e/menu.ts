@@ -80,6 +80,29 @@ export async function goTo(page: Page, item: string, area?: Area): Promise<void>
   if (family) await innerTabs(page).getByRole('link', { name: oneOf(INNER[family]!.find((all) => all.includes(item))!) }).click();
 }
 
+export type SideSection = 'views' | 'filters' | 'areas' | 'tags';
+
+/** A section of the side bar of the area Tasks. */
+export const sideSection = (page: Page, id: SideSection): Locator => page.locator(`[data-surface="side"] [data-section="${id}"]`);
+
+/** The side bar with the section `id` open: nothing is pressed for what stands open already. */
+export async function openSide(page: Page, id: SideSection): Promise<Locator> {
+  const section = sideSection(page, id);
+  await expect(section).toBeAttached();
+  const open = page.locator('[data-shell-open="side"]');
+  if (await open.isVisible()) await open.click();
+  await expect(section).toBeVisible();
+  if ((await section.getAttribute('open')) === null) await section.locator('summary').first().click();
+  await expect(section).toHaveAttribute('open', '');
+  return section;
+}
+
+/** Tick areas in the side bar, beside those ticked already. */
+export async function tickAreas(page: Page, ...areas: string[]): Promise<void> {
+  const section = await openSide(page, 'areas');
+  for (const area of areas) await section.getByRole('checkbox', { name: new RegExp(`^${escape(area)}( \\(\\d+\\))?$`) }).check();
+}
+
 /** The button at the end of the tabs that exports what the view shown draws: as a file, on the clipboard or on paper. */
 export const exportButton = (page: Page): Locator => page.locator('[data-pop="export"] > button');
 

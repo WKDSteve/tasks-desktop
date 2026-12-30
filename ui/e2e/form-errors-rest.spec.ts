@@ -9,7 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { goTo } from './menu';
+import { goTo, openSide } from './menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1100, height: 800 } });
 
@@ -178,6 +178,7 @@ test('Intent: "Check" with an empty field says so at the field, with the focus o
 
 test('A saved filter: "Save" without a name says so at the field, with the focus on it, and keeps nothing', async ({ page }) => {
   await pair(page);
+  await openSide(page, 'filters');
   await page.getByText('Save filter ...').click();
   const name = page.getByLabel('Name of the filter');
   const save = page.getByRole('button', { name: 'Save', exact: true });
@@ -188,8 +189,8 @@ test('A saved filter: "Save" without a name says so at the field, with the focus
   await expectCleared(name);
   await name.press('Enter');
   await expectFieldError(name, 'Enter a name.');
-  // Nothing was kept: the choice of the lists still offers none of this test.
-  await expect(page.locator('select[data-lists]')).toHaveValue('');
+  // Nothing was kept: the side bar still offers none of the page's own.
+  await expect(page.locator('[data-list^="mine:"]')).toHaveCount(0);
 });
 
 test('A new view: "Create view" without a name says so at the field, with the focus on it, and writes nothing', async ({ page }) => {

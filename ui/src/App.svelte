@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import { shownMarkIds } from './lib/markDom';
   import type { App, View } from './lib/app.svelte';
   import { logo } from './lib/logo';
@@ -39,7 +39,8 @@
   import AreaTabs from './views/AreaTabs.svelte';
   import { pinnedThing } from './lib/areaPins.svelte';
   import { shownThing } from './lib/shownThing';
-  import { areaOf, railOf, tabsOf, type AreaId } from './lib/shellAreas';
+  import { areaOf, railOf, startOf, tabsOf, type AreaId } from './lib/shellAreas';
+  import { sideOf, type SideId } from './lib/sideBar';
   import { viewMenu } from 'appkit-ui/viewTabMenu';
   import { viewFacts, VIEW_GROUPS } from './lib/viewTabMenu';
   import { MARKER_PROBLEM } from './lib/marker';
@@ -80,6 +81,7 @@
   // when the page is idle after its start, so that the first open draws them in the frame of their heading (`loader`).
   const loadList = loader(() => import('./views/ListView.svelte'));
   const loadViews = loader(() => import('./views/ViewsView.svelte'));
+  const loadSide = loader(() => import('./views/SideTasks.svelte'));
   const loadBoard = loader(() => import('./views/BoardView.svelte'));
   const loadInbox = loader(() => import('./views/InboxView.svelte'));
   // The card of a task and its float are drawn after the start, and are about 45 kB of it: loaded with the idle chunks.
@@ -95,7 +97,7 @@
     if (app.phase !== 'ready' || preloaded) return;
     preloaded = true;
     // The words of the views that load on demand too (i18n.ts `loadViewWords`): `Lazy` draws a view once they are there.
-    preload([loadList, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadCapture, loadDone, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
+    preload([loadList, loadSide, loadViews, loadBoard, loadInbox, loadDetail, loadTaskDialog, loadCapture, loadDone, loadAttachBar, loadMarkdown, loader(() => loadViewWords(app.lang))]);
     // The fonts of the signs the page's font lacks, found while idle too: else the first view that shows one finds it
     // in its layout (lib/fallbackFonts.ts).
     resolveFallbackFonts(document);
@@ -164,8 +166,8 @@
     return (
       target instanceof HTMLElement &&
       (target.isContentEditable ||
-        // A ticked box is not typing: the keys of the page work on after a click on a mark.
-        (target.tagName === 'INPUT' && !target.classList.contains('mark')) ||
+        // A ticked box is not typing: the keys of the page work on after a click on a mark, or on a row of the side bar.
+        (target.tagName === 'INPUT' && !target.matches('.mark, [data-surface="side"] input[type="checkbox"]')) ||
         ['TEXTAREA', 'SELECT'].includes(target.tagName) ||
         // An open menu has its own keys; a letter there is not a shortcut of the
         // page. (The buttons of the bar are not it: after a choice the focus
@@ -521,13 +523,38 @@
   const hasTab = $derived(strip !== null && [...strip.tabs, ...strip.pins.list].some((tab) => tab.id === strip.current));
   const uid = $props.id();
   const panel = `${uid}-view`;
+  // The side bar: the sections of the area (lib/sideBar.ts), those with something to show. Drawn is what stands open.
+  const SIDE_LABELS = { views: 'views.bar', filters: 'lists.none', areas: 'nav.areas', tags: 'views.sel.tags' } as const satisfies Record<SideId, Key>;
+  const chosenIn = (id: SideId): number => (id === 'areas' ? app.filter.areas.length : id === 'tags' ? (app.filter.fields.tag?.length ?? 0) : 0);
+  const side = $derived.by(() => {
+    if (app.phase !== 'ready' || alone || area === null || app.statsCard !== null) return null;
+    const has = (id: SideId): boolean =>
+      id === 'views' ? app.can('views') : id === 'tags' ? chosenIn('tags') > 0 || app.tasks.some((task) => (task.tags?.length ?? 0) > 0) : true;
+    const entries = sideOf(area, has);
+    if (entries.length === 0) return null;
+    const contents: Record<SideId, Snippet> = { views: sideViews, filters: sideFilters, areas: sideAreas, tags: sideTags };
+    return {
+      label: t('shell.in_area', { area: t(`shell.area.${area}`) }),
+      sections: entries.map(({ id, folded }) => {
+        // A folded section says how much of it is on.
+        const count = chosenIn(id);
+        return { id, label: t(SIDE_LABELS[id]), ...(count > 0 ? { count } : {}), ...(folded ? { open: false } : {}), content: contents[id] };
+      }),
+    };
+  });
+  const sideDrawn = (id: SideId): boolean => {
+    const section = side?.sections.find((s) => s.id === id);
+    return section !== undefined && shell.isOpen('side') && shell.sectionOpen(section);
+  };
   // The name of the content (the landmark `main`), and what the shell remembers its panels under.
   // An open task stands docked at its right, unless the float was chosen for it.
   $effect(() =>
     shell.show({
       id: alone ? 'task' : app.view,
       label: alone ? t('peek.label') : shownLabel(app.view),
-      ...(app.taskDocked ? { aside: { label: t('detail.label'), head: taskHead, content: taskDetail }, start: { aside: true } } : {}),
+      ...(side ? { side } : {}),
+      ...(app.taskDocked ? { aside: { label: t('detail.label'), head: taskHead, content: taskDetail } } : {}),
+      start: { side: startOf(app.view).side, aside: app.taskDocked },
     }),
   );
   // Opened (again): its panel is shown, also where it lies over the content.
@@ -880,6 +907,11 @@
 
 {#snippet taskHead()}<div class="task-head"><TaskHead {app} docked onreveal={() => void tick().then(() => document.querySelector<HTMLElement>('[data-shell-close="aside"]')?.focus())} /></div>{/snippet}
 {#snippet taskDetail()}<Lazy {app} load={loadDetail} words={false} extra={{ docked: true }} />{/snippet}
+{#snippet sidePart(id: SideId)}{#if sideDrawn(id)}<Lazy {app} load={loadSide} extra={{ section: id, onopened: () => shell.drawer === 'side' && shell.set('side', false) }} />{/if}{/snippet}
+{#snippet sideViews()}{@render sidePart('views')}{/snippet}
+{#snippet sideFilters()}{@render sidePart('filters')}{/snippet}
+{#snippet sideAreas()}{@render sidePart('areas')}{/snippet}
+{#snippet sideTags()}{@render sidePart('tags')}{/snippet}
 <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
   <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must

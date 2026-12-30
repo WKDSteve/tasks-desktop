@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { type Area, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, viewTabs } from './menu';
+import { type Area, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, tickAreas, viewTabs } from './menu';
 import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
 // The findings of the walk through the page (2026-10-17): layout, keyboard and wording, each with the test that was
@@ -99,16 +99,16 @@ test('the last menu opens inside the window, and a choice closes when the focus 
   // pointer in a window this narrow; a press of the mouse shows no popup of its own since appkit v0.13.1).
   await page.getByRole('menuitem', { name: 'Help', exact: true }).hover();
   await expect(page.locator('#hint-tip')).toBeVisible();
-  await page.getByRole('button', { name: 'Areas', exact: true }).click();
-  const choice = page.getByRole('group', { name: 'Areas' });
+  await page.getByRole('button', { name: 'Status', exact: true }).click();
+  const choice = page.getByRole('group', { name: 'Status' });
   await expect(choice).toBeVisible();
   // A press on the padding of the popup (no control there) keeps it open: the person is still in the choice.
   await choice.getByRole('checkbox').first().focus();
   await choice.click({ position: { x: 3, y: 3 } });
   await expect(choice).toBeVisible();
-  await expectAccessible(page, 'the open choice of areas');
+  await expectAccessible(page, 'the open choice of the status');
   // Shift+Tab from the trigger leaves the choice for the control before it: the popup must not stay open behind.
-  await page.getByRole('button', { name: 'Areas', exact: true }).focus();
+  await page.getByRole('button', { name: 'Status', exact: true }).focus();
   await page.keyboard.press('Shift+Tab');
   await expect(choice).toHaveCount(0);
 });
@@ -371,11 +371,7 @@ test('words that only match tasks the filters keep out say so', async ({ page })
   await pair(page);
   await showList(page);
   // Only cascade.nvim is shown; the words are in the body of a lib.nvim task.
-  await page.getByRole('button', { name: 'Areas', exact: true }).click();
-  const choice = page.getByRole('group', { name: 'Areas' });
-  await expect(choice).toBeVisible();
-  await choice.getByRole('checkbox', { name: /^cascade\.nvim/ }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'cascade.nvim');
   await page.getByPlaceholder('Search id and title').fill('plain body');
   await expect(page.getByText('The words occur in tasks the filters of the list keep out.')).toBeVisible();
   await expectAccessible(page, 'the list with hidden hits');
@@ -392,10 +388,7 @@ test('the finished tasks under the list say "none of this area" for one area, no
   // finished a lib.nvim task today. With one area the engine is asked for that area alone, so an empty answer says
   // nothing about the period as a whole: the sentence must not claim that nothing was finished.
   await finished.getByLabel('Period').selectOption('90');
-  await page.getByRole('button', { name: 'Areas', exact: true }).click();
-  const choice = page.getByRole('group', { name: 'Areas' });
-  await choice.getByRole('checkbox', { name: /^cascade\.nvim/ }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'cascade.nvim');
   await expect(finished.getByText('No task of this area was finished in this period.')).toBeVisible();
   await expect(finished.getByText('No task was finished in this period.')).toHaveCount(0);
   await expectAccessible(page, 'the finished tasks of one area');

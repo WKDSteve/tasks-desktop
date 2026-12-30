@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
+import { expectOrder, openSide, sideSection, tickAreas, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -415,7 +415,7 @@ test('a saved view is made in the tab of the views, kept as a file of the vault,
 
   // Read again from the vault after a reload: the page opens on the tab and the view.
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Saved view', exact: true })).toHaveValue(/^lib\.nvim\//);
+  await expect(sideSection(page, 'views').getByRole('button', { name: 'E2e view v001', exact: true })).toHaveAttribute('aria-current', 'true');
   await expect(page.getByRole('region', { name: 'E2e view v001' })).toBeVisible();
 
   // A name being typed is kept when the views are read again (here after another change of the view).
@@ -712,53 +712,54 @@ test('a view as a matrix: the count of a cell is its tasks, a click opens it, a 
   await gone;
 });
 
-test('the board is the built-in view of the views: g b shows it in their bar, it has no delete, a view made there is shown, the choice goes back', async ({ page }) => {
+test('the saved views in the side bar: each a row, the open one marked; the board has its tab and no delete, a view made there is shown', async ({ page }) => {
   // A file in the folder of the views that is no view: the views tab names it, the board does not.
   const broken = join(state().vault, 'lib.nvim', 'ROADMAP', 'views', 'broken-e2e-builtin.md');
   mkdirSync(join(state().vault, 'lib.nvim', 'ROADMAP', 'views'), { recursive: true });
   writeFileSync(broken, 'no frontmatter, no view\n');
   await pair(page);
-  const choice = page.getByRole('combobox', { name: 'Saved view', exact: true });
+  const row = sideSection(page, 'views').getByRole('button', { name: 'E2e builtin v001', exact: true });
   const problems = page.getByText(/Files that are no view/);
-
-  // No view saved yet: the choice says nothing is chosen, so the board is a choice that changes something.
   const make = page.getByRole('button', { name: 'New view' });
   await openViewsByKey(page, make);
   await expect(problems).toBeVisible();
-  await expect(choice).toHaveValue('');
-  await choice.selectOption('@board');
-  await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
-  await expect(problems).toHaveCount(0);
-  removeFile(broken);
-  // g b: the board, inside the bar of the views, chosen as the built-in view.
+  // g b: the board, in the bar of the views, without what belongs to a file.
   await expect(async () => {
     await page.locator('main').focus();
     await page.keyboard.press('g');
     await page.keyboard.press('b');
     await expect(page.getByRole('group', { name: 'Board' })).toBeVisible({ timeout: 1000 });
   }).toPass({ timeout: 10000 });
-  await expect(choice).toHaveValue('@board');
+  await expect(problems).toHaveCount(0);
+  removeFile(broken);
   await expect(page.getByRole('button', { name: 'Delete view' })).toHaveCount(0);
   await expectAccessible(page, 'the board in the bar of the views');
 
-  // A view made from there is shown (the board is left), and the choice brings the board back.
+  // A view made from there is shown (the board is left).
   await page.getByRole('button', { name: 'New view' }).click();
   const form = page.getByRole('form', { name: 'New view' });
   await form.getByLabel('Name').fill('E2e builtin v001');
   await form.getByLabel('Kept in area').selectOption('lib.nvim');
   await write(page, () => form.getByRole('button', { name: 'Create view' }).click());
-  await expect(page.getByRole('region', { name: 'E2e builtin v001', exact: true })).toBeVisible();
+  const open = page.getByRole('region', { name: 'E2e builtin v001', exact: true });
+  await expect(open).toBeVisible();
   await expect(page.getByRole('group', { name: 'Board' })).toHaveCount(0);
-  await choice.selectOption('@board');
+  await expect(row).toHaveAttribute('aria-current', 'true');
+
+  // From the board the row brings the view back; on the board no row is marked.
+  await chooseView(page, 'Board');
   await expect(page.getByRole('group', { name: 'Board' })).toBeVisible();
-  await expect(viewTab(page, 'Board')).toHaveAttribute('aria-selected', 'true');
+  await openSide(page, 'views');
+  await expect(row).toBeVisible();
+  await expect(row).not.toHaveAttribute('aria-current', 'true');
+  await row.click();
+  await expect(open).toBeVisible();
 
   // Leave the vault as the other tests know it.
-  await choice.selectOption({ label: 'E2e builtin v001' });
-  await expect(page.getByRole('region', { name: 'E2e builtin v001', exact: true })).toBeVisible();
   const gone = nextAnswer(page);
   await page.getByRole('button', { name: 'Delete view' }).click();
   await gone;
+  await expect(row).toHaveCount(0);
   await expect.poll(() => viewFile('lib.nvim', 'E2e builtin v001'), { timeout: WRITE_BUDGET }).toBeNull();
 });
 
@@ -989,14 +990,12 @@ test('a word that is only in the text of a task finds the task, with the place',
   // The area that was chosen holds for the text as well.
   await page.getByPlaceholder('Search id and title').fill('tracker.invalid');
   await expect(hit).toBeVisible();
-  await page.getByRole('button', { name: 'Areas' }).click();
-  await page.getByRole('checkbox', { name: 'cascade.nvim' }).check();
+  await tickAreas(page, 'cascade.nvim');
   await expect(hit).toHaveCount(0);
   // A second area added: any of them counts, so the hit of the first is back.
-  await page.getByRole('checkbox', { name: 'lib.nvim' }).check();
+  await tickAreas(page, 'lib.nvim');
   await expect(hit).toBeVisible();
   await page.getByRole('button', { name: 'Clear selection' }).click();
-  await page.keyboard.press('Escape');
   await expect(hit).toBeVisible();
   // Nothing in the text either: said so.
   await page.getByPlaceholder('Search id and title').fill('zzzqqqxxx');
@@ -1085,9 +1084,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     // The reset of all filters takes the words away together with a chosen area.
     await search.fill('lib.nvim/alpha');
-    await page.getByRole('button', { name: /^Areas/ }).click();
-    await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^lib\.nvim( \(\d+\))?$/ }).check();
-    await page.keyboard.press('Escape');
+    await tickAreas(page, 'lib.nvim');
     await reset.click();
     await expect(search).toHaveValue('');
     await expect(page.locator('ul.active')).toHaveCount(0);
@@ -1811,38 +1808,50 @@ test('the popup of Export stays whole: in a list sized small and in a narrow win
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
-test('a choice of several areas says how they combine and does not move under the pointer', async ({ page }) => {
+test('the areas and the tags in the side bar: folded at first, they say how several combine and how many are chosen', async ({ page }) => {
   await pair(page);
   await showList(page);
-  const areas = page.getByRole('button', { name: /^Areas/ });
-  await areas.click();
-  const popup = page.getByRole('group', { name: 'Areas' });
-  await expect(popup.getByText(/any of the ones chosen \(OR\)/)).toBeVisible();
-  const before = await areas.boundingBox();
-  const popupBefore = await popup.boundingBox();
-  // The label grows ("Areas: cascade.nvim") and shrinks ("Areas: 2"): the button and the popup stay where they were.
-  await popup.getByRole('checkbox', { name: 'cascade.nvim' }).check();
-  await popup.getByRole('checkbox', { name: 'lib.nvim' }).check();
-  expect(await areas.boundingBox()).toEqual(before);
-  // The popup grows downwards (the button that clears the choice comes in) but stays where it was.
-  const popupAfter = await popup.boundingBox();
-  expect({ x: popupAfter?.x, y: popupAfter?.y, width: popupAfter?.width }).toEqual({
-    x: popupBefore?.x,
-    y: popupBefore?.y,
-    width: popupBefore?.width,
-  });
-  await expect(popup).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(areas).toHaveText(/Areas: 2/);
-  // Tags: a task holds several, so the choice offers "all of them" and the chip says so.
-  await page.getByText('More filters', { exact: false }).first().click();
-  await page.getByRole('button', { name: /^Tag/ }).click();
-  const tags = page.getByRole('group', { name: 'Tag' });
+  // Not in the bar of the filters as well.
+  await expect(page.locator('.list .filters').getByRole('button', { name: /^Areas/ })).toHaveCount(0);
+  await expect(sideSection(page, 'areas')).not.toHaveAttribute('open', '');
+  const areas = await openSide(page, 'areas');
+  await expect(areas.getByText(/any of the ones chosen \(OR\)/)).toBeVisible();
+  await tickAreas(page, 'cascade.nvim', 'lib.nvim');
+  await expect(areas.locator('.kit-shell-count')).toHaveText('2');
+  // Tags: a task holds several, so the choice offers "all of them" once two are ticked, and the chip says so.
+  const tags = await openSide(page, 'tags');
+  const boxes = tags.getByRole('checkbox');
+  await expect(boxes.nth(1)).toBeVisible();
   await tags.getByRole('checkbox', { name: /^ui/ }).check();
+  await expect(tags.getByRole('radio')).toHaveCount(0);
+  await tags.locator('input[type=checkbox]:not(:checked)').first().check();
   await tags.getByRole('radio', { name: 'all of them (AND)' }).check();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('button', { name: /Tag \(all\): ui/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /Tag \(all\): / }).first()).toBeVisible();
+  await expectAccessible(page, 'the list with the areas and the tags of the side bar open');
+  // Cleared, the focus stays in the section; folded and opened again it is as it was left after a reload.
+  await tags.getByRole('button', { name: 'Clear selection' }).click();
+  await expect(tags.locator('input:focus')).toHaveCount(1);
+  await expect(tags.locator('.kit-shell-count')).toHaveCount(0);
+  await page.reload();
+  await expect(sideSection(page, 'areas')).toHaveAttribute('open', '');
+  await expect(sideSection(page, 'areas').getByRole('checkbox', { name: /^lib\.nvim/ })).toBeChecked();
   expect(await violations(page)).toEqual([]);
+  expect(consoleProblems.get(page)).toEqual([]);
+});
+
+test('the side bar in a narrow window is a drawer: closed at first, opened by its button, Escape gives the focus back', async ({ page }) => {
+  await page.setViewportSize({ width: 480, height: 800 });
+  await pair(page);
+  await showList(page);
+  await expect(sideSection(page, 'filters')).toBeHidden();
+  const open = page.getByRole('button', { name: 'Open: In Tasks' });
+  await tickAreas(page, 'cascade.nvim');
+  // The content behind it is inert, with its landmark and its heading: these two rules do not know that.
+  await expectAccessible(page, 'the side bar as a drawer', ['landmark-one-main', 'page-has-heading-one']);
+  await page.keyboard.press('Escape');
+  await expect(sideSection(page, 'areas')).toBeHidden();
+  await expect(open).toBeFocused();
+  await expect(page.getByRole('list', { name: 'Filters that are on' })).toContainText('cascade.nvim');
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -1851,11 +1860,7 @@ test('the chips of the filter say how they combine: or within a field, and betwe
 }) => {
   await pair(page);
   await showList(page);
-  await page.getByRole('button', { name: /^Areas/ }).click();
-  const areas = page.getByRole('group', { name: 'Areas' });
-  await areas.getByRole('checkbox', { name: 'cascade.nvim' }).check();
-  await areas.getByRole('checkbox', { name: 'lib.nvim' }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'cascade.nvim', 'lib.nvim');
   await page.getByRole('button', { name: /^Status/ }).first().click();
   await page.getByRole('group', { name: 'Status' }).getByRole('checkbox', { name: 'open', exact: true }).check();
   await page.keyboard.press('Escape');
@@ -3177,12 +3182,10 @@ test('the controls of the list and the headings of the tiles explain themselves 
   await page.getByRole('heading', { name: 'Next task', exact: true }).hover();
   await expect(tip).toHaveText(/the engine would take next/);
   await showList(page);
-  // A control that sits in the kit (the area filter) is explained by the span around it.
-  const areas = page.getByRole('button', { name: /^Areas/ });
+  // A row of the side bar explains itself like a control of the view, by the pointer and by the keyboard.
+  const areas = (await openSide(page, 'areas')).getByRole('checkbox').first();
   await areas.hover();
   await expect(tip).toHaveText(/folders of the vault/);
-  // A screen reader hears it with the button itself, and the keyboard gets the same popup.
-  await expect(areas).toHaveAccessibleDescription(/folders of the vault/);
   await areas.focus();
   await expect(tip).toHaveText(/folders of the vault/);
   const pairs = [
@@ -4264,8 +4267,7 @@ test('a view file that comes from outside (a pull) is in the views without a rel
   await pair(page);
   const make = page.getByRole('button', { name: 'New view' });
   await openViewsByKey(page, make);
-  const choose = page.getByRole('combobox', { name: /^Saved view/ });
-  await expect(choose).toBeVisible();
+  const views = await openSide(page, 'views');
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'views');
   const file = join(dir, 'e2e-pulled-v001.md');
   const text = (title: string) => `---\ntitle: ${title}\ndisplay: columns\ngroup_by: status\n---\n`;
@@ -4273,11 +4275,11 @@ test('a view file that comes from outside (a pull) is in the views without a rel
   try {
     // The hub reads the vault by itself only every 45 s: what comes sooner came by the watcher and the event.
     writeFileSync(file, text('E2e pulled v001'));
-    await expect(choose.locator('option', { hasText: 'E2e pulled v001' })).toHaveCount(1, { timeout: WRITE_BUDGET });
+    await expect(views.getByRole('button', { name: 'E2e pulled v001', exact: true })).toHaveCount(1, { timeout: WRITE_BUDGET });
     writeFileSync(file, text('E2e pulled v001 renamed'));
-    await expect(choose.locator('option', { hasText: 'E2e pulled v001 renamed' })).toHaveCount(1, { timeout: WRITE_BUDGET });
+    await expect(views.getByRole('button', { name: 'E2e pulled v001 renamed', exact: true })).toHaveCount(1, { timeout: WRITE_BUDGET });
     removeFile(file);
-    await expect(choose.locator('option', { hasText: 'E2e pulled v001' })).toHaveCount(0, { timeout: WRITE_BUDGET });
+    await expect(views.getByRole('button', { name: /^E2e pulled v001/ })).toHaveCount(0, { timeout: WRITE_BUDGET });
   } finally {
     removeFile(file);
   }
@@ -7938,7 +7940,8 @@ test('a filter and an order are kept under a name, brought back from the list of
   await watchViolations(page);
   await pair(page);
   await showList(page);
-  const rows = page.locator('button.row');
+  const rows = page.locator('.list .rows button.row');
+  const named = page.locator('[data-list="mine:E2E doing by prio"]');
   const all = await rows.count();
 
   // A filter (status doing) and an order are made, then kept under a name.
@@ -7952,7 +7955,7 @@ test('a filter and an order are kept under a name, brought back from the list of
   await page.getByLabel('Name of the filter').fill('E2E doing by prio');
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').getByText('Filter E2E doing by prio saved.')).toBeVisible();
-  await expect(page.locator('select[data-lists]')).toHaveValue('mine:E2E doing by prio');
+  await expect(named).toHaveAttribute('aria-current', 'true');
 
   // Everything is shown again, in the plan order; the list brings the filter and the order back.
   await setOrder(page, 'default');
@@ -7960,16 +7963,16 @@ test('a filter and an order are kept under a name, brought back from the list of
   await page.getByRole('checkbox', { name: 'doing', exact: true }).uncheck();
   await page.keyboard.press('Escape');
   await expect.poll(() => rows.count()).toBe(all);
-  await expect(page.locator('select[data-lists]')).toHaveValue('');
-  await page.locator('select[data-lists]').selectOption({ label: 'E2E doing by prio' });
+  await expect(named).not.toHaveAttribute('aria-current', 'true');
+  await named.click();
   await expect.poll(() => rows.count()).toBe(kept);
   await expectOrder(page, 'prio-effort');
 
   // The name is still there after a reload; deleting it takes it away.
   await page.reload();
   await expect(page.getByRole('menubar')).toBeVisible();
-  await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(1);
-  await page.locator('select[data-lists]').selectOption({ label: 'E2E doing by prio' });
+  await expect(named).toHaveCount(1);
+  await named.click();
   // A list has no way back: deleting asks first, the focus goes to the safe answer, and keeping it puts it back.
   await page.getByRole('button', { name: 'Delete the filter E2E doing by prio' }).click();
   const ask = page.getByRole('group', { name: 'Delete the filter E2E doing by prio' });
@@ -7977,11 +7980,11 @@ test('a filter and an order are kept under a name, brought back from the list of
   await expect(ask.getByRole('button', { name: 'Keep it' })).toBeFocused();
   await ask.getByRole('button', { name: 'Keep it' }).click();
   await expect(page.getByRole('button', { name: 'Delete the filter E2E doing by prio' })).toBeFocused();
-  await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(1);
+  await expect(named).toHaveCount(1);
   await page.getByRole('button', { name: 'Delete the filter E2E doing by prio' }).click();
   await ask.getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.locator('select[data-lists]')).toBeFocused();
-  await expect(page.locator('select[data-lists] option', { hasText: 'E2E doing by prio' })).toHaveCount(0);
+  await expect(sideSection(page, 'filters').locator(':focus')).toHaveCount(1);
+  await expect(named).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
 
@@ -8011,38 +8014,41 @@ test('a filter saved in the statistics, with its search words, is loaded on the 
   await page.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(page.getByRole('status').getByText('Filter E2E stats to board r000 saved.')).toBeVisible();
 
-  // Nothing on any more, then the board: its strip offers the saved filter, and loading it keeps the board.
+  // Nothing on any more, then the board: the side bar offers the saved filter, and loading it keeps the board.
   await bar.getByRole('button', { name: 'Clear all filters' }).click();
   await bar.getByRole('searchbox', { name: /search/i }).fill('');
   await expect.poll(filterInAddress).toBeNull();
   await chooseView(page, 'Board');
-  const load = page.getByTestId('filter-note-load').locator('select[data-lists]');
-  await load.selectOption({ label: 'E2E stats to board r000' });
+  const load = (await openSide(page, 'filters')).locator('[data-list="mine:E2E stats to board r000"]');
+  await load.click();
   await expect.poll(filterInAddress).toEqual(made);
   await expect.poll(() => page.evaluate(() => location.hash)).toContain('view=board');
-  await expect(page.getByTestId('filter-note').locator('select[data-lists]')).toHaveValue('mine:E2E stats to board r000');
+  await expect(load).toHaveAttribute('aria-current', 'true');
+  // The strip names what is on; the choice to load is not there as well.
+  await expect(page.getByTestId('filter-note')).toBeVisible();
+  await expect(page.locator('main select[data-lists]')).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 
-  // Taken away again, in the bar of the list.
+  // Taken away again, beside the list.
   await showList(page);
   await page.getByRole('button', { name: 'Delete the filter E2E stats to board r000' }).click();
   await page.getByRole('group', { name: 'Delete the filter E2E stats to board r000' }).getByRole('button', { name: 'Delete', exact: true }).click();
-  await expect(page.locator('select[data-lists] option', { hasText: 'E2E stats to board r000' })).toHaveCount(0);
+  await expect(load).toHaveCount(0);
 });
 
 test('the lists of the engine are offered next to the own ones and apply what the page can say, naming the rest', async ({ page }) => {
   await watchViolations(page);
   await pair(page);
   await showList(page);
-  const lists = page.locator('select[data-lists]');
-  // The built-in lists of the engine are there, in a group of their own.
-  const group = lists.locator('optgroup[label="From the engine"]');
-  await expect(group.locator('option', { hasText: 'small-and-important' })).toHaveCount(1);
-  await expect(group.locator('option', { hasText: 'quick-wins' })).toHaveCount(1);
+  const lists = await openSide(page, 'filters');
+  // The built-in lists of the engine are there, in a list of their own.
+  const group = lists.getByRole('list', { name: 'From the engine' });
+  await expect(group.getByRole('button', { name: 'small-and-important', exact: true })).toHaveCount(1);
+  await expect(group.getByRole('button', { name: 'quick-wins', exact: true })).toHaveCount(1);
 
   // One is chosen: its status, its readiness and its order are on the page; only what the page cannot say is told
   // (readiness is no longer among it: the page has the states the engine means by it).
-  await lists.selectOption({ label: 'small-and-important' });
+  await group.getByRole('button', { name: 'small-and-important', exact: true }).click();
   await expectOrder(page, 'prio-effort');
   await expect(page.getByRole('button', { name: 'Status: 2', exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Switch off: State: ready' })).toBeVisible();
@@ -8051,13 +8057,13 @@ test('the lists of the engine are offered next to the own ones and apply what th
 
   // The quick wins are the engine's own figure of the snapshot: a chip, the order, and nothing told.
   const all = await page.locator('button.row').count();
-  await lists.selectOption({ label: 'quick-wins' });
+  await group.getByRole('button', { name: 'quick-wins', exact: true }).click();
   await expectOrder(page, 'roi');
   await expect(page.getByRole('button', { name: 'Switch off: Quick wins' })).toBeVisible();
   await expect(page.getByRole('alert').getByText(/not applied/)).toHaveCount(0);
   expect(await page.locator('button.row').count()).toBeLessThanOrEqual(all);
   // It is the engine's list, not one of the page: nothing is chosen as a list of the page, and there is nothing to delete.
-  await expect(lists).toHaveValue('');
+  await expect(lists.locator('[aria-current]')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /^Delete the filter/ })).toHaveCount(0);
   expect(await violations(page)).toEqual([]);
 });
@@ -8087,7 +8093,9 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   // A saved filter is loaded in the view that is open: Today stays, its strip names the filter and the saved one.
   const note = page.getByTestId('filter-note');
   await expect(note).toBeVisible();
-  await expect(note.locator('select[data-lists]')).toHaveValue('mine:E2E palette list');
+  await openSide(page, 'filters');
+  const kept = page.locator('[data-list="mine:E2E palette list"]');
+  await expect(kept).toHaveAttribute('aria-current', 'true');
 
   // The engine's list by its name.
   await chooseView(page, 'Today');
@@ -8099,7 +8107,8 @@ test('the palette offers the lists, the page\'s own and the engine\'s, and a pic
   expect(await violations(page)).toEqual([]);
 
   // Taken away again.
-  await page.locator('select[data-lists]').selectOption({ label: 'E2E palette list' });
+  await openSide(page, 'filters');
+  await kept.click();
   await page.getByRole('button', { name: 'Delete the filter E2E palette list' }).click();
 });
 
@@ -9172,12 +9181,11 @@ test('the choice of the areas shows beside each how many tasks it keeps under th
     Number(/^(\d+) of \d+$/.exec(((await page.locator('section.list .count [role="status"]').first().textContent()) ?? '').trim())?.[1]);
   /** The count of `area`, and what the list shows with that area alone ticked: they are the same. */
   const check = async (area: string): Promise<void> => {
-    await page.getByRole('button', { name: /^Areas/ }).click();
+    await openSide(page, 'areas');
     const said = await countOf(area);
     await boxOf(area).check();
     await expect.poll(shownNow).toBe(said);
     await boxOf(area).uncheck();
-    await page.keyboard.press('Escape');
   };
   await check('lib.nvim');
   await check('cascade.nvim');
@@ -9189,14 +9197,13 @@ test('the choice of the areas shows beside each how many tasks it keeps under th
 
   // Switched off in Options: the areas have no count, and it stays so after a reload.
   await toggleOption(page, 'Counts in the choice of the areas');
-  await page.getByRole('button', { name: /^Areas/ }).click();
+  await openSide(page, 'areas');
   await expect(areas.getByRole('checkbox', { name: /^lib\.nvim$/ })).toHaveCount(1);
   await expect(areas.getByRole('checkbox', { name: / \(\d+\)$/ })).toHaveCount(0);
   await page.reload();
   await showList(page);
-  await page.getByRole('button', { name: /^Areas/ }).click();
+  await openSide(page, 'areas');
   await expect(areas.getByRole('checkbox', { name: / \(\d+\)$/ })).toHaveCount(0);
-  await page.keyboard.press('Escape');
   await toggleOption(page, 'Counts in the choice of the areas');
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -9483,9 +9490,7 @@ test('the acceptance follows the filter of the areas, and its keys move over tas
   test.slow();
   await pair(page);
   await showList(page);
-  await page.getByRole('button', { name: /^Areas/ }).click();
-  await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^cascade\.nvim( \(\d+\))?$/ }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'cascade.nvim');
   await page.keyboard.press('g');
   await page.keyboard.press('a');
   const card = page.locator(`article.task[data-task="cascade.nvim/${HAND_KEYS_SLUG}"]`);
@@ -11272,7 +11277,7 @@ test('repo tiles: groups and tiles are made, an image or a letter, moved with th
     // A tile of an area opens the tasks of that area.
     await face('lib.nvim').click();
     await expect(page.getByRole('heading', { level: 1, name: 'List' })).toBeVisible();
-    await expect(page.getByRole('button', { name: /^Areas/ }).first()).toContainText('lib.nvim');
+    await expect((await openSide(page, 'areas')).getByRole('checkbox', { name: /^lib\.nvim( \(\d+\))?$/ })).toBeChecked();
     // The one refusal above (the folder that is no folder) is a 400 the browser reports; nothing else.
     expect((consoleProblems.get(page) ?? []).filter((m) => !m.includes('status of 400'))).toEqual([]);
   } finally {
@@ -11444,9 +11449,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await mixed();
 
     // One area alone: neither heads nor bands.
-    await page.getByRole('button', { name: /^Areas/ }).click();
-    await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^lib\.nvim( \(\d+\))?$/ }).check();
-    await page.keyboard.press('Escape');
+    await tickAreas(page, 'lib.nvim');
     await expect(rows).toHaveAttribute('data-areas', 'none');
     await expect(rows.locator('.line.banded')).toHaveCount(0);
     await page.getByRole('button', { name: 'Clear all filters' }).click();
@@ -11520,9 +11523,9 @@ test('the area filter in the top bar: the same filter as the list, in every view
   for (const id of await page.locator('.card .id').allTextContents()) expect(id).toMatch(/^lib\.nvim\//);
   await expectAccessible(page, 'the board with the area filter in the bar');
 
-  // The list shows the same choice in its own filter, and as many rows as the bar said.
+  // The side bar of the list shows the same choice, and the list as many rows as the bar said.
   await showList(page);
-  await expect(page.locator('.list .filters').getByRole('button', { name: /^Areas/ })).toContainText('lib.nvim');
+  await expect((await openSide(page, 'areas')).getByRole('checkbox', { name: /^lib\.nvim \(\d+\)$/ })).toBeChecked();
   await expect(page.locator('.list .rows button.row')).toHaveCount(said);
   expect(said).toBeLessThan(total);
   // Emptied in the list, the bar is empty too.
@@ -11872,9 +11875,7 @@ test('a number of Today is a target of the context menu: the tasks it counts are
 
   // Under a filter the number stands for what the filter keeps, as its panel does.
   await showList(page);
-  await page.getByRole('button', { name: /^Areas/ }).click();
-  await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^cascade\.nvim( \(\d+\))?$/ }).check();
-  await page.keyboard.press('Escape');
+  await tickAreas(page, 'cascade.nvim');
   await chooseView(page, 'Today');
   await expect(ready).toBeVisible();
   const narrowed = await listed('ready');
@@ -12043,9 +12044,7 @@ for (const scheme of ['light', 'dark'] as const) {
     expect(doneAreas.get('cascade.nvim')).not.toEqual(doneAreas.get('lib.nvim'));
     await expectAccessible(page, `finished tasks with bands (${scheme})`);
     // One area alone: no band.
-    await page.getByRole('button', { name: /^Areas/ }).click();
-    await page.getByRole('group', { name: 'Areas' }).getByRole('checkbox', { name: /^cascade\.nvim( \(\d+\))?$/ }).check();
-    await page.keyboard.press('Escape');
+    await tickAreas(page, 'cascade.nvim');
     await expect(done.first()).toBeVisible();
     await expect(finished.locator('li.banded')).toHaveCount(0);
     await page.getByRole('button', { name: 'Clear all filters' }).click();

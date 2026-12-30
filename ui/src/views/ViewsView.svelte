@@ -51,15 +51,6 @@
     return groupTitle(field, value, { plans: app.snapshot?.plans, projects: app.projects }) ?? value;
   }
 
-  /** The value of the built-in view in the choice of views (no saved view has it: an id names an area and a slug). */
-  const BOARD_ID = '@board';
-
-  /** A view chosen in the bar: the board, a saved one, or the one being tried (which is shown already). */
-  function choose(value: string): void {
-    if (value === BOARD_ID) app.setView('board');
-    else if (value !== DRAFT_ID) app.openView(value);
-  }
-
   // ── the form of a new view ──
   let making = $state(false);
   let title = $state('');
@@ -348,19 +339,7 @@
 
 <div class="wrap" class:with-board={board}>
   <div class="bar" role="group" aria-label={t('views.bar')}>
-    {#if saved.list.length > 0 || saved.draft || app.can('reorder')}
-      <label data-hint={t('hint.form.views.choose')}>
-        {t('views.choose')}
-        <select value={board ? BOARD_ID : (open?.id ?? '')} onchange={(e) => choose(e.currentTarget.value)}>
-          <!-- The built-in view: the board. It is no file and cannot be deleted. -->
-          {#if app.can('reorder')}<option value={BOARD_ID}>{t('views.board_builtin')}</option>{/if}
-          {#if saved.draft}<option value={DRAFT_ID}>{t('views.draft_option', { name: saved.draft.title })}</option>{/if}
-          {#each saved.list as view (view.id)}
-            <option value={view.id}>{view.title}</option>
-          {/each}
-        </select>
-      </label>
-    {/if}
+    <!-- Which view is open is chosen in the side bar (SideTasks); the board is a tab of its own. -->
     <button type="button" onclick={startMaking} disabled={making || app.locked || groupings === null}>{t('views.new')}</button>
   </div>
 

@@ -1,0 +1,27 @@
+// The side bar of an area: which sections stand in it, in which order, and which of them are open at first. As data,
+// like the table of the areas (shellAreas.ts); what is in a section is drawn by views/SideTasks.svelte. What stands here
+// does not stand in the view as well: the filter bar leaves out what the side bar of its area has (`inSide`).
+
+import type { AreaId } from './shellAreas';
+
+export type SideId = 'views' | 'filters' | 'areas' | 'tags';
+
+export interface SideEntry {
+  id: SideId;
+  /** Folded at first: a long list that a glance does not need. */
+  folded?: true;
+}
+
+const SIDES: Partial<Record<AreaId, readonly SideEntry[]>> = {
+  tasks: [{ id: 'views' }, { id: 'filters' }, { id: 'areas', folded: true }, { id: 'tags', folded: true }],
+};
+
+/** The sections of `area` that have something to show (`has`); none for an area without a side bar. */
+export function sideOf(area: AreaId | null, has: (id: SideId) => boolean): SideEntry[] {
+  return (area === null ? [] : (SIDES[area] ?? [])).filter(({ id }) => has(id));
+}
+
+/** Whether the side bar of `area` holds `id`, so that the view itself does not show it. */
+export function inSide(area: AreaId | null, id: SideId): boolean {
+  return area !== null && (SIDES[area]?.some((s) => s.id === id) ?? false);
+}

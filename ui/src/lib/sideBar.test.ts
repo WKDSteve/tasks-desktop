@@ -1,0 +1,23 @@
+import { describe, expect, it } from 'vitest';
+import { inSide, sideOf } from './sideBar';
+
+describe('the sections of the side bar', () => {
+  it('of the tasks: what can be opened first, the long lists folded', () => {
+    expect(sideOf('tasks', () => true)).toEqual([{ id: 'views' }, { id: 'filters' }, { id: 'areas', folded: true }, { id: 'tags', folded: true }]);
+  });
+
+  it('leaves out a section without anything to show', () => {
+    expect(sideOf('tasks', (id) => id !== 'views').map((s) => s.id)).toEqual(['filters', 'areas', 'tags']);
+  });
+
+  it('has none for an area without a side bar, and for a view no area has', () => {
+    expect(sideOf('documents', () => true)).toEqual([]);
+    expect(sideOf(null, () => true)).toEqual([]);
+  });
+
+  it('says what the view itself leaves out', () => {
+    expect(inSide('tasks', 'tags')).toBe(true);
+    expect(inSide('documents', 'tags')).toBe(false);
+    expect(inSide(null, 'tags')).toBe(false);
+  });
+});

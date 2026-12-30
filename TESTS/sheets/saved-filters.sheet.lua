@@ -2,14 +2,16 @@
 -- step by step:
 --   testing sheets step saved-filters --headed
 -- A filter set in the bar of the statistics (a status from the address, search words typed) is saved under a name,
--- everything is switched off, the board is chosen, and the strip of the board loads the saved filter: the address
--- carries the same filter as before, the board stays. Then the filter is deleted in the bar of the statistics.
+-- everything is switched off, the board is chosen, and the side bar of the area Tasks loads the saved filter: the
+-- address carries the same filter as before, the board stays. Then the filter is deleted in the bar of the statistics.
 -- The steps go by the data attributes and classes of the bar, not by its words (the page speaks the language of the
 -- browser). The model is ui/src/lib/lists.test.ts, the bar in a DOM ui/src/views/SavedFilters.dom.test.ts, the real hub
 -- with axe ui/e2e/app.spec.ts ("a filter saved in the statistics ...").
 
 local NAME = "Sheet saved filter"
 local LOAD = "select[data-lists]"
+-- the row of the saved filter in the side bar
+local ROW = "[data-section=filters] [data-list^=mine]"
 
 --- The filter the address carries, as JSON text ('' when there is none).
 local ADDRESS = "(() => { const part = location.hash.slice(1).split('&').find((p) => p.startsWith('filter='));"
@@ -80,30 +82,27 @@ return {
     },
     { click = '[role=tab][href*="view=board"]', note = "the board chosen" },
     {
-      wait = "document.querySelector('[data-testid=filter-note-load] " .. LOAD .. "') !== null",
+      wait = "document.querySelector('[data-shell-open=side]') !== null",
       timeout = 10000,
-      note = "the strip of the board offers the saved filter, though nothing is on",
+      note = "the side bar is folded on the board at first",
     },
+    { click = "[data-shell-open=side]", note = "the side bar opened" },
     {
-      expect = "(() => { const s = document.querySelector('[data-testid=filter-note-load] "
-        .. LOAD
-        .. "'); s.value = 'mine:"
-        .. NAME
-        .. "'; s.dispatchEvent(new Event('change', { bubbles: true })); return true; })()",
-      note = "the saved filter loaded on the board",
+      wait = "document.querySelector('" .. ROW .. "')?.textContent === '" .. NAME .. "'",
+      timeout = 10000,
+      note = "it offers the saved filter, though nothing is on",
     },
+    { click = ROW, note = "the saved filter loaded on the board" },
     {
       wait = ADDRESS .. " === '" .. MADE .. "' && location.hash.includes('view=board')",
       timeout = 5000,
       note = "the address carries the same filter as when it was saved, and the board stays",
     },
     {
-      expect = "document.querySelector('[data-testid=filter-note] "
-        .. LOAD
-        .. "')?.value === 'mine:"
-        .. NAME
-        .. "'",
-      note = "the strip names the filter and the saved one",
+      expect = "document.querySelector('[data-testid=filter-note]') !== null && document.querySelector('"
+        .. ROW
+        .. "').getAttribute('aria-current') === 'true'",
+      note = "the strip names what is on, the side bar marks the saved filter",
     },
     { shot = "board-loaded" },
     { click = "[data-rail=review]", note = "the area Review, on the statistics it was left on" },
@@ -127,6 +126,6 @@ return {
   },
   judge = {
     "Load filter and Save filter ... read as part of the filter bar of the statistics, in light and dark",
-    "on the board the choice Load filter sits in the strip above the columns and does not push them aside",
+    "on the board the side bar stands beside the columns, the saved filter marked, and the columns stay usable",
   },
 }

@@ -8,6 +8,8 @@
   import { translate, type Key } from '../lib/i18n';
   import { tick } from 'svelte';
   import Lazy from './Lazy.svelte';
+  import { areaOf } from '../lib/shellAreas';
+  import { inSide } from '../lib/sideBar';
 
   let { app, plan = false }: { app: App; plan?: boolean } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -29,7 +31,7 @@
    * Whether there is a saved filter of this browser to load (the choice then offers the lists of the engine beside it;
    * those alone, which nearly every engine has, do not put a strip over every view).
    */
-  const saved = $derived(app.lists.length > 0);
+  const saved = $derived(app.lists.length > 0 && !inSide(areaOf(app.view), 'filters'));
   let list: HTMLUListElement | undefined = $state();
   /** After a change the focus must not fall to the page: it goes to the next chip, else to the view's main area. */
   async function keepFocus(change: () => void, index: number): Promise<void> {

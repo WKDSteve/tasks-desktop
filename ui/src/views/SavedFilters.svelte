@@ -2,7 +2,8 @@
   // Saved filters ("Load filter", "Save filter ...", delete): the whole filter of the page, its search words with it,
   // and the order, kept under a name (lib/lists.ts) and set again in whatever tab is open: the list, the statistics,
   // the plan, the calendars, the timeline (each shows the filter bar, FilterBar). Beside them the lists of the engine,
-  // laid onto the filter. Kept in this browser, for the vault that is read.
+  // laid onto the filter. Kept in this browser, for the vault that is read. In the side bar of an area (`rows`) they
+  // stand as rows, each a button, instead of one choice.
   import { tick } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
@@ -12,7 +13,7 @@
 
   // `loadOnly`: only the choice to load one, for the strip of the views without the filter bar (FilterNote: the board,
   // the inbox, the overview, a folded filter); saving and deleting are where the filter is made.
-  let { app, loadOnly = false }: { app: App; loadOnly?: boolean } = $props();
+  let { app, loadOnly = false, rows = false }: { app: App; loadOnly?: boolean; rows?: boolean } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   // A name for the filter and the order shown now: kept in this browser, for the vault that is read.
@@ -21,6 +22,7 @@
   let deleteButton = $state<HTMLButtonElement | null>(null);
   let keepButton = $state<HTMLButtonElement | null>(null);
   let listSelect = $state<HTMLSelectElement | null>(null);
+  let box = $state<HTMLSpanElement | null>(null);
   let saveListOpen = $state(false);
   let listName = $state('');
   // Saved without a name, the field says so, with the focus there (lib/incomplete.svelte.ts); the button is never
@@ -41,7 +43,25 @@
   }
 </script>
 
-<span class="saved-filters" data-saved-filters>
+{#snippet row(name: string, kind: 'mine' | 'engine', title: string | undefined, onpress: () => void)}
+  {@const on = kind === 'mine' && app.shownList?.name === name}
+  <li><button type="button" class="saved-row" {title} data-list={`${kind}:${name}`} aria-current={on ? 'true' : undefined} onclick={onpress}>{name}</button></li>
+{/snippet}
+
+<span class="saved-filters" class:as-rows={rows} data-saved-filters bind:this={box}>
+  {#if rows}
+    {#if app.lists.length > 0}
+      <ul aria-label={t('lists.mine')}>
+        {#each app.lists as list (list.name)}{@render row(list.name, 'mine', undefined, () => app.applyList(list.name))}{/each}
+      </ul>
+    {/if}
+    {#if app.engineLists.length > 0}
+      <span class="from" aria-hidden="true">{t('lists.engine')}</span>
+      <ul aria-label={t('lists.engine')}>
+        {#each app.engineLists as list (list.name)}{@render row(list.name, 'engine', list.summary, () => app.applyEngineList(list.name))}{/each}
+      </ul>
+    {/if}
+  {:else}
   <label class="pick lists" data-hint={t('hint.ui.list.lists')}>
     <span>{t('lists.label')}</span>
     <select
@@ -73,6 +93,7 @@
       {/if}
     </select>
   </label>
+  {/if}
   {#if loadOnly}
     <!-- nothing more: saving and deleting belong to the filter bar -->
   {:else}
@@ -88,7 +109,7 @@
           onclick={() => {
             askDeleteList = false;
             app.deleteList(shown.name);
-            void tick().then(() => listSelect?.focus());
+            void tick().then(() => (listSelect ?? box?.querySelector<HTMLElement>('button, summary'))?.focus());
           }}>{t('lists.delete_yes')}</button
         >
         <button
@@ -112,7 +133,7 @@
           askDeleteList = true;
           // The button is gone once the question is there: the focus goes to the safe answer.
           void tick().then(() => keepButton?.focus());
-        }}>×</button
+        }}>{rows ? t('lists.delete', { name: shown.name }) : '×'}</button
       >
     {/if}
   {/if}
@@ -163,6 +184,58 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.25rem 0.4rem;
+  }
+  .as-rows {
+    display: grid;
+    gap: 0.2rem;
+    padding: 0 0 0.5rem;
+  }
+  .as-rows ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+  }
+  .from {
+    margin: 0.2rem 0.6rem 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .saved-row {
+    inline-size: 100%;
+    min-block-size: 1.75rem;
+    padding: 0.2rem 0.6rem;
+    border: 0;
+    border-radius: var(--radius);
+    background: none;
+    color: var(--text);
+    font: inherit;
+    text-align: start;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+  }
+  .saved-row:hover {
+    background: var(--surface-2);
+  }
+  .saved-row[aria-current] {
+    background: var(--accent-soft);
+    font-weight: 600;
+  }
+  .as-rows > .list-delete {
+    justify-self: start;
+    margin-inline-start: 0.6rem;
+  }
+  .as-rows > .save-list,
+  .as-rows > .list-ask {
+    margin-inline: 0.6rem;
+  }
+  .as-rows .save-list input {
+    min-inline-size: 0;
+    max-inline-size: 100%;
+  }
+  @media (pointer: coarse) {
+    .saved-row {
+      min-block-size: 2.75rem;
+    }
   }
   .list-ask {
     display: inline-flex;
