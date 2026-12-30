@@ -14,6 +14,7 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import ListContent from './ListContent.svelte';
+  import { documentRoute } from '../lib/route';
   import { type LookupItem, type LookupSource } from '../lib/lookup';
   import { loadReference, sourcesOf, type Reference } from '../lib/lookupData';
   import { FOLDER_FILES, FOLDER_TOTAL_BYTES, readFolder, type DirLike, type FolderRead } from '../lib/lookupFolder';
@@ -29,12 +30,13 @@
   const LIST_LIMIT = 200;
   let query = $state('');
   let only = $state<string>('all');
-  let chosen = $state<string | null>(null);
+  // The place names it: a link, a window of its own, Back.
+  const chosen = $derived(app.lookupChoice);
   let plain = $state(false);
   /** Narrow: the entry chosen is shown in place of the list. */
   let open = $state(false);
   function choose(id: string): void {
-    chosen = id;
+    app.lookupChoice = id;
     open = true;
   }
   /** The result of the last copy, said in the live region beside the button. */
@@ -166,9 +168,9 @@
 </script>
 
 <section class="lookup" data-lookup aria-labelledby="lookup-title">
-  <div class="head">
+  <div class="head" class:sr-only={app.docAlone}>
     <h2 id="lookup-title">{t('lookup.title')}</h2>
-    <Info hint={t('lookup.intro')} label={t('hint.about', { what: t('lookup.title') })} />
+    {#if !app.docAlone}<Info hint={t('lookup.intro')} label={t('hint.about', { what: t('lookup.title') })} />{/if}
   </div>
 
   {#if phase === 'loading'}
@@ -176,7 +178,12 @@
   {:else if phase === 'failed'}
     <p class="none" role="alert" data-lookup-failed>{t('lookup.failed')}</p>
   {:else}
-    <ListContent {app} bind:open>
+    <ListContent
+      {app}
+      bind:open
+      title={current?.title ?? ''}
+      route={current && current.source !== 'folder' ? documentRoute('lookup', { item: current.id }) : null}
+    >
       {#snippet list()}
       <nav class="list" aria-label={t('lookup.outline')}>
         <label class="field">

@@ -148,6 +148,7 @@ const en = {
   'nav.evidence': 'Evidence',
   'image.missing': 'Image missing',
   'image.view': 'Image',
+  'image.window': 'Open in its own window',
   'image.close': 'Close',
   'image.cover_of': 'Cover of {title}',
   'image.alt_missing': 'An image has no description (the text between ![ and ]): it is what a screen reader says and what shows when the image is missing.',

@@ -25,7 +25,7 @@
   <div class="cover" data-cover={kind}>
     <AssetImg {images} {file} alt={t('image.cover_of', { title })} missing={t('image.missing')} onopen={(url, alt) => (viewing = { url, alt })} />
   </div>
-  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
+  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view'), window: t('image.window') }} />
 {/if}
 
 <style>

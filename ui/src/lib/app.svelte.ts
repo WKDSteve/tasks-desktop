@@ -7484,6 +7484,18 @@ export class App {
     else this.#keptTexts.delete(id);
   }
 
+  /** The entry read in Look up ('': the first of the list). */
+  lookupChoice = $state('');
+  /** The page shows the document of its view alone: a window of its own (route.ts, `documentRoute`). */
+  docAlone = $state(false);
+  /** The document of the view is in its float (views/ListContent.svelte): modal, so a toast is drawn in it. */
+  docFloats = $state(false);
+
+  /** Open a document alone in a window of its own; a browser that refuses the window is told. */
+  openDocumentApart(route: string): void {
+    if (!(this.env.openWindow?.(route) ?? false)) this.say('error', 'peek.detach_failed');
+  }
+
   /** The views whose list beside the content is folded away (views/ListContent.svelte), in this browser. */
   listsFolded = $state.raw<readonly View[]>([]);
 
@@ -7613,7 +7625,7 @@ export class App {
     view: View,
     open: string | null,
     filter?: string,
-    kept: { full?: boolean; plan?: string; sort?: string; report?: string; rule?: string; file?: string; path?: string } = {},
+    kept: { full?: boolean; plan?: string; sort?: string; report?: string; rule?: string; file?: string; path?: string; item?: string; alone?: boolean } = {},
   ): void {
     this.view = view;
     this.#openedOn = null;
@@ -7630,6 +7642,8 @@ export class App {
     if (kept.file !== undefined) this.reportFileChoice = kept.file;
     // the learning path a link names (a box of the competence map opened in a new tab)
     if (kept.path !== undefined) this.pathChoice = kept.path;
+    if (kept.item !== undefined) this.lookupChoice = kept.item;
+    this.docAlone = kept.alone === true;
     if (kept.sort !== undefined) {
       const word = parseSort(kept.sort);
       if (word !== 'default' || kept.sort === 'default') {

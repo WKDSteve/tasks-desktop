@@ -8,7 +8,7 @@ import { placeOf } from 'appkit-ui/nav';
 import type { App } from './app.svelte';
 import { placeAddress } from './history';
 import { missingLearnView } from './learnViews';
-import { routedIntent, routedTask } from './route';
+import { routedAlone, routedIntent, routedTask, standsAlone } from './route';
 import { routedCard } from './statsCards';
 
 /** What the start asks of the app. */
@@ -28,6 +28,8 @@ function openPlaceOf(app: Pick<App, 'openPlace'>, location: Address): boolean {
     ...(place.rule !== undefined ? { rule: place.rule } : {}),
     ...(place.file !== undefined ? { file: place.file } : {}),
     ...(place.path !== undefined && place.path !== '' ? { path: place.path } : {}),
+    ...(place.item !== undefined ? { item: place.item } : {}),
+    ...(routedAlone(location.hash) && standsAlone(place.view) ? { alone: true } : {}),
   });
   return true;
 }

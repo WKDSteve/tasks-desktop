@@ -63,7 +63,8 @@
     CSS.highlights?.delete(NOW);
   });
 
-  const scroller = (): HTMLElement => bar?.closest('main') ?? document.documentElement;
+  /** What scrolls the text: the page, or the float the document is read in (ListContent). */
+  const scroller = (): HTMLElement => bar?.closest<HTMLElement>('[data-document-room], main') ?? document.documentElement;
   /** Where the text begins to be seen: below this bar once it stands at the top. */
   const top = (): number => scroller().getBoundingClientRect().top + (bar?.offsetHeight ?? 0);
 

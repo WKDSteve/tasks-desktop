@@ -15,7 +15,7 @@ const state = (): { token: string; vault: string } => JSON.parse(readFileSync(ST
 const NAMES = { path: 'e2e-lc-path', report: '2026-10-05_e2e-lc-report', ref: 'e2e-lc-ref', task: 'e2e-lc-unsorted' };
 const files = (): Record<string, string> => ({
   [join(state().vault, 'lib.nvim', 'ROADMAP', 'paths', `${NAMES.path}.md`)]: '---\ntitle: E2e lc path\n---\n\n## Lernpunkte\n\n- [ ] First point {#k1}\n',
-  [join(state().vault, 'lib.nvim', 'ROADMAP', 'reports', `${NAMES.report}.md`)]: '# E2e lc report\n\nThe text of the report.\n',
+  [join(state().vault, 'lib.nvim', 'ROADMAP', 'reports', `${NAMES.report}.md`)]: `# E2e lc report\n\nThe text of the report.\n\n## The first part\n\n## The middle part\n\n${'A line to scroll by.\n\n'.repeat(60)}## The last part\n\nneedle at the end\n`,
   [join(state().vault, 'lib.nvim', 'ROADMAP', 'nachschlagewerke', `${NAMES.ref}.md`)]: '# E2e lc ref\n\nStand 2026-10-05\n\nThe text of the reference work.\n',
   [join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${NAMES.task}.md`)]: '---\ntitle: E2e lc unsorted\nstatus: open\n---\n\nNot sorted yet.\n',
 });
@@ -139,3 +139,82 @@ test('the handle folds the list away for the view, the content takes the room, a
   await expect(side).toBeVisible();
   expect(await violations(page)).toEqual([]);
 });
+
+test('a path is read in a float and goes back, with what was entered in it', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, 'paths');
+  await page.locator(`[data-path$="${NAMES.path}"]`).click();
+  const content = page.locator('[data-list-content] .content');
+  await expect(content.getByText('First point', { exact: true })).toBeVisible();
+  // A form of the path, with something typed into it.
+  await page.locator('[data-head-open]').click();
+  const field = content.locator('.head-edit input[type="text"], .head-edit input:not([type])').first();
+  await field.fill('typed and not saved');
+  await page.locator('[data-document-float]').click();
+  const float = page.locator('[data-document-dialog]');
+  await expect(float).toBeVisible();
+  await expect(float.getByText('First point', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue('typed and not saved');
+  expect((await float.boundingBox())!.width).toBeGreaterThan(900);
+  await expectAccessible(page, 'paths: the float of a path');
+  await page.keyboard.press('Escape');
+  await expect(float).toBeHidden();
+  await expect(content.getByText('First point', { exact: true })).toBeVisible();
+  await expect(field).toHaveValue('typed and not saved');
+  await expect(page.locator('[data-document-float]')).toBeFocused();
+  expect(await violations(page)).toEqual([]);
+});
+
+test('a report in its float: the contents and the search bring their place into view there', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, 'reports');
+  await page.locator(`[data-report="lib.nvim/${NAMES.report}"]`).click();
+  await expect(page.locator('[data-report-text]')).toBeVisible();
+  await page.locator('[data-document-float]').click();
+  const room = page.locator('[data-document-dialog] [data-document-room]');
+  await expectAccessible(page, 'reports: the float of a report');
+  await page.screenshot({ path: test.info().outputPath('report-float.png') });
+  const last = room.getByText('needle at the end');
+  await expect(last).not.toBeInViewport();
+  await room.getByRole('searchbox').fill('needle');
+  await expect(last).toBeInViewport();
+  await room.evaluate((e) => e.scrollTo(0, 0));
+  await room.locator('summary').first().click();
+  await room.getByRole('button', { name: 'The last part' }).click();
+  await expect(room.getByRole('heading', { name: 'The last part' })).toBeInViewport();
+  expect(await violations(page)).toEqual([]);
+});
+
+for (const { view, entry, shows } of VIEWS.filter((v) => v.view !== 'inbox')) {
+  test(`${view}: the document in a window of its own, without the menu, the rail and the list`, async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 800 });
+    await open(page, view);
+    await page.locator(entry).click();
+    await expect(page.locator(shows).first()).toBeVisible();
+    const name = view === 'lookup' ? await page.locator('[data-lookup-text]').getAttribute('data-lookup-text') : null;
+    const [apart] = await Promise.all([page.waitForEvent('popup'), page.locator('[data-document-window]').click()]);
+    await watchViolations(apart);
+    const alone = async (): Promise<void> => {
+      await expect(apart.locator('[data-doc-alone]')).toBeVisible({ timeout: 15_000 });
+      await expect(apart.locator(shows).first()).toBeVisible();
+      if (name !== null) await expect(apart.locator('[data-lookup-text]')).toHaveAttribute('data-lookup-text', name);
+      await expect(apart.getByRole('menubar')).toHaveCount(0);
+      await expect(apart.locator('[data-list-side]')).toBeHidden();
+    };
+    await alone();
+    await expectAccessible(apart, `${view}: the document alone`);
+    await apart.screenshot({ path: test.info().outputPath(`${view}-alone.png`) });
+    // The address says it: a reload stays with the document. A narrow window shows it as well, not the list.
+    await apart.reload();
+    await alone();
+    await apart.setViewportSize({ width: 400, height: 760 });
+    await alone();
+    // The way to the whole page, in this window.
+    await apart.locator('[data-document-whole]').click();
+    await expect(apart.getByRole('menubar')).toBeVisible();
+    await expect(apart).not.toHaveURL(/alone=1/);
+    // The window it came from stayed as it is.
+    await expect(page.locator('[data-list-side]')).toBeVisible();
+    await apart.close();
+  });
+}

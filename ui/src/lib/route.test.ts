@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readRoute } from 'appkit-ui/route';
 import { routePlace } from './history';
-import { routedIntent, routedTask, taskRoute, viewRoute, withoutIntentRoute, withTaskRoute } from './route';
+import { documentRoute, routedAlone, routedIntent, routedTask, standsAlone, taskRoute, viewRoute, withoutIntentRoute, withTaskRoute } from './route';
 
 describe('the route of a task in a window of its own', () => {
   it('names the task in the fragment and reads it back', () => {
@@ -69,5 +69,21 @@ describe('the address of "Paste an intent"', () => {
       expect(address).toBe(`/${kept}`);
     }
     expect(routedTask('#task=lib.nvim%2Ffix-it')).toBe('lib.nvim/fix-it');
+  });
+});
+
+describe('a document alone in its window', () => {
+  it('is named by the place of the page and one word more', () => {
+    const route = documentRoute('paths', { path: 'pub/a b&c' });
+    expect(route).toBe('#view=paths&path=pub%2Fa%20b%26c&alone=1');
+    expect(routedAlone(route)).toBe(true);
+    expect(routedAlone('#view=paths&path=alone')).toBe(false);
+    // What is not there is no part of the address.
+    expect(documentRoute('reports', { report: 'pub/r', file: '' })).toBe('#view=reports&report=pub%2Fr&alone=1');
+  });
+
+  it('is only for the views that show documents', () => {
+    expect(standsAlone('lookup')).toBe(true);
+    expect(standsAlone('inbox')).toBe(false);
   });
 });

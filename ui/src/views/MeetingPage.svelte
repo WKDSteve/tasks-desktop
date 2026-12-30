@@ -601,7 +601,7 @@
       extra={{ kind: 'meeting' as const, owner: assetOwner, place: playing, onclose: () => (playing = null) }}
     />
   {/if}
-  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
+  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view'), window: t('image.window') }} />
 </dialog>
 
 <style>

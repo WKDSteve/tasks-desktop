@@ -1656,7 +1656,8 @@ background image to be opened or dragged. What stays: the address can still be r
 Firefox under Page Info › Media) and pasted by hand into the address bar. Neither counts: no click on the picture leads
 there, the address lives only as long as the page that made it, and copying it out of a tool for developers is the
 same step as pasting code into the console (what a person does there runs with the rights of the page anyway); a
-shared vault can put an SVG in front of a person, not lead them through those tools. Weighed and set aside: a mask (one colour only), rastering to PNG (blurred when zoomed; the reports of a
+shared vault can put an SVG in front of a person, not lead them through those tools. The link *Open in its
+own window* of the large view (`ImageViewer.svelte`) is there for a raster picture only, with `noopener`; an SVG has none. Weighed and set aside: a mask (one colour only), rastering to PNG (blurred when zoomed; the reports of a
 day do raster their SVG, `ReportFile.svelte`), a sanitizer (a new dependency and a second Trusted Types policy), a
 sealed route with a one-time token in the address (a change of the session model). The browser tests open every
 address the page offers (`src` of an `<img>`, `href` of a link) in a tab of its own and check that nothing runs there

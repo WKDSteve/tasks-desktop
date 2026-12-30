@@ -21,6 +21,7 @@
   import { DOC_VIEWS } from '../lib/docViews';
   import { translate, type Key } from '../lib/i18n';
   import { refsOf, type RefAction } from '../lib/reportRefs';
+  import { documentRoute } from '../lib/route';
   import {
     filterReports,
     NO_REPORT_FILTER,
@@ -255,7 +256,7 @@
     void file;
     if (!doc || !reader) return;
     const top = reader.getBoundingClientRect().top;
-    if (top < (reader.closest('main')?.getBoundingClientRect().top ?? 0) || top > window.innerHeight / 2) {
+    if (top < (reader.closest('[data-document-room], main')?.getBoundingClientRect().top ?? 0) || top > window.innerHeight / 2) {
       reader.scrollIntoView({ block: 'start' });
     }
   });
@@ -308,12 +309,19 @@
 {/snippet}
 
 <section class="reports" aria-label={t(`nav.${view}` as Key)} data-reports={view}>
-  <header class="head">
+  <header class="head" class:sr-only={app.docAlone}>
     <h2>{t(view === 'references' ? 'references.title' : 'reports.title')}</h2>
-    <Info hint={t(view === 'references' ? 'references.intro' : 'reports.intro')} label={t('hint.about', { what: t(`nav.${view}` as Key) })} />
+    {#if !app.docAlone}
+      <Info hint={t(view === 'references' ? 'references.intro' : 'reports.intro')} label={t('hint.about', { what: t(`nav.${view}` as Key) })} />
+    {/if}
   </header>
 
-  <ListContent {app} bind:open>
+  <ListContent
+    {app}
+    bind:open
+    title={ofThisView && doc ? markHidden(plainTitle(doc.report.title)) : ''}
+    route={ofThisView && doc ? documentRoute(view === 'references' ? 'references' : 'reports', { report: doc.report.id, file }) : null}
+  >
     {#snippet list()}
     <div class="bar" role="group" aria-label={t('reports.list')}>
       <label class="field" data-hint={t('reports.search.hint')}>

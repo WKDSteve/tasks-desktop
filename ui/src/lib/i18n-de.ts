@@ -149,6 +149,7 @@ const de: Record<MainKey, string> = {
   'nav.evidence': 'Nachweise',
   'image.missing': 'Bild fehlt',
   'image.view': 'Bild',
+  'image.window': 'In eigenem Fenster öffnen',
   'image.close': 'Schließen',
   'image.cover_of': 'Titelbild von {title}',
   'image.alt_missing': 'Ein Bild hat keine Beschreibung (der Text zwischen ![ und ]): sie liest ein Screenreader vor, und sie steht da, wenn das Bild fehlt.',

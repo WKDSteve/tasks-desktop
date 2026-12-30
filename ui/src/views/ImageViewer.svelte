@@ -4,8 +4,9 @@
   // description; Escape, the close button or a click beside the picture closes it, and the focus goes back.
   import { tick } from 'svelte';
   import Picture from './Picture.svelte';
+  import { drawnAsBackground } from '../lib/pictures';
 
-  let { image, close, label }: { image: { url: string; alt: string } | null; close: () => void; label: { close: string; view: string } } = $props();
+  let { image, close, label }: { image: { url: string; alt: string } | null; close: () => void; label: { close: string; view: string; window?: string } } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
 
@@ -41,6 +42,10 @@
       {#if image.alt}<figcaption>{image.alt}</figcaption>{/if}
     </figure>
     <button type="button" class="close" onclick={close}>{label.close}</button>
+    <!-- Only a raster picture: an SVG never becomes a document of its own in the origin of the hub (Picture). -->
+    {#if label.window && !drawnAsBackground(image.url)}
+      <a class="window" href={image.url} target="_blank" rel="noopener noreferrer" data-viewer-window>{label.window}</a>
+    {/if}
   {/if}
 </dialog>
 
@@ -72,5 +77,9 @@
   }
   .close {
     margin-top: 0.6rem;
+  }
+  .window {
+    margin-inline-start: 0.75rem;
+    color: var(--accent);
   }
 </style>

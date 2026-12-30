@@ -16,6 +16,7 @@
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
   import ListContent from './ListContent.svelte';
+  import { documentRoute } from '../lib/route';
   import ItemIcon from './ItemIcon.svelte';
   import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
@@ -789,6 +790,9 @@
 {/snippet}
 
 <section class="paths" aria-label={t('nav.paths')} bind:this={root}>
+  {#if app.docAlone}
+    <h2 class="sr-only">{t('paths.title')}</h2>
+  {:else}
   <header class="intro">
     <div class="head">
       <h2>{t('paths.title')}</h2>
@@ -800,6 +804,7 @@
       {/if}
     </div>
   </header>
+  {/if}
 
   {#if !usable}
     <p class="none">{t('paths.no_engine')}</p>
@@ -812,7 +817,12 @@
   {:else if groups.length === 0}
     <LearnScopeNote {app} {scope} />
   {:else}
-    <ListContent {app} bind:open>
+    <ListContent
+      {app}
+      bind:open
+      title={doc && doc.path.id === chosen ? markHidden(doc.path.title) : ''}
+      route={documentRoute('paths', { path: chosen })}
+    >
       {#snippet list()}
       <nav class="list" aria-label={t('paths.list')}>
         <ul>
@@ -1370,7 +1380,7 @@
       extra={{ kind: 'path' as const, owner: assetOwner, place: playing, onclose: () => (playing = null) }}
     />
   {/if}
-  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
+  <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view'), window: t('image.window') }} />
 </section>
 
 <style>

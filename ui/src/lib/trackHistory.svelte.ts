@@ -18,7 +18,7 @@ export function trackHistory(
     app,
     win,
     // A window of one task or of one card keeps the address it was opened with.
-    placeAddress(win.location, () => app.oneTask || app.statsCard !== null),
+    placeAddress(win.location, () => app.oneTask || app.statsCard !== null, () => app.docAlone),
   );
   const stopEffect = $effect.root(() => {
     $effect(() => {
@@ -35,6 +35,8 @@ export function trackHistory(
       void app.reportChoice;
       void app.ruleChoice;
       void app.reportFileChoice;
+      void app.lookupChoice;
+      void app.docAlone;
       void app.sort;
       void app.statsDim;
       void app.statsSort;

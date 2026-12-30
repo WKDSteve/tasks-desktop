@@ -40,6 +40,7 @@
   import AreaTabs from './views/AreaTabs.svelte';
   import { pinnedThing } from './lib/areaPins.svelte';
   import { shownThing } from './lib/shownThing';
+  import { standsAlone } from './lib/route';
   import { areaOf, railOf, startOf, tabsOf, type AreaId } from './lib/shellAreas';
   import { chosenPlan, warningsOf } from './lib/plan';
   import { sideOf, type SideId } from './lib/sideBar';
@@ -196,6 +197,11 @@
   const alone = $derived((app.solo || app.full) && app.selected !== null);
   /** The window of its own: without the rail's mark and the tabs. */
   const apartTask = $derived(app.solo && app.selected !== null);
+  /** One document alone (a window of its own): until another view is chosen, or the page has to say something first. */
+  const docAlone = $derived(app.docAlone && standsAlone(app.view) && (app.phase === 'ready' || app.phase === 'starting'));
+  $effect(() => {
+    if (app.docAlone && !standsAlone(app.view)) app.docAlone = false;
+  });
 
   /**
    * The key `c` in the float of a task, on one of its buttons (not in a field): a new task, as from the page. The
@@ -988,8 +994,8 @@
 {#snippet sidePeople()}{@render sidePart('people')}{/snippet}
 {#snippet sideNarrow()}{@render sidePart('narrow')}{/snippet}
 {#snippet sideLists()}{@render sidePart('lists')}{/snippet}
-<Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
-  <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
+{#snippet page()}
+  <div class="view" id={panel} role={strip && !docAlone ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab && !docAlone ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab && !docAlone ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must
          not take the whole page with it. -->
     <svelte:boundary>
@@ -1151,7 +1157,13 @@
     <!-- The marked rows of the list are the selection: a right click on one of them works on all of them. -->
     {#if app.phase === 'ready'}<ContextMenu registry={contextRegistry} label={t('ctx.label')} selection={markedTargets} />{/if}
   </div>
-</Shell>
+{/snippet}
+{#if docAlone}
+  <!-- One document, in a window of its own: no menu, no rail, no list. -->
+  <main class="doc-alone" data-doc-alone>{@render page()}</main>
+{:else}
+  <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>{@render page()}</Shell>
+{/if}
 {#if app.phase === 'ready'}
   <Lazy {app} when={app.capturing} load={loadCapture} words={false} onfailed={() => app.closeCapture()} />
   <Lazy {app} when={app.planning} load={() => import('./views/PlanWizard.svelte')} onfailed={() => app.closePlanWizard()} />
@@ -1245,9 +1257,9 @@
   extra={{ open: updateOpen, onclose: () => (updateOpen = false) }}
   onfailed={() => (updateOpen = false)}
 />
-<!-- While the float of a task or the dialog Vaults is open the toast is drawn inside it: they are modal, and the toast out
+<!-- While the float of a task or of a document or the dialog Vaults is open the toast is drawn inside it: they are modal, and the toast out
      here could not be reached nor be read out. -->
-{#if !app.taskFloatOpen && !app.managingVaults}<Toast {app} side={app.taskDocked ? 'left' : 'right'} />{/if}
+{#if !app.taskFloatOpen && !app.managingVaults && !app.docFloats}<Toast {app} side={app.taskDocked ? 'left' : 'right'} />{/if}
 
 <style>
   .brand-mark {
@@ -1264,6 +1276,12 @@
   }
   .spacer {
     flex: 1;
+  }
+  .doc-alone {
+    position: relative;
+    block-size: 100dvh;
+    overflow: auto;
+    padding: 1rem 1rem 0;
   }
   /* Positioned, so what is absolute in a view without a box of its own (the hidden labels, .sr-only) scrolls and is
      clipped with it: else it hangs on the page, and a long view (the finished tasks) makes the window scroll too. */

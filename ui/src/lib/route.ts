@@ -74,6 +74,22 @@ export function viewRoute(view: RoutedView): string {
   return `#view=${view}`;
 }
 
+/** The views whose content can stand alone in a window: the document, without the menu, the rail and the list. */
+const ALONE = ['paths', 'reports', 'references', 'lookup'] as const;
+export const standsAlone = (view: string): boolean => (ALONE as readonly string[]).includes(view);
+
+/** The fragment that opens one document of `view` alone: `key` names it in the place of the page (history.ts). */
+export function documentRoute(view: (typeof ALONE)[number], what: { path?: string; report?: string; file?: string; item?: string }): string {
+  const parts = Object.entries(what).filter(([, value]) => value !== undefined && value !== '');
+  return `#${[`view=${view}`, ...parts.map(([name, value]) => `${name}=${encodeURIComponent(value as string)}`), 'alone=1'].join('&')}`;
+}
+
+/** Does the fragment ask for the document alone? */
+export function routedAlone(hash: string): boolean {
+  const text = hash.startsWith('#') ? hash.slice(1) : hash;
+  return text.split('&').includes('alone=1');
+}
+
 /** The fragment that opens learning path `id` in the view of the paths (read back by history.ts, `routePlace`). */
 export function pathRoute(id: string): string {
   return `#view=paths&path=${encodeURIComponent(id)}`;

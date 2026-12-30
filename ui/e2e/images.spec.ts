@@ -156,6 +156,8 @@ Foreign: ![Tracker](https://tracker.example/pixel.png)
     const larger = viewer.locator('[data-viewer-image]');
     await expect(larger).toHaveCSS('background-image', /^url\("blob:/);
     await expect(larger).not.toHaveAttribute('src');
+    // An SVG is never offered as a document of its own.
+    await expect(viewer.locator('[data-viewer-window]')).toHaveCount(0);
     await expect.poll(() => larger.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(40);
     await expectAccessible(page, 'an image shown larger');
     await offeredAddressesRunNothing(page, 'the image shown larger');
@@ -289,6 +291,10 @@ A meeting of one browser test.
     await expect(viewer).toBeVisible();
     await expect(viewer.locator('[data-viewer-image]')).toHaveAttribute('src', /^blob:/);
     await expectAccessible(page, 'an image of the documents shown larger');
+    // In a window of its own: the picture alone, without a way back to the page.
+    const [own] = await Promise.all([page.waitForEvent('popup'), viewer.locator('[data-viewer-window]').click()]);
+    await expect.poll(() => own.evaluate(() => [document.contentType, window.opener, (document.images[0]?.naturalWidth ?? 0) > 0])).toEqual(['image/png', null, true]);
+    await own.close();
     await page.keyboard.press('Escape');
     await expect(viewer).toBeHidden();
     await expect(meetingPage).toBeVisible();

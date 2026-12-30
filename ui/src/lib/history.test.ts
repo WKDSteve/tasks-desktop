@@ -58,6 +58,7 @@ function fakeApp(ids: string[]) {
     reportChoice: '',
     ruleChoice: '',
     reportFileChoice: '',
+    lookupChoice: '',
     sort: 'default',
     setSort(word) {
       this.sort = word;
@@ -104,7 +105,7 @@ describe('isPlace', () => {
 describe('installAppHistory', () => {
   // The places as the tests before the filter wrote them: what a place keeps is left out while it is as it came (a
   // filter with nothing on, every plan, the plan's order, the statistics by status and count, no learning path).
-  const AS_CAME: Partial<Place> = { filter: '{}', plan: '', sort: 'default', stats: 'status:count', path: '', report: '', rule: '', file: '' };
+  const AS_CAME: Partial<Place> = { filter: '{}', plan: '', sort: 'default', stats: 'status:count', path: '', report: '', rule: '', file: '', item: '' };
   const places = (t: ReturnType<typeof tab>) =>
     t.entries.map((e) => {
       const state = (e as { state: Place } | null)?.state ?? null;
@@ -113,6 +114,16 @@ describe('installAppHistory', () => {
       for (const [key, value] of Object.entries(AS_CAME)) if (out[key] === value) delete out[key];
       return out as unknown as Place;
     });
+
+  it('keeps the entry read in Look up, and says in the address that the page shows one document alone', () => {
+    const place: Place = { view: 'lookup', selectedId: null, item: 'cli/list' };
+    expect(placeRoute(place)).toEqual({ view: 'lookup', item: 'cli/list' });
+    expect(placeRoute({ ...place, view: 'list' })).toEqual({ view: 'list' });
+    expect(routePlace({ view: 'lookup', item: 'cli/list' })).toEqual(place);
+    const location = { pathname: '/', search: '', hash: '' };
+    expect(placeAddress(location, () => false, () => true).toRoute(place)).toEqual({ view: 'lookup', item: 'cli/list', alone: '1' });
+    expect(placeAddress(location, () => false).toRoute(place)).toEqual({ view: 'lookup', item: 'cli/list' });
+  });
 
   it('makes an entry per place, and Back and Forward bring the page there', () => {
     const t = tab();
