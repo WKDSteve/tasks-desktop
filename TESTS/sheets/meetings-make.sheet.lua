@@ -88,7 +88,9 @@ return {
       note = "paired, the page is there",
     },
     {
-      wait = "document.querySelector('.rows')?.textContent.includes('" .. TASK .. "') === true",
+      wait = "document.querySelector('.rows[data-areas]')?.textContent.includes('"
+        .. TASK
+        .. "') === true",
       timeout = 20000,
       note = "the list is read: the keys of the page are live",
     },
