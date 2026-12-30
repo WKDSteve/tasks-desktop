@@ -287,6 +287,7 @@ const viewsEn = {
   'timeline.actual.start.started': 'begun',
   'timeline.actual.unstarted': '{n} tasks without the day they were begun are not in the picture',
   'timeline.actual.count': '{n} tasks',
+  'timeline.actual.cut': 'finished tasks before {day} are missing: only the newest {n} of {total} were read',
   'timeline.actual.missing': '{n} tasks without the day they were made (or finished) are not in the picture',
   'timeline.actual.started': 'The day a task was begun is not known to the engine yet; the bars start on the day it was made.',
   'timeline.actual.none': 'No task shown here has the day it was made.',

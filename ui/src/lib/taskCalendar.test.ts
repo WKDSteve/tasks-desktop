@@ -4,7 +4,6 @@ import { task } from './fixtures';
 import {
   daysBetween,
   daysIn,
-  askKey,
   finishedWindow,
   gridOf,
   heatLevel,
@@ -126,12 +125,10 @@ describe('finishedWindow', () => {
     for (const field of ['due', 'start', 'updated', 'remind'] as const) {
       expect(finishedWindow(field, period, { dated: true }), field).toEqual({});
     }
-    // the same question for every period: one key, so a step to the next period reads nothing again
+    // the same question for every period, so a step to the next period reads nothing again
     const next = { from: '2026-12-01', to: '2026-12-31' };
-    expect(askKey(finishedWindow('due', period, { dated: true }), 'a')).toBe(askKey(finishedWindow('due', next, { dated: true }), 'a'));
-    expect(askKey(finishedWindow('done', period), 'a')).not.toBe(askKey(finishedWindow('done', next), 'a'));
-    expect(askKey(finishedWindow('due', period, { dated: true }), 'a')).not.toBe(askKey(finishedWindow('due', period, { dated: true }), 'b'));
-    expect(askKey(null, 'a')).toBe('');
+    expect(finishedWindow('due', period, { dated: true })).toEqual(finishedWindow('due', next, { dated: true }));
+    expect(finishedWindow('done', period)).not.toEqual(finishedWindow('done', next));
   });
   it('asks for exactly the period by start, due, changed and reminder when the engine looks at that day (finished_window_dates)', () => {
     const period = { from: '2026-11-01', to: '2026-11-30' };
@@ -140,9 +137,7 @@ describe('finishedWindow', () => {
     }
     // a step to the next period is a new question now
     const next = { from: '2026-12-01', to: '2026-12-31' };
-    expect(askKey(finishedWindow('due', period, { dated: true, dates: true }), 'a')).not.toBe(
-      askKey(finishedWindow('due', next, { dated: true, dates: true }), 'a'),
-    );
+    expect(finishedWindow('due', next, { dated: true, dates: true })).not.toEqual(finishedWindow('due', period, { dated: true, dates: true }));
     // the window alone, without the dates on the entries, asks nothing: the calendar could not place them
     expect(finishedWindow('due', period, { dates: true })).toBeNull();
     // done and created stay as they were

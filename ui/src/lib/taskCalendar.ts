@@ -123,10 +123,13 @@ export function monthsOf(year: string): Period[] {
   });
 }
 
-/** A task as the calendar draws it: open (its entry) or finished (its Backlog entry). */
+/**
+ * A task as the calendar draws it: open (its entry) or finished (its Backlog entry). `key` is one of its own: the same
+ * task finished twice (it was opened again) is two files, and both may lie on one day.
+ */
 export type CalendarItem =
-  | { id: string; title: string; done: false; day: string; task: TaskEntry }
-  | { id: string; title: string; done: true; day: string; item: FinishedItem };
+  | { key: string; id: string; title: string; done: false; day: string; task: TaskEntry }
+  | { key: string; id: string; title: string; done: true; day: string; item: FinishedItem };
 
 /** The day of `field` a value names: `YYYY-MM-DD`, or the day of a timestamp (`updated` may carry a time). */
 function dayOf(value: string | undefined): string | undefined {
@@ -196,12 +199,12 @@ export function itemsByDay(
   for (const task of open) {
     const day = openDay(task, field);
     if (day === undefined) missing += field === 'done' ? 0 : 1;
-    else put({ id: task.id, title: task.title, done: false, day, task });
+    else put({ key: `open:${task.id}`, id: task.id, title: task.title, done: false, day, task });
   }
   for (const item of finished) {
     const day = finishedDay(item, field);
     if (day === undefined) missing += finishedFields(dated).has(field) ? 1 : 0;
-    else put({ id: item.id, title: item.title, done: true, day, item });
+    else put({ key: `done:${item.id}:${item.done}:${item.file}`, id: item.id, title: item.title, done: true, day, item });
   }
   const prio = (e: CalendarItem): number => (e.done ? e.item.prio : e.task.prio) ?? 9;
   for (const list of days.values()) {
@@ -235,11 +238,6 @@ export function finishedWindow(field: DateField, period: Period, caps: FinishedC
   // (the view says when it read only the newest).
   if (!caps.dated) return null;
   return caps.dates ? { since: period.from, until: period.to, window: field } : {};
-}
-
-/** A key of a question: the same key, the same answer (a step to the next period need not read again). */
-export function askKey(ask: FinishedAsk | null, area: string | undefined): string {
-  return ask === null ? '' : JSON.stringify([ask.since ?? '', ask.until ?? '', ask.window ?? '', area ?? '']);
 }
 
 /** The level of a day in the year's density (0 none, 1..4 by share of the busiest day of the year). */

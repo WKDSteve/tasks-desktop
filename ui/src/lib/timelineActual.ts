@@ -17,6 +17,8 @@ export type ActualStart = 'created' | 'started';
 export const ACTUAL_STARTS: readonly ActualStart[] = ['created', 'started'];
 
 export interface ActualBar {
+  /** One of its own per bar: the same task can be finished twice (it was opened again), which are two files. */
+  key: string;
   id: string;
   title: string;
   /** Finished (a Backlog entry) or still open (the bar runs to today). */
@@ -86,6 +88,7 @@ export function actualBars(
       const planned = plannedOf(task);
       const due = day(task.due);
       bars.push({
+        key: `open:${task.id}`,
         id: task.id,
         title: task.title,
         done: false,
@@ -116,6 +119,7 @@ export function actualBars(
       const planned = plannedOf(item);
       const due = day(item.due);
       bars.push({
+        key: `done:${item.id}:${item.done}:${item.file}`,
         id: item.id,
         title: item.title,
         done: true,
