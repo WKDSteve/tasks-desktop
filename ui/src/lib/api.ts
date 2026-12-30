@@ -1718,7 +1718,13 @@ export class Hub extends HubClient<Snapshot> {
   ): Promise<Result & { large_for_git?: boolean }> {
     // `kind` names the folder of the asset below `assets/` of the task; the hub takes these six words only (`badge`:
     // the picture of a level of a learning path, with the capability `attach_badge`).
-    const path = `/api/tasks/upload?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}${kind ? `&kind=${kind}` : ''}`;
+    // A calendar or study entry id (`<area>/<date>#<n>`) carries its place as a separate `n`: the hub's query parser
+    // takes no `#` (nor its `%23`, which it reads as not plain text), and reassembles `id#n` itself.
+    const hash = id.indexOf('#');
+    const base = hash === -1 ? id : id.slice(0, hash);
+    const n = hash === -1 ? '' : id.slice(hash + 1);
+    const idPart = encodeURIComponent(base).replace(/%2F/gi, '/');
+    const path = `/api/tasks/upload?id=${idPart}${n ? `&n=${n}` : ''}${kind ? `&kind=${kind}` : ''}`;
     const response = await this.request(path, {
       method: 'POST',
       headers: {

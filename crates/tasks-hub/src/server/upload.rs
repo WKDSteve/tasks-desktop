@@ -176,7 +176,7 @@ pub(super) async fn attach(
     headers: HeaderMap,
     body: Body,
 ) -> Response {
-    let params = match parse_query(query.as_deref(), &["id", "exact", "kind"]) {
+    let params = match parse_query(query.as_deref(), &["id", "exact", "kind", "n"]) {
         Ok(p) => p,
         Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
     };
@@ -194,17 +194,26 @@ pub(super) async fn attach(
             "kind is video, image, screenshot, audio, transcript or badge",
         );
     };
-    let Some(id) = params
-        .get("id")
-        .filter(|id| valid_task_id(id) || valid_entry_id(id) || valid_time_entry_id(id))
-        .cloned()
-    else {
+    // A calendar or study entry carries its place `#<n>` as a separate `n` (the query parser takes no `#`); here it is
+    // put back on, so `<area>/<date>` with `n=2` becomes `<area>/<date>#2`.
+    let n = params.get("n").map(String::as_str);
+    if let Some(n) = n
+        && (n.is_empty() || n.len() > 6 || !n.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return error_body(StatusCode::BAD_REQUEST, "bad_query", "n is 1 to 6 digits");
+    }
+    let id = match (params.get("id"), n) {
+        (Some(base), Some(n)) => format!("{base}#{n}"),
+        (Some(base), None) => base.clone(),
+        (None, _) => String::new(),
+    };
+    if id.is_empty() || !(valid_task_id(&id) || valid_entry_id(&id) || valid_time_entry_id(&id)) {
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_id",
-            "id must be <area>/<slug> or a calendar entry <area>/<date>#<n>",
+            "id must be <area>/<slug>, or a calendar entry <area>/<date> with n=<n>",
         );
-    };
+    }
     // A calendar or study entry (`<area>/<date>#<n>`) is attached to with the engine's `time_attach`, a task with
     // `attach`; both carry the file the same way (`from: upload`).
     let is_time = valid_time_entry_id(&id);
