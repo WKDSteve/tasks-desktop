@@ -13,7 +13,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Runtime};
 
 use crate::badge::{Counted, Session};
-use crate::window::{bring_main, Reopen};
+use crate::window::{bring_main, show_capture, Reopen};
 
 /// How often the shell asks the hub for the number. One local request: the hub counts from the snapshot it holds (the
 /// vault watcher keeps it fresh) and asks the engine one `hello` for the day, about 1 ms on a warm engine (measured
@@ -25,6 +25,8 @@ pub const POLL: Duration = Duration::from_secs(20);
 pub enum Action {
     /// Show `main` (open it again if it was closed, `window::bring_main`).
     ShowMain,
+    /// Show the quick-capture window (`window::show_capture`), the same as the hotkey.
+    ShowCapture,
     /// End the shell (the hub keeps running: it is the person's, not the shell's).
     Quit,
 }
@@ -37,9 +39,14 @@ pub struct Item {
     pub action: Action,
 }
 
-/// The menu, as a table: the order is the order shown. There is no "New task" yet: it would do what Open does. The
-/// task of the capture hotkey (`tasks-desktop/huelle-capture-hotkey`) brings it, with the dialog it opens.
-pub const MENU: [Item; 2] = [
+/// The menu, as a table: the order is the order shown. "New task" shows the quick-capture window (the same as the
+/// hotkey, `window::show_capture`), so a task can be added without the main window.
+pub const MENU: [Item; 3] = [
+    Item {
+        id: "new",
+        label: "New task",
+        action: Action::ShowCapture,
+    },
     Item {
         id: "open",
         label: "Open",
@@ -152,6 +159,7 @@ pub fn install<R: Runtime>(app: &AppHandle<R>, reopen: Reopen) -> Result<(), Str
             let reopen = reopen.clone();
             move |app, event| match action_of(event.id().as_ref()) {
                 Some(Action::ShowMain) => bring_main(app, &reopen),
+                Some(Action::ShowCapture) => show_capture(app),
                 Some(Action::Quit) => app.exit(0),
                 None => {}
             }
@@ -214,11 +222,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn the_menu_is_a_table_of_open_and_quit() {
+    fn the_menu_is_a_table_of_new_task_open_and_quit() {
         let ids: Vec<_> = MENU.iter().map(|i| i.id).collect();
-        assert_eq!(ids, ["open", "quit"]);
-        // No entry that does what another does: New task comes with the capture dialog (huelle-capture-hotkey).
-        assert_eq!(action_of("new"), None);
+        assert_eq!(ids, ["new", "open", "quit"]);
+        assert_eq!(action_of("new"), Some(Action::ShowCapture));
         assert_eq!(action_of("open"), Some(Action::ShowMain));
         assert_eq!(action_of("quit"), Some(Action::Quit));
         assert_eq!(action_of("other"), None);

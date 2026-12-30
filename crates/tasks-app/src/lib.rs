@@ -6,6 +6,7 @@
 //! (`nav.rs`) and opens the windows the page asks for (`window.rs`). Concept and answers of the spike: `docs/SHELL.md`.
 
 pub mod badge;
+pub mod hotkey;
 pub mod hub;
 pub mod nav;
 pub mod script;

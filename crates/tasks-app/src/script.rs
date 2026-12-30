@@ -61,6 +61,11 @@ pub fn smoke_probe() -> String {
 /// The title [`smoke_probe`] gives a page that holds a session.
 pub const SMOKE_PAIRED: &str = "tasks-app smoke: paired";
 
+/// The title the quick-capture page sets once its dialog is done (created or cancelled): by it the shell hides the
+/// capture window and reloads it (`window::open_capture`, `window::guarded`). It matches `ui/src/lib/captureWindow.ts`
+/// `CAPTURE_HIDE_TITLE` (`tests/wiring.rs` holds the two together), and is nothing a real page sets as its title.
+pub const CAPTURE_HIDE: &str = "tasks-app: hide";
+
 /// What `--smoke` runs once `main` is paired: the page opens a window as it does for a detached task or view
 /// (`ui/src/main.ts`, `openWindow`).
 pub const SMOKE_OPEN: &str = "window.open(window.location.pathname, '_blank');";
@@ -100,5 +105,13 @@ mod tests {
     fn the_probe_sets_the_title_it_is_read_by() {
         assert!(smoke_probe().contains(SMOKE_PAIRED));
         assert!(smoke_probe().contains(SESSION_KEY));
+    }
+
+    #[test]
+    fn the_titles_the_shell_reads_are_all_different() {
+        // The smoke title, the hide title and the shell's own window title must not be mistaken for one another.
+        assert_ne!(CAPTURE_HIDE, SMOKE_PAIRED);
+        assert_ne!(CAPTURE_HIDE, tasks_hub::IDENTITY.title);
+        assert_ne!(SMOKE_PAIRED, tasks_hub::IDENTITY.title);
     }
 }

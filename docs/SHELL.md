@@ -2,8 +2,8 @@
 
 `tasks-app` (`crates/tasks-app`, Tauri 2) shows the page of the tasks hub in a window instead of a browser tab. It is
 the small cut decided on 2026-12-07: a window, one instance, no IPC, around the hub that is there already. The tray with
-its badge came after it (below), then the installation beside the hub (README, "The window of its own"); the capture
-hotkey comes later, on its own.
+its badge came after it (below), then the installation beside the hub (README, "The window of its own"), then the
+capture hotkey (below).
 
 ## What it does
 
@@ -101,10 +101,10 @@ The shell of the person (not a run with its own config folder, not `--smoke`) pu
 - **The symbol** is a pre-drawn file by the number (`icons/tray/tray-0.png` .. `tray-9.png`, `tray-more.png` for more
   than nine), made once by `tools/gen-tray-icons.mjs`; nothing is drawn at run time. The tooltip names the parts
   ("2 decisions, 1 reminder"). If the hub does not answer, the symbol stays as it was and the tooltip says so.
-- **The menu** is the table `MENU` in `tray.rs`: Open and Quit (Quit ends the shell, never the hub). A click on the symbol
-  does what Open does: it shows the window, or opens `main` again on the hub when it was closed while a detached
-  window keeps the shell alive (`window::bring_main`, also the way of a second start). There is no "New task" yet; the
-  task of the capture hotkey brings it with the dialog it opens.
+- **The menu** is the table `MENU` in `tray.rs`: New task, Open and Quit (Quit ends the shell, never the hub). *New task*
+  shows the quick-capture window (the capture hotkey, below). A click on the symbol does what Open does: it shows the
+  window, or opens `main` again on the hub when it was closed while a detached window keeps the shell alive
+  (`window::bring_main`, also the way of a second start).
 - **No tray, no failure.** If the symbol cannot be made, the shell runs without it and says so on stderr (`tray::attempt`).
   On Linux the tray library loads `libayatana-appindicator3` at run time (it panics without it, caught there); building
   needs nothing beyond what the window needs (`libgtk-3-dev`).
@@ -112,9 +112,32 @@ The shell of the person (not a run with its own config folder, not `--smoke`) pu
   TAU-04). The tray has no IPC. How it looks and acts in the real tray stays by hand: the live sheet
   (`tasks-desktop/huelle-handlauf-live-sheet`).
 
+## The capture hotkey
+
+A global hotkey (and the tray's *New task*) brings up a quick "new task" over any other program, without the main
+window.
+
+- **A hidden window on the hub.** The shell makes a second window at the start, hidden, on `/?window=capture` with its
+  own one-time pairing code (`window::open_capture`). It is made in every mode, the login's `--background` included, so
+  the hotkey works without the main window. The page reads the query (`ui/src/lib/captureWindow.ts`,
+  `isCaptureWindow`) and draws the capture dialog alone — no menu, no rail, no view (`ui/src/App.svelte`).
+- **The hotkey.** The accelerator is `shortcut` in the hub's `config.json` (the way the `global-shortcut` plugin spells
+  it, e.g. `Ctrl+Alt+T`; the German modifier names `Strg`/`Umschalt` are read too), or the default `Ctrl+Alt+T`
+  (`hotkey::DEFAULT_SHORTCUT`). The shell reads it when it starts, registers it with `tauri-plugin-global-shortcut`
+  (its Rust side only; the plugin's commands reach no page), and shows the hidden window on it (`window::show_capture`).
+  It is best effort, like the tray: a shell that cannot register the hotkey, or a config value it cannot parse (the
+  default is used then), runs on and says so on stderr.
+- **Put away through the title, no IPC.** When the person has added a task or cancelled the dialog, the page sets the
+  window title to `tasks-app: hide` (`captureWindow.ts` `CAPTURE_HIDE_TITLE` = `script::CAPTURE_HIDE`, held together by
+  `tests/wiring.rs`). The shell reads the title — the one channel it has, as the smoke test does — hides the window and
+  reloads it, so the next hotkey finds a fresh, empty dialog; the session in the window's storage survives the reload,
+  so it does not pair again.
+- **Pre-made, so showing is instant.** Because the window exists hidden and paired, the hotkey only shows it.
+  `--smoke` times that (`smoke: capture shown in N ms`, `tests/smoke.rs`). How the hotkey behaves against other programs
+  stays by hand: the live sheet (`tasks-desktop/huelle-handlauf-live-sheet`).
+
 ## Not yet
 
 - A start that fails (no hub program, the hub does not come up) is said on stderr only; a release build is a window
   program and has none, so the person sees nothing. There is no message box for that yet.
-- The capture hotkey and a setup are tasks of their own. The window cannot be hidden
-  to the tray yet (closing it ends the shell); there is no *New task* in the tray until the hotkey task gives it a capture of its own.
+- A setup that lays the shell beside the hub and starts it at login is a task of its own.

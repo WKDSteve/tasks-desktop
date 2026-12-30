@@ -14,6 +14,7 @@ use std::time::{Duration, Instant};
 use tasks_app::window::{self, bring_main, Reopen, Shell, MAIN};
 use tasks_app::{hub, mode, script, Mode, SMOKE_LIMIT};
 use tauri::Manager;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -96,6 +97,28 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
                 .build(),
         );
     }
+    // The global hotkey that shows the capture window (`src/hotkey.rs`): its plugin is added like the others, never for
+    // `--smoke` (that run only measures the window). The accelerator is read now (a value that cannot be parsed falls
+    // back to the default with a note); the shortcut is registered in `setup`, once the app is up.
+    let hotkey = (!smoke).then(|| {
+        let (shortcut, warn) =
+            tasks_app::hotkey::configured(&tasks_hub::config::Env::from_process());
+        if let Some(why) = warn {
+            eprintln!("tasks-app: {why}");
+        }
+        shortcut
+    });
+    if let Some(shortcut) = hotkey {
+        builder = builder.plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(move |app, triggered, event| {
+                    if *triggered == shortcut && event.state() == ShortcutState::Pressed {
+                        window::show_capture(app);
+                    }
+                })
+                .build(),
+        );
+    }
     let app = builder
         .setup(move |app| {
             let (port, code) = tauri::async_runtime::block_on(hub::prepare(&program))?;
@@ -105,6 +128,27 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
                 if smoke {
                     probe(main);
                 }
+            }
+            // The hidden quick-capture window is made once the event loop runs (`RunEvent::Ready`), not here: creating a
+            // second WebView2 window inside `setup`, before the first has finished coming up, fails on Windows ("Class
+            // not registered", 0x8007139F; the detached windows the page opens are made while the loop runs, for the
+            // same reason). Its own one-time pairing code is asked for now, from the running hub, and kept for then. In
+            // every mode (the hotkey works without the main window too, as in the login's background run).
+            let (_, cap_code) = tauri::async_runtime::block_on(tasks_hub::app::window_pairing())?;
+            app.manage(std::sync::Mutex::new(Some(CapturePending {
+                port,
+                code: cap_code,
+                smoke,
+                profile: keep.webview.clone(),
+            })));
+            // Register the hotkey now that the app is up (its plugin was added above). Best effort, like the tray: a
+            // shortcut the OS refuses is said on stderr, and the shell runs on without it.
+            if let Some(shortcut) = hotkey
+                && let Err(why) = app.global_shortcut().register(shortcut)
+            {
+                eprintln!(
+                    "tasks-app: the capture hotkey {shortcut:?} could not be registered: {why}"
+                );
             }
             if keep.tray {
                 // The tray is a help, not a condition: a shell whose symbol cannot be made (no notification area; on Linux
@@ -126,15 +170,14 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
         })
         .build(tauri::generate_context!());
     let code = match app {
-        Ok(app) => app.run_return(move |_, event| {
+        Ok(app) => app.run_return(move |app, event| match event {
+            // The event loop is up: make the hidden capture window now (see `setup`). Once only, best effort.
+            tauri::RunEvent::Ready => make_capture(app),
             // No window is left (or none was opened): the tray keeps the shell, only `Quit` ends it.
-            if let tauri::RunEvent::ExitRequested {
+            tauri::RunEvent::ExitRequested {
                 code: None, api, ..
-            } = event
-                && background
-            {
-                api.prevent_exit();
-            }
+            } if background => api.prevent_exit(),
+            _ => {}
         }),
         Err(why) => {
             eprintln!("tasks-app: {why}");
@@ -145,6 +188,38 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
         tasks_hub::shell::forget_running(&dir);
     }
     code
+}
+
+/// What `setup` keeps for [`make_capture`]: the hub port, the capture window's own pairing code, whether this is a smoke
+/// run, and the WebView2 profile of the run (`tasks_app::keep`).
+struct CapturePending {
+    port: u16,
+    code: String,
+    smoke: bool,
+    profile: Option<PathBuf>,
+}
+
+/// Make the hidden quick-capture window from what `setup` kept ([`CapturePending`]), once (`take`). Called on
+/// `RunEvent::Ready`, with the event loop up: creating this second WebView2 window in `setup` fails on Windows
+/// (`0x8007139F`). Best effort — a failure is said on stderr and the shell runs on without the window.
+fn make_capture(app: &tauri::AppHandle) {
+    let Some(state) = app.try_state::<std::sync::Mutex<Option<CapturePending>>>() else {
+        return;
+    };
+    let Some(pending) = state.lock().ok().and_then(|mut slot| slot.take()) else {
+        return;
+    };
+    if let Err(why) = window::open_capture(
+        app,
+        Shell {
+            port: pending.port,
+            smoke: pending.smoke,
+        },
+        &pending.code,
+        pending.profile.as_deref(),
+    ) {
+        eprintln!("tasks-app: the capture window could not be made: {why}");
+    }
 }
 
 /// `--smoke`: ask the page of every window again and again whether it holds a session (the answer comes as its title,

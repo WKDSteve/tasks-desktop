@@ -34,6 +34,10 @@ tauri = { version = "2", default-features = false, features = ["wry", "common-co
 tauri-plugin-single-instance = "2"
 # Size and place of the window `main` from the last time; the windows of a detached task or view do not keep theirs.
 tauri-plugin-window-state = "2"
+# The global hotkey that opens the quick-capture window (`src/hotkey.rs`, huelle-capture-hotkey). Its Rust side only: the
+# shell registers the shortcut in code and reacts in Rust; the plugin's commands reach no page (the one capability grants
+# no permission and `withGlobalTauri` is false, like `window-state`), so it is no IPC beyond the window (TAU-01, TAU-04).
+tauri-plugin-global-shortcut = "2"
 # A link to another site goes to the browser of the system: its Rust function only, the plugin is not registered, so
 # the page gets no command and no permission of it (TAU-01, TAU-02). The address is checked here first (src/nav.rs).
 tauri-plugin-opener = "2"

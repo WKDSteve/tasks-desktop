@@ -132,6 +132,30 @@ fn the_page_reads_the_code_and_the_session_where_the_shell_puts_them() {
     );
 }
 
+/// The capture window: the page and the shell must name the same mode (`?window=capture`) and the same title the shell
+/// hides the window by (`script::CAPTURE_HIDE`). The window flow itself is the shell's (`src/window.rs`); here only the
+/// two strings they share are held together (TAU-07).
+#[test]
+fn the_page_and_the_shell_agree_on_the_capture_window() {
+    let ui = crate_dir().join("..").join("..").join("ui").join("src");
+    let cw = read(&ui.join("lib").join("captureWindow.ts"));
+    assert!(
+        cw.contains(&format!("CAPTURE_WINDOW = '{}'", window::CAPTURE)),
+        "captureWindow.ts names another capture window than {}",
+        window::CAPTURE
+    );
+    assert!(
+        cw.contains(&format!("CAPTURE_HIDE_TITLE = '{}'", script::CAPTURE_HIDE)),
+        "captureWindow.ts sets another hide title than {}",
+        script::CAPTURE_HIDE
+    );
+    let app = read(&ui.join("App.svelte"));
+    assert!(
+        app.contains("isCaptureWindow("),
+        "App.svelte no longer reads the capture mode of the address"
+    );
+}
+
 /// The hub that starts the shell waits for `note_running` and opens the browser without it (`tasks_hub::shell::start`):
 /// the word comes after the window and the tray, never before something that can still fail.
 #[test]

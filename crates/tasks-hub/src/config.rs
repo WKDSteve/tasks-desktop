@@ -24,6 +24,12 @@ pub struct TasksSettings {
     /// window.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub page_in_browser: bool,
+    /// The global hotkey of the shell (`tasks-app`) that opens the quick-capture window, written as the
+    /// `global-shortcut` plugin spells an accelerator (`Ctrl+Alt+T`, `CmdOrCtrl+Shift+N`). None: the shell's own
+    /// default (`tasks-app` `hotkey::DEFAULT_SHORTCUT`). The hub only carries the string; the shell parses it and falls
+    /// back to the default when it cannot. Read when the shell starts; set by hand in the file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shortcut: Option<String>,
     /// Folders that are areas although they have no `ROADMAP/` or `Backlog/`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_areas: Vec<String>,
@@ -386,6 +392,27 @@ mod tests {
         save_file(dir.path(), &off).unwrap();
         let text = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
         assert!(!text.contains("page_in_browser"), "{text}");
+    }
+
+    #[test]
+    fn the_shortcut_of_the_shell_is_carried_as_a_string_and_left_out_when_none() {
+        let dir = Scratch::new("tasks-hub-shortcut");
+        // Not there: none, and a saved default file does not grow the key.
+        assert_eq!(load_file(dir.path()).unwrap().app.shortcut, None);
+        std::fs::write(
+            dir.path().join("config.json"),
+            r#"{"shortcut": "Ctrl+Alt+N"}"#,
+        )
+        .unwrap();
+        let cfg = load_file(dir.path()).unwrap();
+        assert_eq!(cfg.app.shortcut.as_deref(), Some("Ctrl+Alt+N"));
+        save_file(dir.path(), &cfg).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert!(text.contains("Ctrl+Alt+N"), "{text}");
+        let off = FileConfig::default();
+        save_file(dir.path(), &off).unwrap();
+        let text = std::fs::read_to_string(dir.path().join("config.json")).unwrap();
+        assert!(!text.contains("shortcut"), "{text}");
     }
 
     #[test]

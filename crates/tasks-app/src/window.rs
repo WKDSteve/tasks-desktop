@@ -24,6 +24,11 @@ pub const MAIN: &str = "main";
 /// The labels of the windows the page opens: `window-1`, `window-2`, ...
 pub const DETACHED_PREFIX: &str = "window-";
 
+/// The label of the hidden quick-capture window (`?window=capture`): the shell shows it on the hotkey or the tray entry
+/// "New task", its page draws the capture dialog alone (`ui/src/App.svelte`), and once the dialog is done the page sets
+/// the title [`script::CAPTURE_HIDE`], by which the shell hides it and reloads it (`guarded`).
+pub const CAPTURE: &str = "capture";
+
 static NEXT: AtomicUsize = AtomicUsize::new(1);
 
 /// What the windows of one run share.
@@ -42,6 +47,26 @@ pub struct Shell {
 /// # Errors
 ///
 /// The code is no pairing code, or the window cannot be made.
+/// The WebView2 arguments the smoke run gives a window that shares a profile of the run's own, so its page may open a
+/// window without a click (the popup blocker would refuse it). Every webview on one user-data-folder must be made with
+/// the SAME arguments, or WebView2 refuses the next one ("Class not registered", `0x8007139F`): `main` and the capture
+/// window both take them; the detached windows the page opens inherit `main`'s environment and need nothing here. The
+/// first switch is the one wry sets when none is named.
+#[cfg(windows)]
+fn smoke_args<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    shell: Shell,
+    has_profile: bool,
+) -> WebviewWindowBuilder<'a, R, M> {
+    if shell.smoke && has_profile {
+        builder.additional_browser_args(
+            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-popup-blocking",
+        )
+    } else {
+        builder
+    }
+}
+
 pub fn open_main<R: Runtime, M: Manager<R>>(
     app: &M,
     shell: Shell,
@@ -60,17 +85,78 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
     // one wry sets when none is named. Only with a profile of the run's own: two windows on one profile need the same
     // switches, and the person's shell may be open.
     #[cfg(windows)]
-    let builder = if shell.smoke && profile.is_some() {
-        builder.additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-popup-blocking",
-        )
-    } else {
-        builder
-    };
+    let builder = smoke_args(builder, shell, profile.is_some());
     let app = app.app_handle().clone();
-    guarded(builder, app, shell, profile.map(Path::to_owned), None)
-        .build()
-        .map_err(|e| format!("the window cannot be opened: {e}"))
+    guarded(
+        builder,
+        app,
+        shell,
+        profile.map(Path::to_owned),
+        None,
+        false,
+    )
+    .build()
+    .map_err(|e| format!("the window cannot be opened: {e}"))
+}
+
+/// Open the hidden quick-capture window on the hub at `origin/?window=capture`, with `code` handed to its page before
+/// it runs (its own one-time code, like `open_main`). It starts hidden; [`show_capture`] brings it up. The page draws
+/// the capture dialog alone and, once it is done, sets [`script::CAPTURE_HIDE`] (`guarded` then hides and reloads it).
+///
+/// # Errors
+///
+/// The code is no pairing code, or the window cannot be made.
+pub fn open_capture<R: Runtime, M: Manager<R>>(
+    app: &M,
+    shell: Shell,
+    code: &str,
+    profile: Option<&Path>,
+) -> Result<WebviewWindow<R>, String> {
+    let origin = hub_origin(shell.port);
+    let url = Url::parse(&format!("{origin}/?window={CAPTURE}")).map_err(|e| e.to_string())?;
+    let init = script::pairing(&origin, code).ok_or("the hub sent no pairing code")?;
+    let builder = WebviewWindowBuilder::new(app, CAPTURE, WebviewUrl::External(url))
+        .title(tasks_hub::IDENTITY.title)
+        .inner_size(560.0, 640.0)
+        .min_inner_size(360.0, 320.0)
+        .visible(false)
+        .initialization_script(init);
+    // The same WebView2 switches as `main` when the profile is shared: a second webview on one user-data-folder must
+    // be made with the same arguments (`smoke_args`).
+    #[cfg(windows)]
+    let builder = smoke_args(builder, shell, profile.is_some());
+    let handle = app.app_handle().clone();
+    guarded(
+        builder,
+        handle,
+        shell,
+        profile.map(Path::to_owned),
+        None,
+        true,
+    )
+    .build()
+    .map_err(|e| format!("the capture window cannot be opened: {e}"))
+}
+
+/// Show the quick-capture window and focus it (the hotkey, the tray entry "New task"). It was made hidden at the start,
+/// so this is only a show. Nothing happens when there is none (a shell that could not make it).
+pub fn show_capture<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(capture) = app.get_webview_window(CAPTURE) {
+        let _ = capture.unminimize();
+        let _ = capture.show();
+        let _ = capture.set_focus();
+    }
+}
+
+/// `--smoke`, right before the run ends: show the capture window and say how long showing the pre-made hidden window
+/// took (`tests/smoke.rs` reads the line). Best effort: without a capture window it says nothing.
+fn smoke_show_capture<R: Runtime>(app: &AppHandle<R>) {
+    if let Some(capture) = app.get_webview_window(CAPTURE) {
+        let at = std::time::Instant::now();
+        let _ = capture.show();
+        let _ = capture.set_focus();
+        println!("smoke: capture shown in {} ms", at.elapsed().as_millis());
+    }
 }
 
 /// What the shell needs to open `main` again: the hub program to ask for a code, and the WebView2 profile (`open_main`).
@@ -152,7 +238,7 @@ fn open_detached<R: Runtime>(
     let builder = WebviewWindowBuilder::new(app, label, blank)
         .title(tasks_hub::IDENTITY.title)
         .window_features(features);
-    guarded(builder, app.clone(), shell, profile, opened).build()
+    guarded(builder, app.clone(), shell, profile, opened, false).build()
 }
 
 /// The guards every window of the shell has, and the profile all of them share (`open_main`); `opened` is the label and
@@ -163,6 +249,7 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
     shell: Shell,
     profile: Option<PathBuf>,
     opened: Option<(String, Arc<Mutex<Opened>>)>,
+    capture: bool,
 ) -> WebviewWindowBuilder<'a, R, M> {
     let port = shell.port;
     let own = app.clone();
@@ -206,6 +293,16 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
             Nav::Refuse => NewWindowResponse::Deny,
         })
         .on_document_title_changed(move |window, title| {
+            if capture {
+                // The capture window: its page sets this title when its dialog is done. Put the window away and reload
+                // it, so the next hotkey finds a fresh, empty dialog; the session in its storage survives the reload,
+                // so it does not pair again. The smoke flow is driven by `main`, never by this window.
+                if title == script::CAPTURE_HIDE {
+                    let _ = window.hide();
+                    let _ = window.eval("window.location.reload();");
+                }
+                return;
+            }
             if shell.smoke && title == script::SMOKE_PAIRED {
                 // Once per window: the page may write its own title over the one of the probe.
                 if smoked.swap(true, Ordering::Relaxed) {
@@ -218,6 +315,8 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
                 if opens {
                     let _ = window.eval(script::SMOKE_OPEN);
                 } else {
+                    // The last step of the smoke run: show the hidden capture window and time it, then end with 0.
+                    smoke_show_capture(window.app_handle());
                     window.app_handle().exit(0);
                 }
                 return;

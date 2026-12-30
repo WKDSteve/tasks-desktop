@@ -41,6 +41,7 @@
   import { pinnedThing } from './lib/areaPins.svelte';
   import { shownThing } from './lib/shownThing';
   import { standsAlone } from './lib/route';
+  import { CAPTURE_HIDE_TITLE, isCaptureWindow } from './lib/captureWindow';
   import { areaOf, railOf, startOf, tabsOf, type AreaId } from './lib/shellAreas';
   import { chosenPlan, warningsOf } from './lib/plan';
   import { sideOf, type SideId } from './lib/sideBar';
@@ -61,6 +62,11 @@
   import { warnBeforeUnload } from 'appkit-ui/unsaved';
 
   let { app, code }: { app: App; code: string | null } = $props();
+
+  // The shell opens a window on `/?window=capture` for its quick-capture hotkey (lib/captureWindow.ts): the page then
+  // shows the capture dialog alone, without the menu, the rail or a view, and tells the shell through the window title
+  // when the dialog is done. A browser tab never carries this query.
+  const captureWindow = isCaptureWindow(window.location.search);
 
   const t = (key: Key, params: Record<string, string | number> = {}) =>
     translate(app.lang, key, params);
@@ -164,9 +170,26 @@
     else document.documentElement.dataset.density = app.density;
   });
 
-  // The tab says which vault it shows: two of them open side by side are told apart.
+  // The tab says which vault it shows: two of them open side by side are told apart. The capture window owns its title
+  // (the hide channel below), so the page title stays out of it.
   $effect(() => {
+    if (captureWindow) return;
     document.title = pageTitle(app, t('app.title'));
+  });
+
+  // The quick-capture window: open the dialog as soon as the page is ready, and once the person has added a task or
+  // cancelled it (the dialog closed), set the title the shell hides the window by. The shell reloads the window, so the
+  // next time the hotkey brings it up the form is blank again. `captureWasOpen` is plain state on purpose: it must not
+  // make the effect run again (no loop with `openCapture`).
+  let captureWasOpen = false;
+  $effect(() => {
+    if (!captureWindow || app.phase !== 'ready') return;
+    if (app.capturing) {
+      captureWasOpen = true;
+      return;
+    }
+    if (captureWasOpen) document.title = CAPTURE_HIDE_TITLE;
+    else untrack(() => app.openCapture());
   });
 
   function typing(target: EventTarget | null): boolean {
@@ -1159,7 +1182,9 @@
     {#if app.phase === 'ready'}<ContextMenu registry={contextRegistry} label={t('ctx.label')} selection={markedTargets} />{/if}
   </div>
 {/snippet}
-{#if docAlone}
+{#if captureWindow}
+  <!-- The shell's quick-capture window: nothing but the capture dialog (drawn below). No shell chrome, no rail, no view. -->
+{:else if docAlone}
   <!-- One document, in a window of its own: no menu, no rail, no list. -->
   <main class="doc-alone" data-doc-alone>{@render page()}</main>
 {:else}

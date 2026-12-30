@@ -128,6 +128,21 @@ fn the_window_and_one_its_page_opens_come_up_paired_and_leave_nothing_with_the_p
         said.contains("smoke: the window the page opened is paired"),
         "{said}"
     );
+    // The hidden quick-capture window is there and shows fast (`window::open_capture`, `show_capture`): the smoke run
+    // times showing the pre-made window right before it ends. `show()` is an OS call that returns at once (it does not
+    // wait for paint), so 300 ms is a loose ceiling even on the runner; going over it means the window was not ready.
+    let ms: u64 = said
+        .lines()
+        .find_map(|line| {
+            line.strip_prefix("smoke: capture shown in ")
+                .and_then(|rest| rest.strip_suffix(" ms"))
+                .and_then(|n| n.trim().parse().ok())
+        })
+        .unwrap_or_else(|| panic!("no capture-shown measurement in the output\n{said}"));
+    assert!(
+        ms < 300,
+        "showing the capture window took {ms} ms (over 300)\n{said}"
+    );
     // A test run keeps nothing in the person's shell (`tasks_app::keep`): its WebView2 profile is in the config folder
     // of the run, and the size and place of the person's window stay as they were.
     assert!(
