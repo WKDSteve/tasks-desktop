@@ -9033,11 +9033,11 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
   expect(frame).toHaveLength(1);
   expect(frame[0]!.holds).toBeLessThanOrEqual(frame[0]!.shown + 1);
   await chooseView(page, 'Inbox');
-  await page.locator('.inbox .row').first().click();
   await expect.poll(async () => roomy(await parts('.inbox .rows')), { message: 'rows of the inbox' }).toBe(true);
-  await expect
-    .poll(() => page.evaluate(() => (document.querySelector('main') as HTMLElement).scrollHeight > window.innerHeight))
-    .toBe(true);
+  // A task chosen there is shown in place of the list (list-content.spec.ts).
+  await page.locator('.inbox .row').first().click();
+  await expect(page.locator('[data-list-side]')).toBeHidden();
+  await expect.poll(async () => roomy(await parts('[data-list-content] .detail-body')), { message: 'the task' }).toBe(true);
 
   // With the room for it both are as high as the main area again, and the window does not scroll: the hidden labels of
   // the cards (.sr-only, absolute) of a long column stretched the page to its last card before.
@@ -9045,7 +9045,7 @@ test('in a narrow window the board and the inbox keep a few cards and rows in si
   // The block of each view itself (the board's own frame, not the one of the saved views around it).
   for (const [view, selector] of [
     ['Board', '.wrap:has(> .layout)'],
-    ['Inbox', '.split'],
+    ['Inbox', '[data-list-content]'],
   ] as const) {
     await chooseView(page, view);
     await expect

@@ -1056,6 +1056,7 @@ const viewsEn = {
   'shortcut.warning':
     'Check shortcuts and scripts from elsewhere before you open them. Security software or the policies of this computer may report or block them; when in doubt, do not run them.',
   'shortcut.close': 'Close',
+  'list_content.back': 'Back to the list',
   'plan.split': 'Split into tasks …',
   'split.title': 'Split into tasks',
   'split.asking': 'ai-desktop is reading the plan and drafting its tasks …',

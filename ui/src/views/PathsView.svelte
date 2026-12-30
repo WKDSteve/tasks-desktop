@@ -15,6 +15,7 @@
   import ChoiceMenu, { type Choice } from 'appkit-ui/ChoiceMenu.svelte';
   import AssetImg from './AssetImg.svelte';
   import ImageViewer from './ImageViewer.svelte';
+  import ListContent from './ListContent.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import PointLinks from './PointLinks.svelte';
   import Lazy from './Lazy.svelte';
@@ -242,9 +243,18 @@
   // Nothing chosen yet (or the chosen one is gone): the first path shown, so the view never stands empty beside a list.
   // A path chosen on purpose (`App.openPath` from the catalogue, a link, the history) stays, also when the filter hides
   // it from the list: it is shown beside the list of the others.
+  let unasked = '';
+  // Narrow: the path chosen is shown in place of the list, the first one that nobody chose is not.
+  let open = $state(false);
   $effect(() => {
     const first = groups.find((g) => g.paths.length > 0)?.paths[0];
-    if (first && !list?.some((p) => p.id === app.pathChoice)) untrack(() => (app.pathChoice = first.id));
+    if (first && !list?.some((p) => p.id === app.pathChoice)) {
+      unasked = first.id;
+      untrack(() => (app.pathChoice = first.id));
+    }
+  });
+  $effect(() => {
+    open = chosen !== '' && chosen !== unasked;
   });
   $effect(() => {
     void app.writes;
@@ -378,6 +388,8 @@
   }
 
   function choose(id: string): void {
+    unasked = '';
+    open = true;
     if (id === app.pathChoice) return;
     conflict = false;
     editing = null;
@@ -800,7 +812,8 @@
   {:else if groups.length === 0}
     <LearnScopeNote {app} {scope} />
   {:else}
-    <div class="split">
+    <ListContent {app} bind:open>
+      {#snippet list()}
       <nav class="list" aria-label={t('paths.list')}>
         <ul>
           {#if headed}
@@ -851,7 +864,9 @@
           {/if}
         </ul>
       </nav>
+      {/snippet}
 
+      {#snippet content()}
       <div class="path">
         {#if docProblem && !doc}
           <p class="none" role="alert">{t('paths.path_failed')} <button type="button" onclick={() => void readPath(chosen)}>{t('paths.retry')}</button></p>
@@ -1344,7 +1359,8 @@
           </ul>
         {/if}
       </div>
-    </div>
+      {/snippet}
+    </ListContent>
   {/if}
   {#if assetOwner !== null}
     <Lazy
@@ -1473,17 +1489,6 @@
     font: inherit;
     cursor: pointer;
     text-decoration: underline;
-  }
-  .split {
-    display: grid;
-    grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-  @media (max-width: 720px) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   ul {
     list-style: none;

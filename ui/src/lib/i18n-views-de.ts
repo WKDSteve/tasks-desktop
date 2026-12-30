@@ -1056,6 +1056,7 @@ const viewsDe: Record<ViewKey, string> = {
   'shortcut.warning':
     'Verknüpfungen und Skripte von anderswo vor dem Öffnen prüfen. Sicherheitssoftware oder die Richtlinien dieses Rechners können sie melden oder blockieren; im Zweifel nicht ausführen.',
   'shortcut.close': 'Schließen',
+  'list_content.back': 'Zurück zur Liste',
   'plan.split': 'In Tasks zerlegen …',
   'split.title': 'In Tasks zerlegen',
   'split.asking': 'ai-desktop liest den Plan und entwirft seine Tasks …',

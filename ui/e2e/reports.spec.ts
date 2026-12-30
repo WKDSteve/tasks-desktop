@@ -156,6 +156,7 @@ for (const width of [1300, 390]) {
       })).toBe(1);
       // another document after this one was read far down begins at its top
       await text.locator('p').last().scrollIntoViewIfNeeded();
+      if (width === 390) await page.locator('[data-list-back]').click();
       await page.locator(`[data-report="lib.nvim/${many[0]!}"]`).click();
       await expect(text).toContainText('One of many');
       await expect(text.locator('h3')).toBeInViewport({ ratio: 1 });
@@ -198,7 +199,8 @@ test('Reports: the contents jump to a heading, the search finds in the open text
     const found = reader.locator('[data-report-found]');
     await field.fill('NEEDLE one');
     await expect(found).toHaveText('2 of 2');
-    await expect(reader.getByText('Needle one again.')).toBeInViewport({ ratio: 1 });
+    // a part of a pixel may lie below the edge
+    await expect(reader.getByText('Needle one again.')).toBeInViewport({ ratio: 0.98 });
     await field.press('Enter');
     await expect(found).toHaveText('1 of 2');
     await expect(reader.locator('strong', { hasText: 'needle' })).toBeInViewport({ ratio: 1 });

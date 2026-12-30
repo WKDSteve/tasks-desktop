@@ -8,6 +8,7 @@
   import { taskTarget } from '../lib/context';
   import { markGesture } from '../lib/markDom';
   import InboxKeys from './InboxKeys.svelte';
+  import ListContent from './ListContent.svelte';
   import MarkAll from './MarkAll.svelte';
   import MarksNote from './MarksNote.svelte';
   import type { App } from '../lib/app.svelte';
@@ -27,6 +28,12 @@
   // The areas set apart as in the list (Options > "Separate areas in lists"): the head of an area and its rows carry
   // the band of the area; the head names it.
   const banded = $derived(app.areaSplit && severalAreas(rows));
+  // Narrow: the task chosen with a click is shown in place of the list, until nothing is chosen (Escape, the last one
+  // sorted) or the way back.
+  let open = $state(false);
+  $effect(() => {
+    if (app.selectedId === null) open = false;
+  });
   // Only a page of rows is drawn; the selection is always drawn, so the keys can walk down the whole list.
   let limit = $state(INBOX_PAGE);
   const shown = $derived(shownCount(rows, app.selectedId, limit));
@@ -60,7 +67,8 @@
   });
 </script>
 
-<div class="split">
+<ListContent {app} fill bind:open>
+  {#snippet list()}
   <section class="inbox" aria-label={t('nav.inbox')}>
     <FilterNote {app} />
     <MarksNote {app} />
@@ -89,7 +97,10 @@
           class:selected={task.id === app.selectedId}
           aria-current={task.id === app.selectedId ? 'true' : undefined}
           use:markGesture={app}
-          onclick={() => app.select(task.id)}
+          onclick={() => {
+            app.select(task.id);
+            open = true;
+          }}
         >
           <span class="id" translate="no">{task.id}</span>
           <span class="titled"><TaskIcon {app} {task} /><span class="title">{#if app.markSet.has(task.id)}<span class="sr-only">{t('mark.marked')} </span>{/if}{markHidden(task.title)}</span></span>
@@ -109,8 +120,9 @@
       {/if}
     </div>
   </section>
-  <Detail {app} />
-</div>
+  {/snippet}
+  {#snippet content()}<Detail {app} />{/snippet}
+</ListContent>
 
 <style>
   /* The icon beside the title, in the one cell of the title (never a cell of the grid of its own). */
@@ -121,22 +133,6 @@
   }
   .titled .title {
     min-width: 0;
-  }
-  .split {
-    display: grid;
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-    gap: 1rem;
-    height: 100%;
-    min-height: 0;
-  }
-  /* Narrow: the detail stands below the inbox. Both take the height they need and the main area scrolls; the rows keep
-     a few entries in sight (12rem) instead of sharing the window's height with the detail. */
-  @media (max-width: 52rem) {
-    .split {
-      grid-template-columns: 1fr;
-      height: auto;
-      min-height: 100%;
-    }
   }
   .inbox {
     display: flex;
@@ -203,6 +199,7 @@
       --head-h: 3.3rem;
     }
   }
+  /* Narrow the page scrolls: the rows keep a few entries in sight below a long head. */
   @media (max-width: 52rem) {
     .rows {
       flex: 1 0 12rem;

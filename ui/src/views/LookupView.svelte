@@ -13,6 +13,7 @@
   import { inputFolderSupport, pickFolderByInput, type InputDocument } from 'appkit-web/folder-input';
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
+  import ListContent from './ListContent.svelte';
   import { type LookupItem, type LookupSource } from '../lib/lookup';
   import { loadReference, sourcesOf, type Reference } from '../lib/lookupData';
   import { FOLDER_FILES, FOLDER_TOTAL_BYTES, readFolder, type DirLike, type FolderRead } from '../lib/lookupFolder';
@@ -30,6 +31,12 @@
   let only = $state<string>('all');
   let chosen = $state<string | null>(null);
   let plain = $state(false);
+  /** Narrow: the entry chosen is shown in place of the list. */
+  let open = $state(false);
+  function choose(id: string): void {
+    chosen = id;
+    open = true;
+  }
   /** The result of the last copy, said in the live region beside the button. */
   let said = $state('');
   let saidTimer: ReturnType<typeof setTimeout> | undefined;
@@ -169,7 +176,8 @@
   {:else if phase === 'failed'}
     <p class="none" role="alert" data-lookup-failed>{t('lookup.failed')}</p>
   {:else}
-    <div class="split">
+    <ListContent {app} bind:open>
+      {#snippet list()}
       <nav class="list" aria-label={t('lookup.outline')}>
         <label class="field">
           <span>{t('lookup.search')}</span>
@@ -224,7 +232,7 @@
             <ul>
               {#each g.entries as e (e.item.id)}
                 <li>
-                  <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
+                  <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => choose(e.item.id)}>
                     <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
                     {#if e.item.where}<span class="meta" translate="no">{t('lookup.where', { file: e.item.where })}</span>{/if}
                   </button>
@@ -236,7 +244,7 @@
           <ul>
             {#each visible as e (e.item.id)}
               <li>
-                <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => (chosen = e.item.id)}>
+                <button type="button" class="entry" data-lookup-item={e.item.id} aria-current={e.item.id === current?.id ? 'true' : undefined} onclick={() => choose(e.item.id)}>
                   <span class="title" translate={e.item.kind === 'command' ? 'no' : undefined}>{e.item.title}</span>
                   <span class="meta">{sources.find((s) => s.id === e.item.source)?.label}{#if e.item.where} <span translate="no">{t('lookup.where', { file: e.item.where })}</span>{/if}</span>
                   {#if e.snippet !== ''}<span class="meta snippet">{e.snippet}</span>{/if}
@@ -250,7 +258,9 @@
           <button type="button" data-lookup-more onclick={() => (limit += LIST_LIMIT)}>{t('lookup.more')}</button>
         {/if}
       </nav>
+      {/snippet}
 
+      {#snippet content()}
       <article class="reader" data-lookup-reader>
         {#if current === null}
           <p class="none">{t('lookup.choose')}</p>
@@ -286,7 +296,8 @@
           {/if}
         {/if}
       </article>
-    </div>
+      {/snippet}
+    </ListContent>
   {/if}
 </section>
 
@@ -310,17 +321,6 @@
     font-size: 0.9rem;
     color: var(--muted);
     margin-top: 0.6rem;
-  }
-  .split {
-    display: grid;
-    grid-template-columns: minmax(14rem, 24rem) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-  @media (width < 50rem) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
   }
   .list {
     display: flex;

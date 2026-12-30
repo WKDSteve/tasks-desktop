@@ -10,6 +10,7 @@
   import { untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import CopyAs from './CopyAs.svelte';
+  import ListContent from './ListContent.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { parseMarkdown, type RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
@@ -123,6 +124,13 @@
   // a reference work is `<area>/ref/<name>`; the other view does not read it
   const ofThisView = $derived(chosen !== '' && /^[^/]+\/ref\//.test(chosen) === (view === 'references'));
 
+  // Narrow: the document the place names is shown in place of the list.
+  let open = $state(false);
+  $effect(() => {
+    void chosen;
+    open = ofThisView;
+  });
+
   $effect(() => {
     const id = chosen;
     untrack(() => {
@@ -170,7 +178,7 @@
   let textBox = $state<HTMLElement>();
 
   // Another document, or a file of it, begins at its top: it takes the place of a text the person may have read far
-  // down, and on a narrow page it stands below the list. A top already in the upper half of the window stays put.
+  // down. A top already in the upper half of the window stays put.
   $effect(() => {
     void file;
     if (!doc || !reader) return;
@@ -190,6 +198,7 @@
   const blocks = $derived(doc && table ? parseMarkdown(doc.text, { refs: (raw) => table.refs(raw) }) : []);
 
   function choose(id: string): void {
+    open = true;
     if (doc && doc.report.id !== id) trail = [...trail, doc.report.id];
     own = id;
     app.openReport(id);
@@ -228,42 +237,41 @@
     <Info hint={t(view === 'references' ? 'references.intro' : 'reports.intro')} label={t('hint.about', { what: t(`nav.${view}` as Key) })} />
   </header>
 
-  <div class="bar" role="group" aria-label={t('reports.list')}>
-    <label class="field" data-hint={t('reports.search.hint')}>
-      <span>{t('reports.search')}</span>
-      <input spellcheck="false" type="search" bind:value={filter.text} data-reports-search />
-    </label>
-    <label class="field" data-hint={t('reports.area.hint')}>
-      <span>{t('reports.area')}</span>
-      <select bind:value={filter.area} data-reports-area>
-        <option value="">{t('reports.area.all')}</option>
-        {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
-      </select>
-    </label>
-    {#if choices.tags.length > 0 || filter.tag !== ''}
-      <label class="field" data-hint={t('reports.tag.hint')}>
-        <span>{t('reports.tag')}</span>
-        <select bind:value={filter.tag} data-reports-tag>
-          <option value="">{t('reports.tag.all')}</option>
-          <!-- the tag chosen stays a choice when the other list (reports, reference works) has no document with it -->
-          {#if filter.tag !== '' && !choices.tags.includes(filter.tag)}<option value={filter.tag}>{filter.tag}</option>{/if}
-          {#each choices.tags as tag (tag)}<option value={tag}>{markHidden(tag)}</option>{/each}
+  <ListContent {app} bind:open>
+    {#snippet list()}
+    <div class="bar" role="group" aria-label={t('reports.list')}>
+      <label class="field" data-hint={t('reports.search.hint')}>
+        <span>{t('reports.search')}</span>
+        <input spellcheck="false" type="search" bind:value={filter.text} data-reports-search />
+      </label>
+      <label class="field" data-hint={t('reports.area.hint')}>
+        <span>{t('reports.area')}</span>
+        <select bind:value={filter.area} data-reports-area>
+          <option value="">{t('reports.area.all')}</option>
+          {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
         </select>
       </label>
-    {/if}
-    <label class="field" data-hint={t('reports.month.hint')}>
-      <span>{t('reports.month')}</span>
-      <select bind:value={filter.month} data-reports-month>
-        <option value="">{t('reports.month.all')}</option>
-        {#each choices.months as month (month)}<option value={month}>{month}</option>{/each}
-      </select>
-    </label>
-  </div>
-
-  {#if searchFailed}<p class="note" role="status" data-reports-search-failed>{t('reports.search.failed')}</p>{/if}
-
-  <div class="split">
-    <nav class="list" aria-label={t('reports.list')}>
+      {#if choices.tags.length > 0 || filter.tag !== ''}
+        <label class="field" data-hint={t('reports.tag.hint')}>
+          <span>{t('reports.tag')}</span>
+          <select bind:value={filter.tag} data-reports-tag>
+            <option value="">{t('reports.tag.all')}</option>
+            <!-- the tag chosen stays a choice when the other list (reports, reference works) has no document with it -->
+            {#if filter.tag !== '' && !choices.tags.includes(filter.tag)}<option value={filter.tag}>{filter.tag}</option>{/if}
+            {#each choices.tags as tag (tag)}<option value={tag}>{markHidden(tag)}</option>{/each}
+          </select>
+        </label>
+      {/if}
+      <label class="field" data-hint={t('reports.month.hint')}>
+        <span>{t('reports.month')}</span>
+        <select bind:value={filter.month} data-reports-month>
+          <option value="">{t('reports.month.all')}</option>
+          {#each choices.months as month (month)}<option value={month}>{month}</option>{/each}
+        </select>
+      </label>
+    </div>
+    {#if searchFailed}<p class="note" role="status" data-reports-search-failed>{t('reports.search.failed')}</p>{/if}
+    <nav aria-label={t('reports.list')}>
       {#if phase === 'loading'}
         <p class="none" role="status" data-reports-loading>{t('reports.loading')}</p>
       {:else if phase === 'failed'}
@@ -293,7 +301,9 @@
         </ul>
       {/if}
     </nav>
+    {/snippet}
 
+    {#snippet content()}
     <article class="reader" aria-live="polite" data-report-reader bind:this={reader}>
       {#if !ofThisView}
         <p class="none">{t('reports.choose')}</p>
@@ -347,7 +357,8 @@
         {/if}
       {/if}
     </article>
-  </div>
+    {/snippet}
+  </ListContent>
   <RuleFloat {app} />
 </section>
 
@@ -368,6 +379,9 @@
   h2 {
     margin: 0;
   }
+  .bar {
+    margin-block-end: 0.6rem;
+  }
   .field {
     display: flex;
     align-items: center;
@@ -384,28 +398,6 @@
   }
   button {
     cursor: pointer;
-  }
-  .split {
-    display: grid;
-    grid-template-columns: minmax(14rem, 22rem) minmax(0, 1fr);
-    gap: 1rem;
-    align-items: start;
-  }
-  /* The list scrolls for itself: hundreds of documents would otherwise put the text far above the row clicked. */
-  .list {
-    position: sticky;
-    top: 0;
-    max-height: calc(100dvh - 6rem);
-    overflow-y: auto;
-  }
-  @media (width < 50rem) {
-    .split {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .list {
-      position: static;
-      max-height: 45dvh;
-    }
   }
   ul {
     list-style: none;
