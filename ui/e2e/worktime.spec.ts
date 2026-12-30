@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { withEnd } from './time-form';
 
 // The view Worktime of the tab Office against the real hub and the real engine: a day file of calendar entries gives
 // the hours of the day in the month (the engine's `time_stats`), a day opens its plan in quarter hours, a click there
@@ -88,6 +89,7 @@ test('worktime: the hours of a day in the month, a click in its plan makes a qua
   const form = page.getByRole('dialog', { name: 'Calendar entry' });
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-start]')).toHaveValue('11:00');
+  await withEnd(form);
   await expect(form.locator('[data-time-end]')).toHaveValue('11:15');
   await form.locator('[data-time-area]').selectOption('lib.nvim');
   await form.locator('[data-time-title]').fill('SAP 300003 call');

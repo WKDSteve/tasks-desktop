@@ -19,7 +19,7 @@
   import TimeLegend from './TimeLegend.svelte';
   import { categoryLabel, countsAsWork, isAbsence, typeWords } from '../lib/timeTypes';
   import { minDrawnMinutes, openLineMinutes, stepOf } from '../lib/gridStep';
-  import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt } from '../lib/timeEnd';
+  import { endNow, LUNCH_MAX, LUNCH_MIN, lunchBreak, lunchMinutesOf, openEnd, runningAt, runningForm } from '../lib/timeEnd';
   import { lunchLength, setLunchLength } from '../lib/lunchLength.svelte';
   import { wallTime } from 'appkit-ui/zones';
   import { everyVisibleMinute } from '../lib/minuteTick';
@@ -294,7 +294,10 @@
   const canQuick = $derived(app.canEditTime);
   /** The day a new entry is for: the one chosen, else today, else the first of the period shown. */
   const newDay = $derived(chosen ?? (app.today >= period.from && app.today <= period.to ? app.today : period.from));
-  const newEntry = (): void => app.openTimeEntry(emptyForm(app.timeArea, newDay));
+  const newEntry = (): void => {
+    const form = emptyForm(app.timeArea, newDay);
+    app.openTimeEntry(app.canOpenTime ? runningForm(form, app.today) : form);
+  };
   // "Lunch break" (Stefan's wish of 2026-12-14): half an hour of break today from now, written at once (the toast offers
   // the way back). The minute ticks so that it is not offered past 23:30 (it would run past midnight) and its hint
   // names the end that a click writes.

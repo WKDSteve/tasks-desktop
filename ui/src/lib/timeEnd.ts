@@ -4,7 +4,7 @@
 // running entry. Apart from `timeEntries` so the start of the page stays small
 // (only the form and the hour grid, both loaded later, take them).
 import type { TimeEntryItem } from './contract';
-import { clockOf, hoursText, minutesOf } from './timeEntries';
+import { clockOf, hoursText, minutesOf, type TimeEntryForm } from './timeEntries';
 
 /**
  * The end of an entry whose end is not known yet ("end open"): the beginning and one step of the grid (a quarter hour
@@ -16,6 +16,16 @@ export function openEnd(start: string, step: number | null): string | null {
   if (from === null) return null;
   const to = Math.min(24 * 60, from + Math.max(1, step ?? 15));
   return to === 24 * 60 ? '00:00' : clockOf(to);
+}
+
+/**
+ * The form of a new entry with its end open, as most entries begin: they run (Stefan's wish of 2026-12-30). Only today,
+ * on another day an open entry counts nothing. At the wall time `at` (`YYYY-MM-DDTHH:MM`), when given, it must have
+ * begun: a later place of the day is a plan. `end` stays in the form for the one who takes the open end back.
+ */
+export function runningForm(form: TimeEntryForm, today: string, at?: string): TimeEntryForm {
+  const later = at !== undefined && (minutesOf(form.start) ?? 0) > (minutesOf(at.slice(11, 16)) ?? 0);
+  return form.date !== today || form.allDay || later ? form : { ...form, open: true };
 }
 
 /**

@@ -34,6 +34,7 @@
   import Lazy from './Lazy.svelte';
   import MeetingThumb from './MeetingThumb.svelte';
   import type { MeetingEntry, TimeEntries, TimeEntryItem } from '../lib/contract';
+  import { runningForm } from '../lib/timeEnd';
   import { emptyForm, emptyStudyForm, formOf, hasNote, holdsOpen, hoursText, layoutEntries, NOTE_MARK, sumsOf, type TimeNear } from '../lib/timeEntries';
   import ForeignCalendars from './ForeignCalendars.svelte';
   import ForeignChip from './ForeignChip.svelte';
@@ -228,7 +229,10 @@
     return doc === null ? null : { days, items: doc.items, study };
   };
   const openTime = (e: TimeEntryItem): void => app.openTimeEntry(formOf(e), e, near(isStudy(e)));
-  const newTime = (day: string): void => app.openTimeEntry(emptyForm(app.timeArea, day), null, near(false));
+  const newTime = (day: string): void => {
+    const form = emptyForm(app.timeArea, day);
+    app.openTimeEntry(app.canOpenTime ? runningForm(form, app.today) : form, null, near(false));
+  };
   const newStudy = (day: string): void => app.openTimeEntry(emptyStudyForm(app.timeArea, day), null, near(true));
   const hourly = $derived(mode !== 'month');
   const canNew = $derived(app.canMakeMeetings && !app.locked);

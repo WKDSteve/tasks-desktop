@@ -6,6 +6,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
 import { removeTree, tempDir } from '../web/tmp.mjs';
+import { withEnd } from './time-form';
 
 // The layer "time" of the calendar (calendar entries that are no meetings) against the real hub and the real engine: a
 // time-blocks/1 file (as casedesk's `:Cases worklog blocks` writes it) is a trial run first and imported on confirm, its
@@ -227,6 +228,7 @@ for (const theme of ['light', 'dark'] as const) {
     const form = page.getByRole('dialog', { name: 'Calendar entry' });
     await expect(form).toBeVisible();
     await form.locator('[data-time-start]').fill('10:30');
+    await withEnd(form);
     await form.locator('[data-time-end]').fill('10:45');
     await form.locator('[data-time-title]').fill('Joined between');
 
@@ -284,6 +286,7 @@ for (const theme of ['light', 'dark'] as const) {
     await expect(choice.locator('option[value="administrative"]')).toHaveCount(1);
     await choice.selectOption('customer_call');
     await form.locator('[data-time-start]').fill('15:00');
+    await withEnd(form);
     await form.locator('[data-time-end]').fill('15:30');
     await form.locator('[data-time-title]').fill('Typed call');
     await expectAccessible(page, `the form with the grouped types (${theme})`);

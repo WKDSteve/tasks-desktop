@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { endNow, liveEnd, lunchBreak, lunchMinutesOf, openEnd, openParts, runningAt, spanParts } from './timeEnd';
+import { endNow, liveEnd, lunchBreak, lunchMinutesOf, openEnd, openParts, runningAt, runningForm, spanParts } from './timeEnd';
+import { emptyForm } from './timeEntries';
 import { parseLunchMemory } from './lunchLength.svelte';
 
 describe('end open, end now and a running entry (way A)', () => {
@@ -9,6 +10,16 @@ describe('end open, end now and a running entry (way A)', () => {
     expect(openEnd('09:10', null)).toBe('09:25');
     expect(openEnd('23:30', 60)).toBe('00:00');
     expect(openEnd('', 15)).toBeNull();
+  });
+
+  it('a new entry runs: its end is open today, from a place of the hour grid once that time has begun', () => {
+    const today = '2026-11-24';
+    const form = emptyForm('Zeit', today, '10:30', '10:45');
+    expect(runningForm(form, today)).toEqual({ ...form, open: true });
+    expect(runningForm(form, today, `${today}T10:30`).open).toBe(true);
+    expect(runningForm(form, today, `${today}T10:29`)).toEqual(form);
+    for (const other of ['2026-11-23', '2026-11-25']) expect(runningForm({ ...form, date: other }, today).open).toBeUndefined();
+    expect(runningForm({ ...form, allDay: true }, today).open).toBeUndefined();
   });
 
   it('end now: the minute of now, on the day and after the beginning only', () => {

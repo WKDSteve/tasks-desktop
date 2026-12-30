@@ -12,7 +12,7 @@
   import type { App } from '../lib/app.svelte';
   import { parseDate, type Mark } from '../lib/calendar';
   import type { MeetingEntry, TimeEntryItem, TimeSum } from '../lib/contract';
-  import { liveEnd, openParts, openStartParts, runningAt, spanParts } from '../lib/timeEnd';
+  import { liveEnd, openParts, openStartParts, runningAt, runningForm, spanParts } from '../lib/timeEnd';
   import DurationMark from './DurationMark.svelte';
   import { foreignOf } from '../lib/foreignCalendars.svelte';
   import { foreignLabel, foreignTexts } from '../lib/foreignTexts';
@@ -430,7 +430,9 @@
       }
       const q = click ? quarterRange(s.from, s.from, step ?? SNAP_MIN) : quarterRange(s.from, s.to, step ?? SNAP_MIN);
       const end = q.end === DAY_MIN ? '00:00' : hhmm(q.end);
-      app.openTimeEntry(emptyForm(app.timeArea, s.day, hhmm(q.start), end), null, near(false));
+      const form = emptyForm(app.timeArea, s.day, hhmm(q.start), end);
+      // a drag drew the end, a click names a beginning only
+      app.openTimeEntry(click && app.canOpenTime ? runningForm(form, app.today, wallTime(app.nowMs())) : form, null, near(false));
       return;
     }
     if (click) return;

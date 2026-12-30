@@ -574,6 +574,8 @@ too, and writes only after *Change it all the same*; it asks again when the numb
 used is not removed but can be hidden. *Undo* takes a change back. When the file changed meanwhile nothing is
 overwritten, and what was entered stays. A file with a fault is shown with the reason and offers no change.
 *End open* in the form of an entry leaves its end out (the field says *open*; a second press gives it an end again),
+and a new entry of work time for today starts with it (*New entry*, or a click in the hour grid at a time gone by; a
+range that is dragged, a later time and another day have an end),
 *Work from now* in Worktime writes one, and *End now* closes it at the minute of the click. In the hour grid an open
 entry is one line at its beginning, on the right of the column, dashed and in a colour of its own; the line says how long
 it runs. A drag or Shift with the arrows moves its beginning and leaves it open; its length has no edge to pull and no

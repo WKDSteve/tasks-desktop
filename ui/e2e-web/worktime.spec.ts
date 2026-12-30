@@ -7,6 +7,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
 import { goTo } from '../e2e/menu';
+import { withEnd } from '../e2e/time-form';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -51,6 +52,7 @@ test('the hours of a day file stand on its day in the month, and a click in its 
 
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-start]')).toHaveValue('11:00');
+  await withEnd(form);
   await expect(form.locator('[data-time-end]')).toHaveValue('11:15');
   await form.locator('[data-time-area]').selectOption('lib.nvim');
   await form.locator('[data-time-title]').fill('SAP 400004 call');

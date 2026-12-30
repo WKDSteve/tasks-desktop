@@ -216,8 +216,8 @@ describe('Worktime: the month', () => {
 });
 
 describe('Worktime: the plan of a day', () => {
-  async function plan(): Promise<{ m: Made; root: HTMLElement; col: HTMLElement }> {
-    const shown = await show();
+  async function plan(caps?: string[]): Promise<{ m: Made; root: HTMLElement; col: HTMLElement }> {
+    const shown = await show(caps);
     cell(shown.root, TODAY).click();
     await until(() => shown.root.querySelector(`[data-worktime-plan="${TODAY}"] [data-col="${TODAY}"]`) !== null);
     await until(() => shown.root.querySelector(`[data-time-entry="Zeit/${TODAY}#1"]`) !== null);
@@ -241,6 +241,20 @@ describe('Worktime: the plan of a day', () => {
     pointer(col, 'pointerup', 14 * 60 + 20);
     expect(m.app.timeDraft?.entry).toBeNull();
     expect(m.app.timeDraft?.form).toMatchObject({ date: TODAY, start: '14:15', end: '14:30', type: 'work', allDay: false });
+  });
+
+  it('a new entry runs: open by its button and by a click at a time gone by, not later on or where a drag drew the end', async () => {
+    const { m, root, col } = await plan([...CAPS, 'time_open_entries']);
+    const now = Math.floor(new Date(NOW).getHours() * 60 + new Date(NOW).getMinutes());
+    const press = (from: number, to: number): boolean => {
+      for (const [kind, minutes] of [['pointerdown', from], ['pointermove', to], ['pointerup', to]] as const) pointer(col, kind, minutes);
+      const open = m.app.timeDraft?.form.open === true;
+      m.app.closeTimeEntry();
+      return open;
+    };
+    expect([press(now - 60, now - 60), press(now + 60, now + 60), press(now - 180, now - 60)]).toEqual([true, false, false]);
+    root.querySelector<HTMLButtonElement>('[data-worktime-new]')!.click();
+    expect(m.app.timeDraft?.form).toMatchObject({ date: TODAY, open: true });
   });
 
   it('makes the quarter hours a drag covers, upwards too', async () => {

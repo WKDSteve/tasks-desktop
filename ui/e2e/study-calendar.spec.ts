@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { withEnd } from './time-form';
 
 // The private study time as a layer of the calendar, against the real hub and the real engine (capabilities `time_study`
 // and `time_path`): off at first, switched on beside the work time with its hours apart; the filter of all further
@@ -105,6 +106,7 @@ for (const theme of ['light', 'dark'] as const) {
     await form.locator('[data-time-calendar]').selectOption('study');
     await expect(form.locator('[data-time-study-note]')).toContainText('does not count as work time');
     await form.locator('[data-time-start]').fill('20:00');
+    await withEnd(form);
     await form.locator('[data-time-end]').fill('20:45');
     await form.locator('[data-time-title]').fill('Study e2e exercise');
     await form.locator('[data-time-path]').selectOption(`${AREA}/study-e2e-os`);

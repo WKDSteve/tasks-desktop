@@ -231,6 +231,12 @@ describe('the layer time in the month', () => {
     expect(m.app.timeImportOpen).toBe(true);
   });
 
+  it('a new entry for today has its end open, with an engine that keeps one', async () => {
+    const { m, root } = await show([...CAPS, 'time_open_entries']);
+    root.querySelector<HTMLButtonElement>('[data-time-new]')!.click();
+    expect(m.app.timeDraft?.form).toMatchObject({ date: TODAY, open: true });
+  });
+
   it('shows nothing of the layer without the capability, and no writing without time_ops', async () => {
     const { m, root } = await show(['meetings', 'meeting']);
     expect(root.querySelector('[data-calendar-time]')).toBeNull();
