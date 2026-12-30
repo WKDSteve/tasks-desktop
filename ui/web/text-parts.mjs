@@ -1,10 +1,11 @@
 // Takes the long texts out of the script of the single-file page (a Vite plugin, `vite build --mode web` only): the
-// documents, the reference of the engine, the names of the emojis and the explanations of the popups. Each of these modules becomes one line that asks
-// src/web/text-parts.ts for its content, and the content goes into a part of the page (web/pack.mjs, gzip as base64).
+// documents, the reference of the engine, the names of the emojis, the explanations of the popups and the words of the
+// views that load on demand. Each of these modules becomes one line that asks src/web/text-parts.ts for its content, and
+// the content goes into a part of the page (web/pack.mjs, gzip as base64).
 //
 // All of them are modules the page loads with `import()` when something is opened (the explanations: once the page is
-// drawn, `loadHints`), so no caller changes. The other words of the page (i18n) stay in the script, in both languages:
-// the start draws with them.
+// drawn, `loadHints`; the words of the views: with the first of them, `loadViewWords`), so no caller changes. The other
+// words of the page (i18n) stay in the script, in both languages: the start draws with them.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -21,6 +22,8 @@ export const TEXT_PARTS = [
   { id: 'text-emoji-de', name: (path) => (/\/emoji-data\/de\.json$/.test(path) ? 'de' : null) },
   { id: 'text-hints-en', name: (path) => (path === `${root}/ui/src/lib/i18n-hints-en.ts` ? 'en' : null) },
   { id: 'text-hints-de', name: (path) => (path === `${root}/ui/src/lib/i18n-hints-de.ts` ? 'de' : null) },
+  { id: 'text-views-en', name: (path) => (path === `${root}/ui/src/lib/i18n-views-en.ts` ? 'en' : null) },
+  { id: 'text-views-de', name: (path) => (path === `${root}/ui/src/lib/i18n-views-de.ts` ? 'de' : null) },
 ];
 export const TEXT_PART_IDS = TEXT_PARTS.map((part) => part.id);
 

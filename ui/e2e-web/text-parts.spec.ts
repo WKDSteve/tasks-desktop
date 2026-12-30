@@ -22,6 +22,7 @@ import { goTo } from '../e2e/menu';
  *
  * Lowered from 4.9 MB on 2026-12-25: the explanations of the popups became parts too, 4 846 565 -> 4 764 677 bytes.
  * The style became one later that day (first-picture.spec.ts), 4 816 306 -> 4 532 968 bytes; the budget stayed.
+ * The words of the views that load on demand followed on 2026-12-30, when the pages of five days had used the room up.
  */
 const BUDGET = 4_820_000;
 
@@ -51,6 +52,8 @@ test('the file stays within its budget, and the long texts are not in the script
     ['text-emoji-de', 'grinsendes Gesicht mit'],
     ['text-hints-en', HINT.en],
     ['text-hints-de', HINT.de],
+    ['text-views-en', 'The file is no time-blocks/1 document.'],
+    ['text-views-de', 'Die Datei ist kein time-blocks/1-Dokument.'],
   ] as const) {
     expect(readFileSync(join(dirname(FILE), 'text-parts', `${part}.json`), 'utf8'), `${part} has the words`).toContain(words);
     expect(html.includes(words), `${words}: in the page as plain text`).toBe(false);
@@ -111,8 +114,8 @@ test.describe('in English', () => {
     await openVault(page, vaultFiles());
     await openList(page);
     await expect(counted(page)).toHaveAttribute('data-hint', new RegExp(HINT.en));
-    // The words of the other language are there at once, its explanations wait.
-    await holdUnpacking(page);
+    // The words of the other language are there with the switch, its explanations wait.
+    await holdUnpacking(page, 'now', 'text-hints-de');
     await setOption(page, 'lang', 'Deutsch');
     await expect(page.getByRole('menuitem', { name: 'Optionen' })).toBeVisible();
     await expect(counted(page)).toHaveAttribute('data-hint', '');
@@ -136,6 +139,18 @@ test.describe('in English', () => {
     await openList(page);
     await expect(counted(page)).toHaveText(/\d/);
     await expect(counted(page)).toHaveAttribute('data-hint', '');
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('cut words of the views: a view says that it did not load instead of showing keys', async ({ page }, testInfo) => {
+    const url = cutFile('text-views-en', testInfo.outputPath('cut.html'));
+    const seen = await watchKitPage(page, { pageUrl: url });
+    await fakePicker(page, vaultFiles());
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    const said = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Load again' }) }).first();
+    await expect(said).toBeVisible({ timeout: 30_000 });
     expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(await violations(page)).toEqual([]);
   });

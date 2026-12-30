@@ -212,8 +212,7 @@ export const WEB_DICTIONARIES = Object.freeze({
     'src/lib/worktimeFigureTexts.ts',
     'src/lib/worktimeTexts.ts',
   ],
-  pairs: [
-    { first: ['src/lib/i18n-en.ts', 'en'], second: ['src/lib/i18n-de.ts', 'de'] },
-    { first: ['src/lib/i18n-views-en.ts', 'viewsEn'], second: ['src/lib/i18n-views-de.ts', 'viewsDe'] },
-  ],
+  // The explanations and the words of the views (i18n-hints-*, i18n-views-*) are not here: text-parts.mjs takes them out
+  // of the script and compresses them.
+  pairs: [{ first: ['src/lib/i18n-en.ts', 'en'], second: ['src/lib/i18n-de.ts', 'de'] }],
 });

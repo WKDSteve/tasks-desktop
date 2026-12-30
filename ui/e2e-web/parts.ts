@@ -5,22 +5,26 @@ import { pathToFileURL } from 'node:url';
 import { expect, type Page } from '@playwright/test';
 import { FILE } from './page';
 
-/** From now on (`now`), or from the next page on before its script runs (`before`), nothing is unpacked until the test calls `__go`. */
-export async function holdUnpacking(page: Page, from: 'now' | 'before' = 'now'): Promise<void> {
-  const hold = () => {
+/** From now on (`now`), or from the next page on before its script runs (`before`), nothing is unpacked until the test calls `__go`; with `only`, no other part than this one is held. */
+export async function holdUnpacking(page: Page, from: 'now' | 'before' = 'now', only: string | null = null): Promise<void> {
+  const hold = (part: string | null) => {
     const w = window as unknown as { DecompressionStream: typeof DecompressionStream; __go: () => void };
     const Own = w.DecompressionStream;
     const gate = new Promise<void>((resolve) => (w.__go = resolve));
     w.DecompressionStream = class {
       constructor(format: CompressionFormat) {
         const own = new Own(format);
-        const wait = new TransformStream({ transform: async (chunk, c) => (await gate, c.enqueue(chunk)) });
-        return { readable: own.readable.pipeThrough(wait), writable: own.writable };
+        // a part is unpacked in one piece: it is known by its size
+        const held = (chunk: Uint8Array) => part === null || chunk.byteLength === atob((document.getElementById(part)?.textContent ?? '').replace(/\s+/g, '')).length;
+        const wait = new TransformStream<Uint8Array, Uint8Array>({ transform: async (chunk, c) => (held(chunk) && (await gate), c.enqueue(chunk)) });
+        // a damaged part fails at the readable side, where the page waits for it
+        void wait.readable.pipeTo(own.writable as WritableStream<Uint8Array>).catch(() => undefined);
+        return { readable: own.readable, writable: wait.writable };
       }
     } as unknown as typeof DecompressionStream;
   };
-  if (from === 'before') await page.addInitScript(hold);
-  else await page.evaluate(hold);
+  if (from === 'before') await page.addInitScript(hold, only);
+  else await page.evaluate(hold, only);
 }
 
 /** The file with one of its parts cut in the middle, as another file. */
