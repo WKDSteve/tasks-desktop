@@ -163,14 +163,80 @@ describe('LearnStatsView', () => {
   it('reads the finished tasks page by page, as long as a page is full', async () => {
     const { m } = await show();
     const many = Array.from({ length: 150 }, (_, i) => ({ ...FINISHED.items[0], id: `lib/m${i}`, slug: `m${i}` }));
-    m.hub.finishedDoc = (q: { limit?: number; offset?: number }) => ({ ...FINISHED, total: 150, items: many.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 100)) });
+    m.hub.finishedDoc = (q: { limit?: number; offset?: number }) => ({ ...FINISHED, total: 150, items: many.slice(q.offset ?? 0, (q.offset ?? 0) + (q.limit ?? 100)), ...((q.offset ?? 0) === 0 ? { next_offset: 100 } : {}) });
     m.hub.finishedQueries.length = 0;
+    // a change of an open task asks nothing, a change of the Backlog does
     m.hub.doc = snapshot([], 'rev:2');
     await m.app.focused();
+    await settle();
+    expect(m.hub.finishedQueries).toEqual([]);
+    m.app.finishedTick += 1;
     await settle();
     expect(m.hub.finishedQueries.map((q) => q.offset)).toEqual([0, 100]);
     // the 150 tasks on the 3rd, one point each: learned 150, the XP of each
     expect(text(page_().querySelector('#learnstats-bars-table tr[data-bar="2026-11-03"] td'))).toBe('150');
+  });
+
+  /** 1250 finished tasks before the series, the newest first; only the very last, of the 2nd, is of a point. */
+  function longList(m: Made): { gates: (() => void)[]; fail: { at: number } } {
+    const items = Array.from({ length: 1250 }, (_, i) => ({ ...FINISHED.items[1], id: `lib/n${i}`, slug: `n${i}`, file: `n${i}`, done: i < 1000 ? '2026-11-05' : '2026-11-04' }) as object);
+    items[1249] = { ...FINISHED.items[0], id: 'lib/old', file: 'old', done: '2026-11-02' };
+    const gates: (() => void)[] = [];
+    const fail = { at: -1 };
+    m.hub.finishedDoc = async (q: { offset?: number }) => {
+      const offset = q.offset ?? 0;
+      await new Promise<void>((go) => gates.push(go));
+      if (offset === fail.at) throw new Error('gone');
+      return { ...FINISHED, total: 1250, items: items.slice(offset, offset + 100), ...(offset + 100 < 1250 ? { next_offset: offset + 100 } : {}) };
+    };
+    return { gates, fail };
+  }
+  async function pass(gates: (() => void)[]): Promise<void> {
+    while (gates.length > 0) {
+      gates.shift()!();
+      await settle();
+    }
+  }
+  const learnedOn = (page: HTMLElement, day: string): string => text(page.querySelector(`#learnstats-bars-table tr[data-bar="${day}"] td`));
+  const tasksNote = (page: HTMLElement): HTMLElement | null => page.querySelector<HTMLElement>('[data-learnstats-tasks]');
+  /** Another window and back: the question is a new one. */
+  async function askAnew(page: HTMLElement): Promise<void> {
+    for (const value of ['week', 'month']) {
+      page.querySelector<HTMLInputElement>(`input[value="${value}"]`)!.click();
+      await settle();
+    }
+  }
+
+  it('counts a point past the 1000th finished task, and says while it still reads', async () => {
+    const { m, page } = await show();
+    const { gates } = longList(m);
+    await askAnew(page);
+    expect(tasksNote(page)?.dataset.learnstatsTasks).toBe('reading');
+    await pass(gates);
+    expect(learnedOn(page, '2026-11-02')).toBe('1');
+    expect(tasksNote(page)).toBeNull();
+  });
+
+  it('says from which day on points may be missing when a page cannot be read, and when none can', async () => {
+    const { m, page } = await show();
+    const { gates, fail } = longList(m);
+    fail.at = 1100;
+    await askAnew(page);
+    await pass(gates);
+    expect(learnedOn(page, '2026-11-02')).toBe('not known');
+    expect(text(tasksNote(page))).toBe('On 4 November 2026 and before, bars may lack points: only the newest 1100 of 1250 finished tasks could be read.');
+    fail.at = 0;
+    await askAnew(page);
+    await pass(gates);
+    expect(tasksNote(page)?.dataset.learnstatsTasks).toBe('failed');
+    // the next change of the vault tries again
+    fail.at = -1;
+    m.hub.doc = snapshot([], 'rev:3');
+    await m.app.focused();
+    await settle();
+    await pass(gates);
+    expect(tasksNote(page)).toBeNull();
+    expect(learnedOn(page, '2026-11-02')).toBe('1');
   });
 
   it('stacks the hours of each week by path, the paths named in the legend and the table', async () => {
