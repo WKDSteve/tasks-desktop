@@ -1,4 +1,5 @@
-// The finished tasks of one question for a view that draws each of them (the timeline "actual", the task calendar),
+// The finished tasks of one question for a view that needs each of them (the timeline "actual", the task calendar, the
+// learning statistics before their series),
 // kept while the view is open. The first page is shown as soon as it is there (the newest tasks), the rest follows in
 // a few larger steps. A change of the Backlog while pages are read does not begin anew: the reading comes to its end,
 // what it found is shown, and then the question is asked once more. What was read whole stays until the new answer is

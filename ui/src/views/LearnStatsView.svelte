@@ -9,8 +9,8 @@
   import { untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { Key } from '../lib/i18n';
-  import type { FinishedItem, LearnHistory, Paths } from '../lib/contract';
-  import { uniqueFinished } from '../lib/finishedRead';
+  import type { LearnHistory, Paths } from '../lib/contract';
+  import { FinishedFeed } from '../lib/finishedFeed.svelte';
   import type { ViewTables } from '../lib/export';
   import Info from 'appkit-ui/Info.svelte';
   import LearnScopeNote from './LearnScopeNote.svelte';
@@ -130,7 +130,6 @@
   });
 
   // Before the series: the finished tasks promoted from a point, in the days of the window before its first day.
-  let finished = $state<readonly FinishedItem[]>([]);
   const first = $derived(history?.first);
   // As text: a new read of the series makes a new window object with the same days, and must not read them again.
   const before = $derived.by(() => {
@@ -138,42 +137,16 @@
     const end = first === undefined ? frame.ask.until : addDays(first, -1);
     return end >= frame.current.since ? `${frame.current.since}..${end}` : '';
   });
-  $effect(() => {
-    const key = before;
-    void app.snapshot?.rev;
-    if (key === '') {
-      finished = [];
-      return;
-    }
-    const [since = '', until = ''] = key.split('..');
-    const span = { since, until };
-    let gone = false;
-    untrack(() => {
-      readFinished(span)
-        .then((items) => {
-          if (!gone) finished = items;
-        })
-        .catch(() => {
-          if (!gone) finished = [];
-        });
-    });
-    return () => {
-      gone = true;
-    };
-  });
-
-  /** The finished tasks of a span, page by page (the engine gives at most 100 at once), up to `FINISHED_PAGES` pages. */
-  const FINISHED_PAGE = 100;
-  const FINISHED_PAGES = 10;
-  async function readFinished(span: { since: string; until: string }): Promise<FinishedItem[]> {
-    const out: FinishedItem[] = [];
-    for (let page = 0; page < FINISHED_PAGES; page += 1) {
-      const answer = await app.finished({ since: span.since, until: span.until, limit: FINISHED_PAGE, offset: page * FINISHED_PAGE });
-      out.push(...answer.items);
-      if (answer.items.length < FINISHED_PAGE || out.length >= answer.total) break;
-    }
-    return uniqueFinished(out);
-  }
+  const feed = new FinishedFeed(
+    untrack(() => app),
+    () => {
+      const [since, until] = before.split('..');
+      return since && until ? { since, until } : null;
+    },
+  );
+  const finished = $derived(feed.read?.items ?? []);
+  /** On this day and before it finished tasks are missing: not every page could be read, the newest come first. */
+  const cutOn = $derived(feed.read && !feed.loading && !feed.read.complete ? feed.read.items.at(-1)?.done : undefined);
 
   // The area filter of the page (lib/learnScope.ts): the paths of its areas, and of the series the figures of those
   // (the area of a path is the part of its id before the slash, so a finished path no list names counts as well).
@@ -457,6 +430,15 @@
         <p class="note" role="note">{t('learnstats.series_none')}</p>
       {:else if first > frame.current.since}
         <p class="note" role="note">{t('learnstats.before_series', { date: fullDay.format(at(first)) })}</p>
+      {/if}
+      {#if feed.failed}
+        <p class="note" role="note" data-learnstats-tasks="failed">{t('done.failed')}</p>
+      {:else if feed.loading && !feed.read?.complete}
+        <p class="note" role="note" data-learnstats-tasks="reading">{t('learnstats.tasks_reading')}</p>
+      {:else if cutOn && feed.read}
+        <p class="note" role="note" data-learnstats-tasks="cut">
+          {t('learnstats.tasks_cut', { date: fullDay.format(at(cutOn)), n: feed.read.items.length, total: feed.read.total })}
+        </p>
       {/if}
 
       <div class="cards-grid">
