@@ -3,6 +3,7 @@ import type { Page } from '@playwright/test';
 import { reachedOutside } from './dialog-walk';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
+import { showTimes } from './menu';
 import { STATE } from './global';
 
 // The dialogs of the calendar, the work time, the contacts, and the learning paths that the raster of
@@ -29,7 +30,7 @@ interface Case {
   by: { button: string; first?: (page: Page) => Promise<void>; back?: string };
 }
 
-const times = (page: Page): Promise<void> => page.locator('[data-calendar-time]').check();
+const times = showTimes;
 
 /** The import and the export of contacts stand behind this button, which has the focus afterwards. */
 const FILES = '[data-pop="contacts-files"] > button';

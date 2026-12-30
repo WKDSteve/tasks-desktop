@@ -5,7 +5,7 @@
 import { expect, isMachineFault, test } from './load-guard';
 import type { Locator, Page } from '@playwright/test';
 import { openVault, vaultFiles, violations, watchPage } from './page';
-import { goTo } from '../e2e/menu';
+import { goTo, showTimes } from '../e2e/menu';
 
 /** Today on the wall of this machine, `YYYY-MM-DD`. */
 function today(): string {
@@ -26,7 +26,7 @@ const ENTRIES = ['- 08:00-08:10 work: Near e001', '- 08:10-08:20 work: Near e002
 
 async function calendar(page: Page, view: 'week' | 'day'): Promise<Locator> {
   await goTo(page, 'Time');
-  await expect(page.locator('[data-calendar-time]')).toBeVisible({ timeout: 30_000 });
+  await showTimes(page);
   await page.locator('select').filter({ has: page.locator(`option[value="${view}"]`) }).first().selectOption(view);
   const grid = page.locator(`[data-timegrid="${view}"]`);
   await expect(grid.locator('[data-meeting="lib.nvim/near-n004"]')).toBeVisible({ timeout: 30_000 });

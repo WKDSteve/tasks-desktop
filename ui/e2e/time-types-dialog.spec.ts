@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
+import { showTimes } from './menu';
 import { removeFile } from './hub';
 
 // The dialog of the types and categories of the calendar entries (Options, "Time types") against the real hub and the real
@@ -35,7 +36,7 @@ async function open(page: Page): Promise<string[]> {
   await watchViolations(page);
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=calendar');
-  await page.locator('[data-calendar-time]').check();
+  await showTimes(page);
   await page.locator('[data-time-legend] summary').click();
   await page.locator('[data-time-types-open="legend"]').click();
   await expect(page.locator('[data-types-row="type work"]')).toBeVisible();

@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
+import { showTimes } from './menu';
 import { removeFile } from './hub';
 
 // The vault's own types of the calendar entries (`time-types.json`) against the real hub and the real engine: an entry of
@@ -52,7 +53,7 @@ async function pair(page: Page, path: string): Promise<string[]> {
 }
 const block = (page: Page, n: number) => page.locator(`.entry[data-time-entry="lib.nvim/${day}#${n}"]`);
 async function openDay(page: Page): Promise<void> {
-  await page.locator('[data-calendar-time]').check();
+  await showTimes(page);
   await page.getByRole('combobox', { name: 'Show' }).selectOption('day');
   await expect(page.locator('[data-timegrid="day"]')).toBeVisible();
   for (let i = 0; i < BACK; i += 1) await page.getByRole('button', { name: 'Back' }).click();
