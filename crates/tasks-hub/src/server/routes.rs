@@ -4804,10 +4804,12 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("checklist"), Level::Read)
     // The reports and reference works of the released areas, cut for a phone (`device_cut::reports`,
     // `device_cut::report`): the list and the reader, who names a document (`device_cut::report_named_by`), not the
-    // files beside a report nor the rules.
+    // files beside a report (but for its recordings, below) nor the rules.
     .with_device_route(crate::IDENTITY.route("reports"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report"), Level::Read)
     .with_device_route(crate::IDENTITY.route("report_named_by"), Level::Read)
+    // The recordings a report of a released area links to; the handler refuses a phone every other kind (`media`).
+    .with_device_route(crate::IDENTITY.route("media"), Level::Read)
     // The working order of a released area, cut (`device_cut::work_order`). A task is moved in it through `ops`
     // (`reorder` with the basis `work_order`, level `change`).
     .with_device_route(crate::IDENTITY.route("work_order"), Level::Read)

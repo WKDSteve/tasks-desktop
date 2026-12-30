@@ -1,9 +1,14 @@
 //! `GET /api/tasks/media?kind=task|plan|project|path|meeting&id=<area>/<slug>&file=assets/...`: a recording (a video or
-//! a sound) of a container, in parts (`Range`), so the page can play it from any second (`crate::assets`).
+//! a sound) of a container, in parts (`Range`), so the page can play it from any second (`crate::assets`). With
+//! `kind=report` (`id` as in `report`) a recording the text of a report links to, below the `assets/` beside it.
 //!
 //! The checks are those of the images (`super::assets`): the folder comes from the engine or its layout, the page names
 //! only a plain path below `assets/`, judged before and after every link is followed. A recording may be some GiB, so
-//! one answer carries at most `MAX_PART_BYTES` of it; the page asks on from there. Not for a paired phone.
+//! one answer carries at most `MAX_PART_BYTES` of it; the page asks on from there.
+//!
+//! A paired phone gets the recordings of the reports of released areas and no other: `403 not_for_devices` for every
+//! other kind, and a report it may not see is one that is not there. Each part is checked anew, so a report or an area
+//! taken back ends the reading.
 
 use std::io::{Read as _, Seek as _, SeekFrom};
 
@@ -11,6 +16,7 @@ use axum::http::HeaderName;
 
 use super::*;
 use crate::assets::{self, Part, Refusal};
+use crate::report_files;
 
 const NO_RECORDING: &str = "file is a video or a sound below assets/";
 
@@ -91,6 +97,71 @@ fn missing() -> Response {
     )
 }
 
+/// Whether the query asks for a recording of a report. Said twice it is no query at all (`report_request`).
+fn of_a_report(query: Option<&str>) -> bool {
+    query.unwrap_or("").split('&').any(|p| p == "kind=report")
+}
+
+/// The query with `kind=report`: the id of the report and the path of the recording as its text names it; `Err`: why it
+/// is refused.
+fn report_request(query: Option<&str>) -> Result<(String, String), &'static str> {
+    let mut kinds = 0;
+    let rest: Vec<&str> = query
+        .unwrap_or("")
+        .split('&')
+        .filter(|p| {
+            let kind = p.starts_with("kind=");
+            kinds += usize::from(kind);
+            !kind
+        })
+        .collect();
+    if kinds != 1 {
+        return Err("a query parameter is given twice");
+    }
+    let (id, file) = super::report_files::file_request(Some(&rest.join("&")))?;
+    if !assets::valid_media_path(&file) {
+        return Err(NO_RECORDING);
+    }
+    Ok((id, file))
+}
+
+/// The file of the report `id` relative to the vault, when its text links to the recording `file`; `Ok(None)`: it does
+/// not, or the report is none the asker may see (the engine is not asked for one of an area not released); `Err`: the
+/// answer to send (the engine failed).
+#[allow(clippy::result_large_err)]
+async fn report_with(
+    st: &Shared,
+    device: bool,
+    id: &str,
+    file: &str,
+) -> Result<Option<String>, Response> {
+    let rt = st.rt();
+    if device && !device_cut::released_id(&rt.classes, id) {
+        return Ok(None);
+    }
+    let reply = match ask_as(st, device, Calls::Report, Some(&json!({ "id": id }))).await {
+        Ok(reply) => reply,
+        Err(response) if response.status() == StatusCode::NOT_FOUND => return Ok(None),
+        Err(response) => return Err(response),
+    };
+    let doc: serde_json::Value = serde_json::from_str(&reply.text).unwrap_or_default();
+    let Some(target) = report_files::linked_asset(&doc, file) else {
+        return Ok(None);
+    };
+    // For a phone the report must be one it reads (`report`), and lie with its recording in the area it is named by.
+    let in_its_area = || target.split('/').next() == id.split('/').next();
+    if device && (device_cut::report(&rt.classes, &doc).is_none() || !in_its_area()) {
+        return Ok(None);
+    }
+    // On a server only the files of its areas are released.
+    if let Some(watch) = rt.released.clone()
+        && !watch.in_an_area(&target).await
+    {
+        return Ok(None);
+    }
+    Ok(doc["report"]["file"].as_str().map(str::to_owned))
+}
+
 /// The answer to a part that was read.
 fn answer(read: Read, name: &str) -> Response {
     let mut response = match read.part {
@@ -141,25 +212,35 @@ pub(super) async fn media(
     headers: HeaderMap,
     RawQuery(query): RawQuery,
 ) -> Response {
-    if is_device(caller.as_deref()) {
+    let device = is_device(caller.as_deref());
+    let report = of_a_report(query.as_deref());
+    if device && !report {
         return error_body(
             StatusCode::FORBIDDEN,
             "not_for_devices",
-            "the recordings are not released for devices",
+            "only the recordings of reports are released for devices",
         );
     }
-    let (owner, id, file) = match super::assets::file_request(
-        query.as_deref(),
-        crate::assets::valid_media_path,
-        NO_RECORDING,
-    ) {
-        Ok(q) => q,
-        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_query", why),
-    };
+    let bad = |why| error_body(StatusCode::BAD_REQUEST, "bad_query", why);
     let Some(vault) = st.rt().vault.clone() else {
         return engine_unavailable(&st);
     };
-    let container = match super::assets::container_file(&st, owner, &id).await {
+    let (found, file) = if report {
+        match report_request(query.as_deref()) {
+            Ok((id, file)) => (report_with(&st, device, &id, &file).await, file),
+            Err(why) => return bad(why),
+        }
+    } else {
+        match super::assets::file_request(
+            query.as_deref(),
+            crate::assets::valid_media_path,
+            NO_RECORDING,
+        ) {
+            Ok((owner, id, file)) => (super::assets::container_file(&st, owner, &id).await, file),
+            Err(why) => return bad(why),
+        }
+    };
+    let container = match found {
         Ok(Some(file)) => file,
         Ok(None) => return missing(),
         Err(response) => return response,

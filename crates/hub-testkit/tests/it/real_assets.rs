@@ -472,6 +472,29 @@ async fn recordings_come_in_parts(hub: &Hub, task: &Path, film: &[u8]) {
     }
 }
 
+/// The engine says what a link of a report leads to, whatever place it names: that recording, and no other beside it.
+async fn a_recording_a_report_links_to_comes_in_parts(hub: &Hub, film: &[u8]) {
+    let of = |id: &str, file: &str| format!("/api/tasks/media?kind=report&id={id}&file={file}");
+    let walk = of("lib.nvim/2026-12-01_walk", "assets/videos/my%20walk.mp4");
+    let (head, body) = hub.get_bytes_with(&walk, "Range: bytes=1000-\r\n").await;
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    assert!(body == film[1000..], "the bytes from there");
+    for (path, status) in [
+        (
+            of("lib.nvim/2026-12-01_walk", "assets/videos/other.mp4"),
+            404,
+        ),
+        (of("lib.nvim/none", "assets/videos/my%20walk.mp4"), 404),
+        (of("lib.nvim/2026-12-01_walk", "2026-12-01_walk.md"), 400),
+    ] {
+        let (head, _) = hub.get_bytes(&path).await;
+        assert!(
+            head.starts_with(&format!("HTTP/1.1 {status}")),
+            "{path}: {head}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing_else() {
     let dir = Scratch::new("real-assets");
@@ -514,6 +537,17 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
         .join("assets");
     std::fs::create_dir_all(&shared).unwrap();
     std::fs::write(shared.join("p.png"), png).unwrap();
+    // A report with a link to a place in a recording beside it; the other recording there is none of it.
+    let reports = vault.join("lib.nvim").join("ROADMAP").join("reports");
+    std::fs::create_dir_all(reports.join("assets").join("videos")).unwrap();
+    std::fs::write(
+        reports.join("2026-12-01_walk.md"),
+        "# Walk\n\nThe damage is at [05:12](assets/videos/my%20walk.mp4#t=312).\n",
+    )
+    .unwrap();
+    for name in ["my walk.mp4", "other.mp4"] {
+        std::fs::write(reports.join("assets").join("videos").join(name), &film).unwrap();
+    }
     let Some(engine) = engine(&vault, &home).await else {
         return;
     };
@@ -607,6 +641,7 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
 
     a_recording_opens_in_takt(&hub, &takt, &task).await;
     recordings_come_in_parts(&hub, &task, &film).await;
+    a_recording_a_report_links_to_comes_in_parts(&hub, &film).await;
 
     // A file replaced by hand under the same name is no event of the vault: the page asks again with the tag it holds.
     // The same bytes answer 304 (no body); other bytes of the same length (a copy may keep the old time of the file)

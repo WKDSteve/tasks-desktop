@@ -87,6 +87,24 @@ pub fn belongs(doc: &serde_json::Value, file: &str) -> bool {
             .any(|r| r["kind"] == "file" && r["target"].as_str() == Some(file))
 }
 
+/// The recording `rel` (`assets/...`, as the text of the report names it) relative to the vault, when the report `doc`
+/// links to it. The files of the `assets/` beside the reports are of all of them, so lying there is not enough; what a
+/// link leads to is the engine's to say (`refs` of kind `file`, without the place `#t=...`).
+#[must_use]
+pub fn linked_asset(doc: &serde_json::Value, rel: &str) -> Option<String> {
+    let folder = folder_of(doc["report"]["file"].as_str()?);
+    let file = if folder.is_empty() {
+        rel.to_owned()
+    } else {
+        format!("{folder}/{rel}")
+    };
+    doc["refs"]
+        .as_array()?
+        .iter()
+        .any(|r| r["kind"] == "file" && r["target"].as_str() == Some(&file))
+        .then_some(file)
+}
+
 /// Why a file of a report is not handed on.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -180,6 +198,37 @@ mod tests {
         fn drop(&mut self) {
             let _ = std::fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[test]
+    fn a_recording_is_a_reports_only_when_its_text_links_to_it() {
+        let doc = json!({
+            "report": { "file": "a/ROADMAP/reports/r.md", "files": ["assets/beside.webm"] },
+            "refs": [
+                { "raw": "assets/walk.webm#t=312", "kind": "file", "target": "a/ROADMAP/reports/assets/walk.webm" },
+                { "raw": "../../../b/assets/far.webm", "kind": "file", "target": "b/assets/far.webm" },
+                { "raw": "assets/task.webm", "kind": "task", "target": "a/ROADMAP/reports/assets/task.webm" }
+            ]
+        });
+        assert_eq!(
+            linked_asset(&doc, "assets/walk.webm").as_deref(),
+            Some("a/ROADMAP/reports/assets/walk.webm")
+        );
+        for other in [
+            "assets/beside.webm",
+            "assets/far.webm",
+            "assets/task.webm",
+            "assets/none.webm",
+        ] {
+            assert_eq!(linked_asset(&doc, other), None, "{other}");
+        }
+        let root = json!({ "report": { "file": "r.md" },
+                           "refs": [{ "kind": "file", "target": "assets/a.mp3" }] });
+        assert_eq!(
+            linked_asset(&root, "assets/a.mp3").as_deref(),
+            Some("assets/a.mp3")
+        );
+        assert_eq!(linked_asset(&json!({}), "assets/a.mp3"), None);
     }
 
     fn vault(name: &str) -> Dir {

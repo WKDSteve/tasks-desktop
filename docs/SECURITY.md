@@ -1675,8 +1675,8 @@ the file from the chosen folder, part by part by its exact name, with the same c
 
 ## Recordings of an item (`GET /api/tasks/media`)
 
-The videos and sounds below `assets/` of an item, behind a session like every data route (in the security matrix) and
-not released for a paired phone (guard and handler, `403 not_for_devices`). The query, the folder and the checks before
+The videos and sounds below `assets/` of an item, behind a session like every data route (in the security matrix). A
+paired phone gets none of an item (`403 not_for_devices` from the handler), only those a report links to (below). The query, the folder and the checks before
 and after every link is followed are those of the images above (`file_request`, `container_file`, `own_file`); only the
 kinds differ (`assets::media_type`, the endings an upload may have), so neither route hands on a file of the other.
 The answer has the media type of the ending, `nosniff`, the seal of an image and `no-store`.
@@ -1686,6 +1686,18 @@ the `Range` asks for. A request without a range (or with one that is not a singl
 the file fits (`413 range_needed`), so no request makes the hub read a video of some GiB. Size, version and bytes come
 from one open file; a file cut short while it is read is no answer. The version (`ETag`) is the size and the time of
 change, not a digest, which would read the whole file for every part.
+
+**The recordings of a report** (`kind=report`, for a paired phone allowed 2026-12-30, released at `read`). The `id` is
+checked like the one of `report`, the `file` like every recording. Which recordings are a report's is the engine's to
+say: the hub reads the report (`tasks.report`) and hands on only the target of one of its links to a file (`refs` of
+kind `file`), below the `assets/` beside it (`report_files::linked_asset`, then `own_file`); the `assets/` there are of
+all reports of the folder, so another file in it is `404 no_media`. For a phone the report must be of a `public` or
+`internal` area (else `404 no_media` before the engine is asked) and one `device_cut::report` gives it, with its file in
+that area. A phone so learns of a recording only what the text it already reads names; the bytes are given as they are,
+whatever is seen or heard in them. Every part is checked anew: an area taken back ends the reading. The chapters stay on
+the PC, the engine knows none for a report. Tested in `devices.rs`,
+`a_phone_plays_the_recordings_a_report_of_a_released_area_links_to_and_no_other`, and with the engine in
+`real_assets.rs`.
 
 The address carries no key: as for the images, a request without the session header gets nothing, so an address put
 into `<video src>` or opened in a tab shows nothing.
@@ -1768,7 +1780,7 @@ query value of this route that is decoded) is for the PC: a phone that sends it 
 a text it is only shown cut would tell more than the cut does. The engine's table of references names ids of every area and says of each that it exists: of it a
 phone gets the tasks and reports of released areas, nothing else (no file, no rule, no commit). The text is given as it
 is, like the text of a task: what somebody wrote there about another area is in it. The files of a report and the rules
-stay on the PC. Tested in `devices.rs`,
+stay on the PC, but for the recordings its text links to (`media`, above). Tested in `devices.rs`,
 `a_phone_reads_the_reports_of_released_areas_without_the_references_it_may_not_know`.
 
 ## Working order (`GET /api/tasks/work_order`)
