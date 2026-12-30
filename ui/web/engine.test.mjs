@@ -197,6 +197,16 @@ test('the activity by session says that it has no git to read, and still gives t
   assert.ok(doc.total.created > 0, 'the totals come from the files');
 });
 
+test('how a plan grew is counted without git by the days its files were made', async () => {
+  // not compared on the fixture: it is a checkout with commits for nvim, the page reads a folder without git
+  const e = await engine();
+  const doc = decode(e.call('plan_history', '{"params":{"id":"lib.nvim/the-plan"}}', { root: ROOT }));
+  assert.equal(doc.kind, 'tasks.plan_history');
+  assert.deepEqual([doc.basis, doc.unavailable], ['created', 'no_git']);
+  assert.equal(doc.points.at(-1).total, 3);
+  assert.equal(doc.points.at(-1).done, 1);
+});
+
 test('every read method answers as nvim does on the same commit', { skip: NEEDS_NVIM }, async (t) => {
   const nvim = nvimCaller(t, 'compare', () => fixture);
   const e = await engine();
@@ -259,6 +269,11 @@ test('the edge cases of a real vault answer as nvim does, for every read method 
   // the activity of the edge vault: days that are none, finished files without a day, CRLF heads (by week: some years)
   for (const [method, params] of ACTIVITY_CASES) check(method, params);
   check('activity', JSON.stringify({ since: '2020-01-01', until: '2026-12-31', by: 'week' }));
+  // how a plan grew: the same days without a history of git, only the word why there is none differs (nvim has a git),
+  // and with it the digest of the document
+  const grown = JSON.stringify({ id: 'edge.nvim/the-plan' });
+  const why = (text) => mask(text).replace(/"unavailable":"no_\w+"/, '"unavailable":"*"').replace(/"digest":"[^"]*"/, '"digest":"*"');
+  assert.equal(why(e.call('plan_history', `{"params":${grown}}`, { root: ROOT }).text), why(nvim('plan_history', grown)), 'plan_history differs');
   // `list` and `finished` give a page of 100 at most: every page, by the offset, each compared with nvim's.
   const pages = (method) => {
     const items = [];

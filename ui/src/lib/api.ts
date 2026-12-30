@@ -49,6 +49,7 @@ import type {
   Paths,
   PlanCompare,
   PlanFor,
+  PlanHistory,
   ReleaseState,
   ClaimsRefresh,
   ReportDocument,
@@ -1854,6 +1855,12 @@ export class Hub extends HubClient<Snapshot> {
   /** The open plans side by side (capability `plan_compare`): every figure is the engine's. */
   planCompare(signal?: AbortSignal): Promise<PlanCompare> {
     return this.json<PlanCompare>('/api/tasks/plan_compare', signal ? { signal } : undefined);
+  }
+
+  /** How one plan grew, day by day (capability `plan_history`); the engine reads the git history, up to 4 s. */
+  planHistory(id: string, signal?: AbortSignal): Promise<PlanHistory> {
+    const path = `/api/tasks/plan_history?id=${encodeURIComponent(id).replace(/%2F/gi, '/')}`;
+    return this.json<PlanHistory>(path, signal ? { signal } : undefined);
   }
 
   /** Where the releases of the plans and projects stand (capability `release_state`): every state is the engine's. */

@@ -82,6 +82,7 @@ import type {
   LearnNotes,
   PathEntry,
   PlanCompare,
+  PlanHistory,
   ReleaseState,
   Result, ResultEntry,
   Snapshot,
@@ -2213,6 +2214,11 @@ export class App {
   /** The open plans side by side (`tasks.plan_compare`): every figure is the engine's. */
   planCompare(signal?: AbortSignal): Promise<PlanCompare> {
     return this.env.hub.planCompare(signal);
+  }
+
+  /** How one plan grew, day by day (`tasks.plan_history`): every figure is the engine's. */
+  planHistory(id: string, signal?: AbortSignal): Promise<PlanHistory> {
+    return this.env.hub.planHistory(id, signal);
   }
 
   /** How fresh the claims of other machines are: asked while somebody looks, on the clock of the page. */

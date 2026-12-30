@@ -19,6 +19,7 @@
   import { markGesture } from '../lib/markDom';
   import GraphPanel from './GraphPanel.svelte';
   import PlanFinished from './PlanFinished.svelte';
+  import PlanHistory from './PlanHistory.svelte';
   import PlanPaths from './PlanPaths.svelte';
   import ReleaseTargets from './ReleaseTargets.svelte';
   import FoldButton from './FoldButton.svelte';
@@ -287,6 +288,8 @@
     </section>
 
     <ReleaseTargets {app} id={planId} />
+
+    <PlanHistory {app} id={planId} />
 
     {#if path && path.path.length > 0}
       <section class="card" aria-label={t('plan.critical')}>

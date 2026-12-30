@@ -1674,6 +1674,13 @@ export function createWebHub(deps: HubDeps): WebHub {
         const id = idRequired(q);
         return typeof id === 'string' ? passOn('task_tree', { id }) : id;
       }
+      case 'plan_history': {
+        // How one plan grew (`tasks.plan_history`): without a git the engine counts by the days the files were made.
+        const q = parseQuery(query, ['id']);
+        if (typeof q === 'string') return errorBody(400, 'bad_query', q);
+        const id = idRequired(q);
+        return typeof id === 'string' ? passOn('plan_history', { id }) : id;
+      }
       case 'plan_for': {
         const q = parseQuery(query, ['id', 'direction']);
         if (typeof q === 'string') return errorBody(400, 'bad_query', q);

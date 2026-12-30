@@ -471,6 +471,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         .route(&r("views"), get(views))
         .route(&r("plan_for"), get(plan_for))
         .route(&r("plan_compare"), get(plan_compare))
+        .route(&r("plan_history"), get(self::paths::plan_history))
         .route(&r("release_state"), get(release_state))
         .route(&r("claims_refresh"), get(claims_refresh))
         .route(&r("check"), get(check_state))

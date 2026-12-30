@@ -2451,6 +2451,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             "meeting_parse",
             "board",
             "task_tree",
+            "plan_history",
             "milestones",
             "takt",
         ],
@@ -2503,6 +2504,7 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
             r#"{"id":"alpha.nvim/m1","name":"b","ink":"{}","svg":"<svg/>"}"#,
         ),
         ("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", ""),
+        ("GET", "/api/tasks/plan_history?id=alpha.nvim/p1", ""),
         ("GET", "/api/tasks/milestones", ""),
     ] {
         let (status, doc) = r.send(method, path, &phone, body).await;
@@ -2573,6 +2575,48 @@ async fn the_pc_reads_the_learning_tree_of_a_task_and_a_phone_does_not() {
     let (_, phone) = r.phone().await;
     let (status, doc) = r
         .send("GET", "/api/tasks/task_tree?id=alpha.nvim/t1", &phone, "")
+        .await;
+    assert_eq!(
+        (status, doc["error"]["code"].clone()),
+        (403, json!("not_for_devices")),
+        "{doc}"
+    );
+}
+
+/// How a plan grew (`plan_history`): the PC reads the engine's document, a query without one well-formed id is refused
+/// before the engine is asked, and a phone gets nothing of it (the route is not one of its routes).
+#[tokio::test]
+async fn the_pc_reads_the_history_of_a_plan_and_a_phone_does_not() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("plan-history").await;
+    r.merge(
+        "plan_history",
+        &json!({ "id": "alpha.nvim/p1", "title": "P1", "finished": false, "start": "2026-01-01", "basis": "git",
+                 "undated": 0, "points": [{ "day": "2026-01-01", "total": 2, "done": 1 }], "incomplete": [] }),
+    );
+    let pc = r.pc().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/plan_history?id=alpha.nvim/p1", &pc, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["kind"], "tasks.plan_history", "{doc}");
+    assert_eq!(doc["points"][0]["total"], 2, "{doc}");
+    for path in [
+        "/api/tasks/plan_history",
+        "/api/tasks/plan_history?id=..%2Fx",
+        "/api/tasks/plan_history?id=a/p&x=1",
+    ] {
+        let (status, doc) = r.send("GET", path, &pc, "").await;
+        assert_eq!(status, 400, "{path}: {doc}");
+    }
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r
+        .send(
+            "GET",
+            "/api/tasks/plan_history?id=alpha.nvim/p1",
+            &phone,
+            "",
+        )
         .await;
     assert_eq!(
         (status, doc["error"]["code"].clone()),

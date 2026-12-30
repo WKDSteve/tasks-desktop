@@ -1878,6 +1878,16 @@ again with `403 not_for_devices` (`hub-testkit/tests/it/devices.rs`, `the_pc_rea
 A phone keeps the one milestone its notice names, cut (`milestone`, above). The page draws every title and summary as
 text.
 
+## How a plan grew (`GET /api/tasks/plan_history`)
+
+A data route behind a session: the tasks and the finished tasks of one plan, day by day (`tasks.plan_history`, capability
+`plan_history`), which the Plan view draws. The query names a plan id (`valid_task_id`, `400` otherwise, before the
+engine is asked); the document is passed on as the engine wrote it. The engine reads the git history of the vault
+for it (`git log`, `git cat-file`, never a write), with no word of the request on a command line. It takes up to
+seconds and so runs beside the queue as a process of its own, ended when the page no longer waits. Not for a paired
+phone: not one of its routes, and the handler refuses a device again with `403 not_for_devices`
+(`hub-testkit/tests/it/devices.rs`).
+
 ## The learning tree of a task (`GET /api/tasks/task_tree`)
 
 A data route behind a session: the tree of the section `## Lernpunkte` of an open task (`tasks.task_tree`, capability

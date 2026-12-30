@@ -1428,6 +1428,14 @@ of that range lies after it. Every figure is the engine's `plan_compare` (rule W
 (all, those of a project, those that name one of the chosen areas, those in one of the chosen states, or some picked)
 and sorts them by a column (the choice is kept; the best prio first). A click on a plan opens it with its stages.
 
+**Course of the plan.** A chosen plan shows how it grew: its tasks (dashed) and the finished ones (solid) for every day
+since it began, as steps on one axis, each named at its end with its number; the gap between them is what is open. The
+pointer, the arrow keys or a tap give the numbers of any day, and *The numbers as a table* lists the days on which one
+changed. Counted are the tasks the plan has today, each from the day it joined the plan, which the engine reads from the
+Git history of the vault; without one (always so in the web variant) from the day it was created, and the card says
+which. It reads for up to a few seconds, so only the chosen plan is asked for, and again when its tasks change. Read
+only; needs an engine with the capability `plan_history` (route `GET /api/tasks/plan_history`, not for a paired phone).
+
 **Release.** A plan or project whose file names a release (`release: [lib.nvim@minor]`) shows each target with its state
 as the engine finds it in the tags of the checkouts on this PC (`$REPOS_DIR/<repo>`): *open* (not finished), *tag due*
 (finished, the tag is missing), *tagged* with the tag, or *not checked* (no checkout here; always so in the web variant),

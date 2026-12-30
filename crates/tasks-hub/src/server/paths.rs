@@ -203,6 +203,31 @@ pub(super) async fn task_tree(
     }
 }
 
+/// `GET /api/tasks/plan_history?id=<area>/<slug>`: how one plan grew, day by day (`tasks.plan_history`, capability
+/// `plan_history`), open or finished. The engine reads the git history of the vault, so the page asks for the one plan
+/// it shows. Not for a paired phone, as `task_tree`.
+pub(super) async fn plan_history(
+    State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
+    RawQuery(query): RawQuery,
+) -> Response {
+    if is_device(caller.as_deref()) {
+        return error_body(
+            StatusCode::FORBIDDEN,
+            "not_for_devices",
+            "the history of a plan is not released for devices",
+        );
+    }
+    let id = match path_id(query.as_deref()) {
+        Ok(id) => id,
+        Err(why) => return error_body(StatusCode::BAD_REQUEST, "bad_id", why),
+    };
+    match ask_as(&st, false, Calls::PlanHistory, Some(&json!({ "id": id }))).await {
+        Ok(reply) => json_response(StatusCode::OK, reply.text, None),
+        Err(response) => response,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

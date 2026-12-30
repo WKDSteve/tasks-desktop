@@ -119,7 +119,7 @@ pub fn cli_config_from_setup(setup: &Setup, env: Env) -> CliEngineConfig {
 
 /// The calls of the contract `tasks-export/1` and `tasks-ops/1`: the table of this app. The seam
 /// reads the flags of each entry; it knows no call by name.
-static SPECS: [MethodSpec; 61] = [
+static SPECS: [MethodSpec; 62] = [
     MethodSpec::bare("hello", "tasks.hello"),
     MethodSpec::bare("snapshot", "tasks.snapshot"),
     MethodSpec::read("list", "tasks.list"),
@@ -234,6 +234,9 @@ static SPECS: [MethodSpec; 61] = [
     // The questions of the self checks one by one with what was answered so far (capability `learn_questions`): the
     // question cards of the tab "Lernpläne"; the answer is the operation `question_answer`. Never for a phone.
     MethodSpec::read("learn_questions", "tasks.learn_questions"),
+    // How one plan grew, day by day (capability `plan_history`). The engine reads the git history of the vault for it,
+    // up to 4 s: it runs beside the queue, so no write and no question waits behind a drawing. Never for a phone.
+    MethodSpec::aside("plan_history", "tasks.plan_history"),
 ];
 
 /// The calls of the tasks engine, by name.
@@ -302,9 +305,10 @@ impl Calls {
     pub const WorkOrder: Method = Method::new(&SPECS[58]);
     pub const Machines: Method = Method::new(&SPECS[59]);
     pub const LearnQuestions: Method = Method::new(&SPECS[60]);
+    pub const PlanHistory: Method = Method::new(&SPECS[61]);
 
     /// Every call of the table.
-    pub const ALL: [Method; 61] = [
+    pub const ALL: [Method; 62] = [
         Self::Hello,
         Self::Snapshot,
         Self::List,
@@ -366,6 +370,7 @@ impl Calls {
         Self::WorkOrder,
         Self::Machines,
         Self::LearnQuestions,
+        Self::PlanHistory,
     ];
 
     /// Parse the name of a route or a request. Nothing else is accepted.
@@ -382,7 +387,7 @@ mod table_tests {
     /// The seam treats a call by its flags, not by its name: these are the calls that were special
     /// when the names were still matched in the seam.
     #[test]
-    fn only_ops_writes_and_check_the_claims_and_the_reports_run_aside() {
+    fn only_ops_writes_and_the_slow_reads_run_aside() {
         // Outside `ALL`: the read of the finished tasks that name a document takes seconds, so it runs aside too.
         assert!(super::NAMED_BY_FINISHED.is_aside() && !super::NAMED_BY_FINISHED.writes());
         assert_eq!(
@@ -394,7 +399,10 @@ mod table_tests {
             assert_eq!(m.needs_params(), m == Calls::Ops, "{}", m.as_str());
             assert_eq!(
                 m.is_aside(),
-                m == Calls::Check || m == Calls::ClaimsRefresh || m == Calls::Reports,
+                m == Calls::Check
+                    || m == Calls::ClaimsRefresh
+                    || m == Calls::Reports
+                    || m == Calls::PlanHistory,
                 "{}",
                 m.as_str()
             );
@@ -431,6 +439,6 @@ mod table_tests {
             assert_eq!(Calls::parse(m.as_str()), Some(m));
             assert!(m.reply_kind().starts_with("tasks."), "{}", m.as_str());
         }
-        assert_eq!(Calls::ALL.len(), 61);
+        assert_eq!(Calls::ALL.len(), 62);
     }
 }

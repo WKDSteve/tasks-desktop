@@ -542,6 +542,15 @@ export class FakeHub {
   async planCompare() {
     return { plans: this.compareRows } as never;
   }
+  /** What `plan_history` answers per plan (none: the engine refuses), and the plans it was asked for. */
+  planHistories = new Map<string, unknown>();
+  planHistoryCalls: string[] = [];
+  async planHistory(id: string) {
+    this.planHistoryCalls.push(id);
+    const doc = this.planHistories.get(id);
+    if (doc === undefined) throw new ApiError(503, 'engine_busy', 'x');
+    return doc as never;
+  }
 
   async planFor(id: string, direction: 'needs' | 'unlocks') {
     this.graphs.push({ id, direction });
