@@ -274,7 +274,7 @@ import { tagTargets } from './tagging';
 import { COLUMN_KEYS, defaultColumns, parseColumns, serializeColumns, type ListColumns } from './columns';
 import { emptyFolds, foldOf, parseFolds, serializeFolds, type FoldMemory, type Folds, type FoldView } from './fold';
 import { parseSizes, serializeSizes, withSize, type Size, type Sizes } from './sizes';
-import { pathRoute, taskRoute, viewRoute } from './route';
+import { pathRoute, ROUTED_VIEWS, taskRoute, viewRoute } from './route';
 import { learnFallback } from './learnViews';
 import { routinesStarted } from './routine';
 import { cardRoute, parseCardFolds, withCardFolded, type CardRoute, type StatsCard } from './statsCards';
@@ -555,6 +555,10 @@ function areaOfId(id: string): string | undefined {
   const at = id.indexOf('/');
   return at > 0 ? id.slice(0, at) : undefined;
 }
+
+const LIST_FOLDS_KEY = 'tasks-desktop.list-folds';
+/** The views a kept text names; what is no view (an older page, a broken value) is left out. */
+const foldedLists = (text: string | null | undefined): View[] => ROUTED_VIEWS.filter((v) => (text ?? '').split(',').includes(v));
 
 /** A promise that gives up after `ms` and says `null`. */
 function within<T>(work: Promise<T>, ms: number): Promise<T | null> {
@@ -1566,6 +1570,7 @@ export class App {
     this.statsActivity = parseActivityPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-activity')));
     this.taskPlace = parseTaskPlace(safe(() => env.prefs.getItem('tasks-desktop.task-place')));
     this.detailFolded = parseFolded(safe(() => env.prefs.getItem('tasks-desktop.detail-folds')));
+    this.listsFolded = foldedLists(safe(() => env.prefs.getItem(LIST_FOLDS_KEY)));
     this.saveMode = safe(() => env.prefs.getItem('tasks-desktop.save-mode')) === 'manual' ? 'manual' : 'auto';
     this.listColumns = parseColumns(safe(() => env.prefs.getItem('tasks-desktop.list-columns')));
     const display = safe(() => env.prefs.getItem('tasks-desktop.plan-display'));
@@ -7477,6 +7482,14 @@ export class App {
     const left: DetailTexts = field === 'edit' ? { ...texts, edit: null } : { ...texts, [field]: '' };
     if (isTyped(left)) this.#keptTexts.set(id, left);
     else this.#keptTexts.delete(id);
+  }
+
+  /** The views whose list beside the content is folded away (views/ListContent.svelte), in this browser. */
+  listsFolded = $state.raw<readonly View[]>([]);
+
+  foldList(view: View, folded: boolean): void {
+    this.listsFolded = folded ? [...new Set([...this.listsFolded, view])] : this.listsFolded.filter((v) => v !== view);
+    safe(() => this.env.prefs.setItem(LIST_FOLDS_KEY, this.listsFolded.join(',')));
   }
 
   foldDetail(id: DetailSectionId, folded: boolean): void {

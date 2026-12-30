@@ -99,3 +99,43 @@ test('paths: a narrow window begins with the list, not with a path nobody chose'
   await expect(page.locator('[data-path][aria-current="true"]')).toHaveCount(1);
   await expect(page.locator('[data-list-back]')).toBeHidden();
 });
+
+test('the handle folds the list away for the view, the content takes the room, and it is kept', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, 'paths');
+  await page.locator(`[data-path$="${NAMES.path}"]`).click();
+  const side = page.locator('[data-list-side]');
+  const handle = page.locator('[data-list-handle]');
+  const content = page.locator('[data-list-content] > .content');
+  await expect(content.getByText('First point', { exact: true })).toBeVisible();
+  const before = (await content.boundingBox())!.width;
+  await expect(handle).toHaveAttribute('aria-expanded', 'true');
+  await handle.focus();
+  await page.keyboard.press('Enter');
+  await expect(side).toBeHidden();
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  await expect(handle).toBeFocused();
+  await expect(content.getByText('First point', { exact: true })).toBeVisible();
+  expect((await content.boundingBox())!.width).toBeGreaterThan(before + 200);
+  await expectAccessible(page, 'paths: the list folded away');
+
+  // Kept for this view alone, over a reload.
+  await page.reload();
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+  await expect(side).toBeHidden();
+  await page.goto('about:blank');
+  await page.goto('/#view=reports');
+  await expect(page.locator('[data-list-side]')).toBeVisible();
+  await page.goto('about:blank');
+  await page.goto('/#view=paths');
+  await expect(handle).toHaveAttribute('aria-expanded', 'false');
+
+  // A narrow window shows one part at a time and has no handle: the list is there to choose from.
+  await page.setViewportSize({ width: 800, height: 760 });
+  await expect(handle).toBeHidden();
+  await expect(side).toBeVisible();
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await handle.click();
+  await expect(side).toBeVisible();
+  expect(await violations(page)).toEqual([]);
+});

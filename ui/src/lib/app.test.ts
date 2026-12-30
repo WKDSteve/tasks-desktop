@@ -8648,3 +8648,16 @@ describe('the defaults (dialog "Defaults ...")', () => {
     expect(m.app.filter.statuses).toEqual(['doing']);
   });
 });
+
+describe('the lists folded away beside their content', () => {
+  it('are kept per view, and a kept name that is no view is left out', () => {
+    const prefs = new Map([['tasks-desktop.list-folds', 'paths,nonsense,__proto__']]);
+    const { app } = make({ prefs });
+    expect(app.listsFolded).toEqual(['paths']);
+    app.foldList('reports', true);
+    app.foldList('reports', true);
+    expect(app.listsFolded).toEqual(['paths', 'reports']);
+    app.foldList('paths', false);
+    expect(prefs.get('tasks-desktop.list-folds')).toBe('reports');
+  });
+});
