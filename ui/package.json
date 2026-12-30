@@ -36,7 +36,7 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.8",
     "vitest": "^5.0.3",
-    "ws": "^8.23.0"
+    "ws": "^8.23.4"
   },
   "dependencies": {
     "appkit-ui": "github:WKDSteve/appkit#v0.125.0&path:ui-kit",
