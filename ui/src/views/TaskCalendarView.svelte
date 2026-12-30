@@ -284,6 +284,7 @@
     <p class="status" aria-live="polite" data-taskcal-status>
       {t('taskcal.total', { n: total })}{#if feed.loading}<span> · {t('taskcal.loading')}</span>{/if}
       {#if prefs.finished && !carried.has(field)}<span data-taskcal-open-only> · {t('taskcal.open_only', { field: t(`taskcal.field.${field}` as Key) })}</span>{/if}
+      {#if feed.failed}<span data-taskcal-failed> · {t('done.failed')}</span>{/if}
       {#if cut && read}<span data-taskcal-cut> · {t(asked?.since === undefined ? 'taskcal.cut_all' : 'taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
       {#if placed.undated > 0}<span> · {t('taskcal.undated', { n: placed.undated })}</span>{/if}
       {#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}

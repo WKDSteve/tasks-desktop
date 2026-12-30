@@ -287,7 +287,7 @@ const viewsDe: Record<ViewKey, string> = {
   'timeline.actual.start.started': 'begonnen',
   'timeline.actual.unstarted': '{n} Tasks ohne den Tag, an dem sie begonnen wurden, fehlen im Bild',
   'timeline.actual.count': '{n} Tasks',
-  'timeline.actual.cut': 'vor dem {day} fehlen erledigte Tasks: nur die neuesten {n} von {total} gelesen',
+  'timeline.actual.cut': 'am {day} und davor fehlen erledigte Tasks: nur die neuesten {n} von {total} gelesen',
   'timeline.actual.missing': '{n} Tasks ohne den Tag, an dem sie angelegt (oder erledigt) wurden, fehlen im Bild',
   'timeline.actual.started': 'Den Tag, an dem ein Task begonnen wurde, kennt die Engine noch nicht; die Balken beginnen am Tag, an dem er angelegt wurde.',
   'timeline.actual.none': 'Kein Task hier hat den Tag, an dem er angelegt wurde.',

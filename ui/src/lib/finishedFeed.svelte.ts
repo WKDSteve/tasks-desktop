@@ -25,6 +25,8 @@ function standOf(app: App): string {
 export class FinishedFeed {
   /** What was read; while the first reading of a question runs, the newest part of it. */
   read = $state.raw<FinishedRead | null>(null);
+  /** Not one page of the question could be read. */
+  failed = $state(false);
   /** Pages are being read. */
   loading = $state(false);
   readonly #app: App;
@@ -44,6 +46,14 @@ export class FinishedFeed {
       const asked = JSON.parse(key) as FinishedQuestion | null;
       untrack(() => this.#ask(key, asked));
     });
+    // A list that is not whole (a page failed) is tried again with the next change of the vault, whatever it is.
+    $effect(() => {
+      void app.snapshot?.rev;
+      const asked = JSON.parse(key) as FinishedQuestion | null;
+      untrack(() => {
+        if (asked !== null && key === this.#key && !this.#abort && !this.#held) this.#start(asked);
+      });
+    });
     $effect(() => () => this.#abort?.abort());
   }
 
@@ -53,6 +63,7 @@ export class FinishedFeed {
       this.#abort = null;
       this.#key = null;
       this.read = null;
+      this.failed = false;
       this.loading = false;
       return;
     }
@@ -64,6 +75,7 @@ export class FinishedFeed {
     this.#abort?.abort();
     this.#key = key;
     this.#held = false;
+    this.failed = false;
     this.#start(question);
   }
 
@@ -79,6 +91,7 @@ export class FinishedFeed {
       // a new reading that broke off takes nothing away from one that was whole
       if (!this.#held || got?.complete) this.read = got;
       this.#held = this.read?.complete === true;
+      this.failed = this.read === null;
       if (this.#again) this.#start(question);
       else this.loading = false;
     });
