@@ -314,8 +314,6 @@
   }
   .scroll {
     overflow: auto;
-    /* the place is kept by hand when rows come in between */
-    overflow-anchor: none;
     max-height: 70vh;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -373,6 +371,12 @@
   }
   .rows {
     position: relative;
+  }
+  /* The place is kept by hand when rows come in between; a browser that would do it as well must not. */
+  @supports (overflow-anchor: none) {
+    .scroll {
+      overflow-anchor: none;
+    }
   }
   .rows > .row {
     position: absolute;
