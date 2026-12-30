@@ -336,7 +336,7 @@ beta.nvim/loose
 }
 
 /// The operations the phone page sends, one of each, and what they need.
-fn phone_ops() -> [(Value, &'static str); 8] {
+fn phone_ops() -> [(Value, &'static str); 9] {
     [
         (
             json!({ "op": "new", "area": "alpha.nvim", "title": "From the phone" }),
@@ -372,6 +372,11 @@ fn phone_ops() -> [(Value, &'static str); 8] {
         (
             json!({ "op": "time_set", "id": "alpha.nvim/2026-12-28#1",
                 "patch": { "end": "17:00" }, "if_match": "e" }),
+            "change",
+        ),
+        (
+            json!({ "op": "question_answer", "id": "alpha.nvim/p1", "key": "e9a101d1fe8eea39",
+                "known": true }),
             "change",
         ),
     ]
@@ -476,6 +481,10 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
             "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
         ),
         ("GET", "/api/tasks/chapters?id=alpha.nvim/t1"),
+        // of the reads over all learning paths a phone has three (`learn_next`, `learn_history`, `learn_questions`)
+        ("GET", "/api/tasks/learn_notes"),
+        ("GET", "/api/tasks/learn_evidence"),
+        ("GET", "/api/tasks/competences"),
         ("GET", "/api/tasks/takt"),
         ("POST", "/api/tasks/takt"),
         ("POST", "/api/tasks/check_open"),
@@ -893,6 +902,12 @@ async fn ops_takes_from_a_phone_only_what_the_phone_page_sends_at_its_level() {
         json!({ "op": "contact_delete", "id": "gamma.nvim/rick" }),
         json!({ "op": "promote", "container": "alpha.nvim/p1", "point": "a" }),
         json!({ "op": "unpromote", "container": "alpha.nvim/p1", "point": "a" }),
+        // whether a question was known, never the words the person typed as an answer
+        json!({ "op": "question_answer", "id": "alpha.nvim/p1", "key": "e9a101d1fe8eea39", "known": true, "text": "mine" }),
+        json!({ "op": "question_answer", "id": "alpha.nvim/p1", "key": "e9a101d1fe8eea39", "known": "yes" }),
+        json!({ "op": "question_answer", "id": "alpha.nvim/p1", "key": "e9a101d1fe8eea39" }),
+        // the questions themselves are written on the PC
+        json!({ "op": "path_questions", "id": "alpha.nvim/p1", "add": ["What?"] }),
     ];
     for level in ["change", "trigger"] {
         r.set_level(&device, level).await;
@@ -2864,6 +2879,118 @@ async fn a_phone_reads_the_next_steps_and_the_series_of_released_areas_only() {
     let (status, doc) = r.send("GET", "/api/tasks/learn_next", &pc, "").await;
     assert_eq!(status, 200, "{doc}");
     assert_eq!(doc["items"].as_array().unwrap().len(), 2, "{doc}");
+}
+
+/// The question cards of a phone (MOB-02): the questions of the self checks are asked of the engine for the released areas
+/// alone and come cut; an area or a path that is not released has none, there or not, in the same words. A phone says of
+/// a question only whether it was known, at the level `change`, and is told on which day it comes again.
+#[tokio::test]
+async fn a_phone_reads_the_questions_of_released_areas_and_answers_one() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::new("questions").await;
+    let question = |path: &str, area: &str, text: &str| {
+        json!({ "path": path, "area": area, "title": path, "index": 1, "key": "e9a101d1fe8eea39", "text": text,
+                "answer": "That.", "state": "due", "answered": "2026-01-01", "known": false, "streak": 0,
+                "due": "2026-01-02" })
+    };
+    let counts = |path: &str, area: &str| json!({ "path": path, "area": area, "title": path, "total": 3, "due": 1, "new": 1 });
+    // An engine that gives more than it was asked for: the cut alone still keeps it on the PC.
+    r.merge(
+        "learn_questions",
+        &json!({ "today": "2026-01-02", "total": 2, "truncated": false,
+                 "items": [question("alpha.nvim/p1", "alpha.nvim", "What?"),
+                           question("secret-area/p9", "secret-area", "Which secret?")],
+                 "paths": [counts("alpha.nvim/p1", "alpha.nvim"), counts("secret-area/p9", "secret-area")],
+                 "incomplete": ["secret-area/p9: cannot be read"] }),
+    );
+    let (device, phone) = r.phone().await;
+    // the hub holds a snapshot: it knows the areas of the vault
+    let (status, _) = r.send("GET", "/api/tasks/snapshot", &phone, "").await;
+    assert_eq!(status, 200);
+
+    let all = "/api/tasks/learn_questions?all=1";
+    let (status, doc) = r.send("GET", all, &phone, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["items"],
+        json!([question("alpha.nvim/p1", "alpha.nvim", "What?")]),
+        "{doc}"
+    );
+    assert_eq!(
+        doc["paths"],
+        json!([counts("alpha.nvim/p1", "alpha.nvim")]),
+        "{doc}"
+    );
+    assert!(!doc.to_string().contains("secret"), "{doc}");
+    assert_eq!(doc["partial"], true);
+    assert!(doc.get("total").is_none(), "{doc}");
+
+    // An area or a path that is not released, there or not, is no area and no path of the engine's question.
+    for query in [
+        "?area=secret-area",
+        "?area=no-such-area",
+        "?all=1&path=secret-area/p9",
+    ] {
+        let path = format!("/api/tasks/learn_questions{query}");
+        let (status, doc) = r.send("GET", &path, &phone, "").await;
+        assert_eq!(status, 200, "{query}: {doc}");
+        assert!(!doc.to_string().contains("secret"), "{query}: {doc}");
+    }
+    let calls =
+        std::fs::read_to_string(r._dir.join("vault").join(".fake-calls-learn_questions")).unwrap();
+    let lines: Vec<&str> = calls.lines().collect();
+    assert_eq!(lines.len(), 4, "{calls}");
+    assert!(
+        lines[0].contains(r#""areas":["alpha.nvim"]"#) && lines[0].contains(r#""all":true"#),
+        "{calls}"
+    );
+    for line in &lines[1..3] {
+        assert!(
+            line.contains(r#""areas":[]"#) && !line.contains("-area"),
+            "{calls}"
+        );
+    }
+    assert!(lines[3].contains(r#""areas":["alpha.nvim"]"#), "{calls}");
+
+    // The answer: known or not, and the day the question comes again.
+    r.merge(
+        "ops",
+        &json!({ "each_result": { "changed_ids": [], "file": "_Telemetry/history/answers-2026-01.jsonl",
+                 "question": { "key": "e9a101d1fe8eea39", "text": "What?", "state": "later", "answered": "2026-01-02",
+                               "known": true, "streak": 1, "due": "2026-01-09" } } }),
+    );
+    let answer = |id: &str| json!({ "op": "question_answer", "id": id, "key": "e9a101d1fe8eea39", "known": true });
+    let (status, doc) = r.op(&phone, &answer("alpha.nvim/p1")).await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["results"][0]["question"]["due"], "2026-01-09", "{doc}");
+    assert!(!doc.to_string().contains("_Telemetry"), "{doc}");
+    for id in ["secret-area/p9", "beta.nvim/p9"] {
+        let (status, doc) = r.op(&phone, &answer(id)).await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (404, json!("not_found")),
+            "{id}: {doc}"
+        );
+    }
+
+    // Below `change` a phone reads the questions and answers none.
+    for level in ["create", "read"] {
+        r.set_level(&device, level).await;
+        let (status, doc) = r.op(&phone, &answer("alpha.nvim/p1")).await;
+        assert!(
+            refused(status, &doc, "level_too_low"),
+            "{level}: {status} {doc}"
+        );
+        let (status, doc) = r.send("GET", all, &phone, "").await;
+        assert_eq!(status, 200, "{level}: {doc}");
+    }
+
+    // The PC is given the whole document.
+    let pc = r.pc().await;
+    let (status, doc) = r.send("GET", all, &pc, "").await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(doc["items"].as_array().unwrap().len(), 2, "{doc}");
+    assert_eq!(doc["total"], 2, "{doc}");
 }
 
 /// The meetings reach a phone cut (MOB-02): those of released areas; of an internal area without the people and,

@@ -232,7 +232,7 @@ static SPECS: [MethodSpec; 62] = [
     // What each machine did and does: finished tasks and the claims it works on (capability `machines`).
     MethodSpec::read("machines", "tasks.machines"),
     // The questions of the self checks one by one with what was answered so far (capability `learn_questions`): the
-    // question cards of the tab "Lernpläne"; the answer is the operation `question_answer`. Never for a phone.
+    // question cards of the tab "Lernpläne" and of the phone page (cut); the answer is the operation `question_answer`.
     MethodSpec::read("learn_questions", "tasks.learn_questions"),
     // How one plan grew, day by day (capability `plan_history`). The engine reads the git history of the vault for it,
     // up to 4 s: it runs beside the queue, so no write and no question waits behind a drawing. Never for a phone.

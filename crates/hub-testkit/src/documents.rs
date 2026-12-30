@@ -38,7 +38,8 @@
 //!   answers `not_found` for them, while `ops` (`attach`) takes them, as the engine's `attach` takes such a file when
 //!   no open task has the id; `alpha.nvim/missing` names nothing at all, and `ops` refuses it with `not_found`;
 //! * `.fake-areas-extra`: lines `<area>`, areas the engine knows besides `alpha.nvim`, `beta.nvim` and `secret-area`
-//!   (`areas` lists them); `learn_history` refuses an `areas` naming one it does not know with `not_found`;
+//!   (`areas` lists them); `learn_history` and `learn_questions` refuse an `areas` naming one they do not know with
+//!   `not_found`;
 //! * `.fake-meetings`: lines `<id>`, the meetings of the vault: `meeting` answers one of them, `not_found` for others;
 //! * `.fake-meeting-bodies`: the items of `meeting_bodies` as JSON (none: no meeting);
 //! * `.fake-meeting-refused`: every `meeting` is refused with `invalid_argument`, its message naming a file of the vault;
@@ -112,6 +113,7 @@ fn tasks_before(call: &Call<'_>) {
             | "next"
             | "learn_next"
             | "learn_history"
+            | "learn_questions"
             | "history"
             | "contacts"
             | "reports"
@@ -660,7 +662,7 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             doc["areas"] = json!(areas);
         }
         // An area asked for that the engine does not know (any more): the whole read is refused, as the engine does.
-        "learn_history"
+        "learn_history" | "learn_questions"
             if params
                 .get("areas")
                 .and_then(Value::as_array)

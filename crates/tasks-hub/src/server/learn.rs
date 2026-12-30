@@ -1,9 +1,10 @@
 //! The reads of the tab "Lernpläne" over all learning paths (concept "Reiter Lernpläne" 3-11): what to learn next, the
 //! notes and sources, the evidence, the series of the learning figures and the competences. Each is under `/api/`, so
-//! the guard asked for a session before a handler runs. A paired phone has two of them, for its page Lernen (MOB-02),
-//! each cut field by field to the paths of released areas (`device_cut::learn_next`, `device_cut::learn_history`).
-//! `learn_history` is asked of the engine for the released areas alone (`areas`; none released: none asked), so the
-//! sums and the streak of the series are the engine's over what the phone may know. `learn_next` takes no `areas` (its
+//! the guard asked for a session before a handler runs. A paired phone has three of them, for its page Lernen (MOB-02),
+//! each cut field by field to the paths of released areas (`device_cut::learn_next`, `device_cut::learn_history`,
+//! `device_cut::learn_questions`). `learn_history` and `learn_questions` are asked of the engine for the released areas
+//! alone (`areas`; none released: none asked), so the sums and the streak of the series, and which 1000 questions come
+//! first, are the engine's over what the phone may know. `learn_next` takes no `areas` (its
 //! figures are per path, nothing is summed): it is asked as asked, an area that is not released answers nothing
 //! without asking. The others are not routes of a phone.
 //!
@@ -457,15 +458,20 @@ pub(super) async fn learn_evidence(
 }
 
 /// `GET /api/tasks/learn_questions?area=&path=&all=1`: the questions of the self checks one by one, those due today or
-/// with `all` every one (`tasks.learn_questions`, capability `learn_questions`).
+/// with `all` every one (`tasks.learn_questions`, capability `learn_questions`); for a phone over the released areas,
+/// cut.
 pub(super) async fn learn_questions(
     State(st): State<Arc<Shared>>,
+    caller: Option<axum::Extension<Caller>>,
     RawQuery(query): RawQuery,
 ) -> Response {
-    read(
+    read_for(
         &st,
+        caller.as_deref(),
         Calls::LearnQuestions,
         learn_questions_request(query.as_deref()),
+        Narrow::Areas,
+        device_cut::learn_questions,
     )
     .await
 }

@@ -1910,13 +1910,13 @@ a task; the area and the level (`change`) are those it has anyway, and no note a
 
 ## The reads of the tab Lernpläne (`learn_next`, `learn_notes`, `learn_evidence`, `learn_questions`, `learn_history`, `competences`)
 
-Six data routes, each behind a session (in the security matrix). A paired phone has two of them, `learn_next` and
-`learn_history` (released at `read`, for its page Lernen); the other four refuse it before a handler runs. For a phone
-the hub asks the engine for the series of the released areas alone (`areas`: the released ones of the areas the hub
+Six data routes, each behind a session (in the security matrix). A paired phone has three of them, `learn_next`,
+`learn_history` and (since 2026-12-30) `learn_questions` (released at `read`, for its page Lernen); the other three refuse it before a handler runs. For a phone
+the hub asks the engine for the series and for the questions of the released areas alone (`areas`: the released ones of the areas the hub
 holds, narrowed to the `area` asked for; an area that is not released, or none known, is an empty list and asks for no
 path), so the sums, the learning days and the streak of the series are the engine's over what the phone may know,
 never computed in the hub. `learn_next` takes no `areas` (its figures are per path, nothing is summed): it is asked as
-the phone asked and cut; an `area` asked that is not released answers no path without asking the engine. The answers are cut field by field (`device_cut::learn_next`, `device_cut::learn_history`): only paths of a
+the phone asked and cut; an `area` asked that is not released answers no path without asking the engine. The answers are cut field by field (`device_cut::learn_next`, `device_cut::learn_history`, `device_cut::learn_questions`): only paths of a
 released area; no project a path serves (it may be of another area), no icon that is a file, no line number, a point's
 `link` only as `http://` or `https://`, the task it was promoted to only when its area is released, and which areas or
 lines of the series could not be read only as `partial`. The query is plain (`parse_query`): an area name, a path or competence id
@@ -1929,9 +1929,23 @@ them; their labels, notes and texts are untrusted and drawn as text or through t
 as an image, a link only `http://` or `https://`. `paths?levels=1` adds the levels of each path; a phone's cut
 (`device_cut::paths`) keeps only its listed fields, so it never sees them.
 
-The answer to a question of a self check is the operation `question_answer` (`id`, `key`, `known`) through `ops`; no phone
-may send it. It writes the series of the answers in the vault, never the path. What the person types as their own answer
-stays in the page and is sent nowhere.
+The answer to a question of a self check is the operation `question_answer` (`id`, `key`, `known`) through `ops`. It
+writes the series of the answers in the vault, never the path. What the person types as their own answer stays in the
+page and is sent nowhere.
+
+**The question cards of a phone** (allowed by Stefan 2026-12-30). `learn_questions` gives a phone, of each question of a
+path of a released area, `path`, `area`, `title`, `path_done`, `index`, `key`, `text`, `answer` (what the author wrote
+below the question, also part of the path's text the phone is given), `state`, `answered`, `known`, `streak` and `due`; of
+each such path `path`, `area`, `title`, `path_done`, `total`, `due`, `new` and `next_due`; beside them `today`,
+`truncated` and `partial`. An entry whose `path` and `area` do not agree is left out; the count over all (`total`), the
+names in `incomplete`, `rev`, `digest` and `vault` stay on the PC. A question about a path or an area that is not
+released, whether it is there or not, is answered like one about a path without questions. At `change` a phone sends
+`question_answer` with exactly `id` (of a released area, else `404`), `key` (16 hex digits) and `known` (true or false),
+all three (`device_question`); any other field, so also the words a person typed, is `403 not_for_devices`. Its result
+carries `question` with `key`, `text`, `state`, `answered`, `known`, `streak` and `due`, for this operation and a released
+path only (`device_cut::result_in`), not the file it was written to. Adding or taking out questions
+(`path_questions`) stays on the PC. Tested in `devices.rs`
+(`a_phone_reads_the_questions_of_released_areas_and_answers_one`), `device_cut.rs` and `routes.rs`.
 
 ## The ranges of the fields (`GET /api/tasks/enums`)
 
