@@ -485,6 +485,7 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
         ("GET", "/api/tasks/learn_notes"),
         ("GET", "/api/tasks/learn_evidence"),
         ("GET", "/api/tasks/competences"),
+        ("GET", "/api/tasks/chapters?kind=report&id=alpha.nvim/r1"),
         ("GET", "/api/tasks/takt"),
         ("POST", "/api/tasks/takt"),
         ("POST", "/api/tasks/check_open"),
@@ -1288,6 +1289,125 @@ async fn a_phone_reads_the_reports_of_released_areas_without_the_references_it_m
         .send("GET", "/api/tasks/report?id=alpha.nvim/r1", &pc, "")
         .await;
     assert_eq!(doc["refs"].as_array().unwrap().len(), 8, "{doc}");
+}
+
+/// A recording reaches a phone only as one that the text of a report of a released area links to: no other container, no
+/// other file beside the report, no report it may not see (the engine is not asked for it), and nothing of another area.
+#[tokio::test]
+async fn a_phone_plays_the_recordings_a_report_of_a_released_area_links_to_and_no_other() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("report-media").await;
+    let vault = r._dir.join("vault");
+    for area in ["alpha.nvim", "secret-area"] {
+        let assets = vault.join(area).join("ROADMAP/reports/assets");
+        std::fs::create_dir_all(&assets).unwrap();
+        for name in ["walk.webm", "beside.webm"] {
+            // JSON, which the harness reads: the answer says which file it is
+            let bytes = json!({ "file": format!("{area}/{name}") }).to_string();
+            std::fs::write(assets.join(name), bytes).unwrap();
+        }
+    }
+    let report = |area: &str, file: &str| {
+        json!({
+            "report": { "id": "alpha.nvim/r1", "area": area, "kind": "report", "title": "Spike",
+                        "file": format!("{file}/ROADMAP/reports/r1.md"), "files": ["assets/beside.webm"] },
+            "refs": [{ "raw": "assets/walk.webm#t=3", "kind": "file",
+                       "target": format!("{file}/ROADMAP/reports/assets/walk.webm") }] })
+    };
+    r.merge("report", &report("alpha.nvim", "alpha.nvim"));
+    let (_, phone) = r.phone().await;
+    let walk = "/api/tasks/media?kind=report&id=alpha.nvim/r1&file=assets/walk.webm";
+    let (status, doc) = r.send("GET", walk, &phone, "").await;
+    assert_eq!(
+        (status, doc),
+        (200, json!({ "file": "alpha.nvim/walk.webm" }))
+    );
+
+    let calls = || std::fs::read_to_string(vault.join(".fake-calls-report")).unwrap_or_default();
+    for (query, status, code) in [
+        (
+            "kind=report&id=alpha.nvim/r1&file=assets/beside.webm",
+            404,
+            "no_media",
+        ),
+        (
+            "kind=report&id=alpha.nvim/r1&file=assets/none.webm",
+            404,
+            "no_media",
+        ),
+        (
+            "kind=report&id=alpha.nvim/r1&file=assets/../r1.webm",
+            400,
+            "bad_query",
+        ),
+        (
+            "kind=report&id=alpha.nvim%2Fr1&file=assets/walk.webm",
+            400,
+            "bad_query",
+        ),
+        ("kind=report&id=alpha.nvim/r1&file=r1.md", 400, "bad_query"),
+        (
+            "kind=report&kind=task&id=alpha.nvim/r1&file=assets/walk.webm",
+            400,
+            "bad_query",
+        ),
+        (
+            "kind=task&id=alpha.nvim/r1&file=assets/walk.webm",
+            403,
+            "not_for_devices",
+        ),
+        (
+            "kind=meeting&id=alpha.nvim/r1&file=assets/walk.webm",
+            403,
+            "not_for_devices",
+        ),
+        (
+            "id=alpha.nvim/r1&file=assets/walk.webm",
+            403,
+            "not_for_devices",
+        ),
+    ] {
+        let (got, doc) = r
+            .send("GET", &format!("/api/tasks/media?{query}"), &phone, "")
+            .await;
+        assert_eq!(
+            (got, &doc["error"]["code"]),
+            (status, &json!(code)),
+            "{query}: {doc}"
+        );
+    }
+    // The reader has the same rule for an id: its `/` comes plain.
+    let (status, doc) = r
+        .send("GET", "/api/tasks/report?id=alpha.nvim%2Fr1", &phone, "")
+        .await;
+    assert_eq!(
+        (status, &doc["error"]["code"]),
+        (400, &json!("bad_query")),
+        "{doc}"
+    );
+    let before = calls();
+    assert!(!before.is_empty(), "they are counted");
+    for id in ["secret-area/r2", "beta.nvim/r5", "nope/r1"] {
+        let path = format!("/api/tasks/media?kind=report&id={id}&file=assets/walk.webm");
+        let (status, doc) = r.send("GET", &path, &phone, "").await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (404, &json!("no_media")),
+            "{id}: {doc}"
+        );
+    }
+    assert_eq!(calls(), before, "the engine is not asked");
+
+    // An answer that names another area than the id does not lead there: neither by its area nor by its file.
+    for (area, file) in [("secret-area", "alpha.nvim"), ("alpha.nvim", "secret-area")] {
+        r.merge("report", &report(area, file));
+        let (status, doc) = r.send("GET", walk, &phone, "").await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (404, &json!("no_media")),
+            "{area} {file}: {doc}"
+        );
+    }
 }
 
 /// The working order reaches a phone cut: only the released area it names, no word of the engine that names a task it
@@ -2456,7 +2576,6 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
         "second-wall",
         vec![
             "asset",
-            "media",
             "chapters",
             "report_file",
             "report_file_reveal",

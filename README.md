@@ -372,7 +372,7 @@ the series of the learning figures for its page Lernen and the questions of the 
 `meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`), the reports and
 reference works of the released areas (`reports`, `report`, `report_named_by` with released documents and tasks
 alone, without files, rules, commits and references into another
-area), the working order of a released area (`work_order`: what a task waits for in another area is said
+area; the recordings such a report links to are played, `media` with `kind=report`), the working order of a released area (`work_order`: what a task waits for in another area is said
 without its name), the decisions AI sessions made in released areas (`decisions`, without who made them, on which
 machine, their file and references) and the milestone a notice names (`milestone`, its released members by name, any other as `hidden` with its state; its `## Verlauf` stays
 on the PC). Everything else, the choice of vault among it, answers a phone `403 not_for_devices`.
@@ -925,8 +925,10 @@ everything*. Its `cover` stands in its head. The page reads each image with the 
   parts: `Range: bytes=<from>-` answers `206` with at most 4 MiB from there (`Content-Range` says which bytes and how
   many there are), so any place of a long video can be read without the rest. Without a range only a file of at most
   4 MiB is answered (`413 range_needed`); a range behind the end is `416 bad_range`. `ETag` is the version (size and
-  time of change), `If-Range` and `If-None-Match` count. `404 no_media`: none; not for a paired phone. The web
-  variant answers the same route from the chosen folder, the whole file at once (`200`; the browser holds it there).
+  time of change), `If-Range` and `If-None-Match` count. `404 no_media`: none. With `kind=report` (`id` as in
+  `report`) it is a recording below the `assets/` beside a report that its text links to; that kind alone is there for a
+  paired phone, of the reports of released areas (every other: `403 not_for_devices`). The web
+  variant answers the other kinds the same route from the chosen folder, the whole file at once (`200`; the browser holds it there).
 - `GET /api/tasks/chapters?id=<area>/<slug>`: the recordings of an item with their chapters (`tasks.chapters`,
   capability `chapters`), as the engine reads them from `<name>.chapters.vtt` beside each recording. `400 bad_id`: the
   id is no `<area>/<slug>`; not for a paired phone. They are written by the operation `chapters_set` (the whole list of

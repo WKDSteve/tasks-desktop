@@ -4,8 +4,8 @@
 //!
 //! The document of the engine is passed on as it wrote it: the page lists the chapters beside the player and computes
 //! nothing (WEB-13). It is asked each time: a chapters file is no task, so the state of the vault does not say when it
-//! changed. The chapters are written through `ops` (`chapters_set`, on the version read). Not for a paired phone: a
-//! phone plays no recording (`media`), so it has no use for their chapters.
+//! changed. The chapters are written through `ops` (`chapters_set`, on the version read). Not for a paired phone: it
+//! plays only the recordings of reports (`media`), and the engine knows no chapters for those.
 
 use super::*;
 
