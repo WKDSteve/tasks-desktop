@@ -4,7 +4,7 @@
 import type { NavHistory, NavWindow } from 'appkit-ui/nav';
 import type { App } from './app.svelte';
 import { installAppHistory, placeAddress } from './history';
-import { leaveAddress, type LateWindow } from './lateAddress';
+import { leaveAddress, watchReplaced, type LateWindow } from './lateAddress';
 
 /**
  * Make every change of the view or of the open task an entry of the history of the tab, with the place in the
@@ -14,9 +14,14 @@ export function trackHistory(
   app: App,
   win: NavWindow & LateWindow & { history: NavHistory } & Pick<EventTarget, 'addEventListener' | 'removeEventListener'>,
 ): () => void {
+  const watched = watchReplaced(win);
   const history = installAppHistory(
     app,
-    win,
+    {
+      history: watched,
+      addEventListener: (type, listener) => win.addEventListener(type, listener),
+      removeEventListener: (type, listener) => win.removeEventListener(type, listener),
+    },
     // A window of one task or of one card keeps the address it was opened with.
     placeAddress(win.location, () => app.oneTask || app.statsCard !== null, () => app.docAlone),
   );
@@ -43,7 +48,7 @@ export function trackHistory(
       history.sync();
     });
   });
-  const onLeave = (): void => leaveAddress(win, () => history.flush());
+  const onLeave = (): void => leaveAddress(win, () => history.flush(), watched.replaced);
   win.addEventListener('pagehide', onLeave);
   return () => {
     win.removeEventListener('pagehide', onLeave);

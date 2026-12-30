@@ -1,7 +1,10 @@
 // A change of the filter (the order, the plan and what else a place keeps) reaches the address a moment after it was made
 // (`FILTER_SETTLE_MS`, history.ts). A page left before that writes it as it goes, but a reload goes to the address the
-// browser took down when it began: Firefox and WebKit open the one of before (measured 2026-12-25). So the page leaves a
-// note for its own reload, in the storage of the tab, which address stands for which.
+// browser took down when it began: Firefox and WebKit open the one of before (measured 2026-12-25). Chrome does the same
+// where the address was written only just before the page went: the reload had begun by then. So the page leaves a note
+// for its own reload, in the storage of the tab, which addresses of before stand for the last one.
+
+import type { NavHistory } from 'appkit-ui/nav';
 
 /** The key of the note in the storage of the tab. */
 export const LATE_KEY = 'tasks-desktop.lateAddress';
@@ -15,15 +18,40 @@ export interface LateWindow {
   readonly location: { pathname: string; search: string; hash: string };
 }
 
-/** The page goes: `flush` writes what still waits into the address; where that changed it, the note says so. */
-export function leaveAddress(win: LateWindow, flush: () => void): void {
-  const from = win.location.hash;
+/** The history of the tab, and the address its last `replaceState` took away (null: none yet). */
+export interface WatchedHistory extends NavHistory {
+  readonly replaced: string | null;
+}
+
+/** `win.history`, remembering which address was replaced last: a reload that begins at that moment may still open it. */
+export function watchReplaced(win: { readonly history: NavHistory; readonly location: { hash: string } }): WatchedHistory {
+  let replaced: string | null = null;
+  return {
+    get replaced() {
+      return replaced;
+    },
+    pushState: (data, unused, url) => win.history.pushState(data, unused, url),
+    replaceState(data, unused, url) {
+      const before = win.location.hash;
+      win.history.replaceState(data, unused, url);
+      if (win.location.hash !== before) replaced = before;
+    },
+  };
+}
+
+/**
+ * The page goes: `flush` writes what still waits into the address. The note names the addresses of before a reload may
+ * still open (the one `flush` changed, and `replaced`, the one written over last) and, at its end, the one that counts.
+ */
+export function leaveAddress(win: LateWindow, flush: () => void, replaced: string | null = null): void {
+  const before = [replaced, win.location.hash];
   flush();
   const to = win.location.hash;
+  const from = before.filter((hash) => hash !== null && hash !== to);
   try {
     // A page the browser kept whole and showed again may have left a note before: it is over.
-    if (from === to) win.sessionStorage.removeItem(LATE_KEY);
-    else win.sessionStorage.setItem(LATE_KEY, JSON.stringify([from, to]));
+    if (from.length === 0) win.sessionStorage.removeItem(LATE_KEY);
+    else win.sessionStorage.setItem(LATE_KEY, JSON.stringify([...from, to]));
   } catch {
     // Nothing is kept: the reload opens the address it has.
   }
@@ -45,8 +73,9 @@ export function takeLateAddress(
     return;
   }
   if (!reloaded || !Array.isArray(note)) return;
-  const [from, to] = note as unknown[];
-  if (typeof to !== 'string' || !to.startsWith('#') || from !== win.location.hash) return;
+  const from = (note as unknown[]).slice(0, -1);
+  const to = (note as unknown[]).at(-1);
+  if (typeof to !== 'string' || !to.startsWith('#') || !from.includes(win.location.hash)) return;
   win.history.replaceState(win.history.state, '', `${win.location.pathname}${win.location.search}${to}`);
 }
 

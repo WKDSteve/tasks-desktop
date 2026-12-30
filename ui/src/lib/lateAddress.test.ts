@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LATE_KEY, leaveAddress, takeLateAddress, wasReloaded, type NoteStorage } from './lateAddress';
+import { LATE_KEY, leaveAddress, takeLateAddress, wasReloaded, watchReplaced, type NoteStorage } from './lateAddress';
 
 /** A tab: its storage outlives a page, its address is what the browser says. */
 function tab(hash: string) {
@@ -12,9 +12,12 @@ function tab(hash: string) {
   const location = { pathname: '/', search: '', hash };
   const history = {
     state: null as unknown,
-    replaceState(data: unknown, _unused: string, url: string) {
+    replaceState(data: unknown, _unused: string, url?: string | URL | null) {
       this.state = data;
-      location.hash = url.slice(url.indexOf('#'));
+      if (url) location.hash = String(url).slice(String(url).indexOf('#'));
+    },
+    pushState(data: unknown, unused: string, url?: string | URL | null) {
+      this.replaceState(data, unused, url);
     },
   };
   return { kept, sessionStorage, location, history };
@@ -31,6 +34,30 @@ describe('the address of a page left before its filter was written', () => {
     takeLateAddress(t, true);
     expect(t.location.hash).toBe(NEW);
     expect(t.kept.size).toBe(0);
+  });
+
+  it('is the last one after a reload that began just before the address was written', () => {
+    const t = tab(OLD);
+    const watched = watchReplaced(t);
+    watched.replaceState(null, '', `/${NEW}`);
+    // the same address again, as the page writes it for its place: the one of before is still the one replaced
+    watched.replaceState(null, '', `/${NEW}`);
+    leaveAddress(t, () => undefined, watched.replaced);
+    t.location.hash = OLD;
+    takeLateAddress(t, true);
+    expect(t.location.hash).toBe(NEW);
+  });
+
+  it('is the last one also when more was written as the page went', () => {
+    for (const at of [OLD, NEW]) {
+      const t = tab(OLD);
+      const watched = watchReplaced(t);
+      watched.replaceState(null, '', `/${NEW}`);
+      leaveAddress(t, () => watched.replaceState(null, '', '/#view=list&filter=last'), watched.replaced);
+      t.location.hash = at;
+      takeLateAddress(t, true);
+      expect(t.location.hash).toBe('#view=list&filter=last');
+    }
   });
 
   it('is left alone for a link: the note is for the reload only, and for one', () => {
