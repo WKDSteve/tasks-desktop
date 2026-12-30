@@ -1740,6 +1740,7 @@ export function make(
     folderVaults?: Env['folderVaults'];
     timeSuppliers?: Env['timeSuppliers'];
     fetchFn?: typeof fetch;
+    work?: Env['work'];
     sleep?: (ms: number) => Promise<void>;
   } = {},
 ) {
@@ -1790,6 +1791,7 @@ export function make(
     ...(overrides.mode ? { mode: overrides.mode } : {}),
     ...(overrides.readOnly ? { readOnly: true } : {}),
     ...(overrides.openWindow ? { openWindow: overrides.openWindow } : {}),
+    ...(overrides.work ? { work: overrides.work } : {}),
     ...(overrides.askSession ? { askSession: overrides.askSession } : {}),
     ...(overrides.visible ? { visible: overrides.visible } : {}),
     ...(overrides.hasFocus ? { hasFocus: overrides.hasFocus } : {}),

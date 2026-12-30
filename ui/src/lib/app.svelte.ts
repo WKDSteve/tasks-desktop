@@ -258,6 +258,7 @@ import {
 } from './minutes';
 import { namedTitles, noticesDue, parseTold, stringifyTold, type NoticePermission, type Notifier } from './deskNotice';
 import { parseCalendarPrefs, type TaskCalendarPrefs } from './taskCalendar';
+import type { Work } from './work.svelte';
 import { worktimeSpan, type WorktimeSpan } from './worktime';
 import { DEFAULT_TIMELINE_PREFS, parseTimelinePrefs, type TimelinePrefs } from './timeline';
 import { reminderRows, type RemindersMail } from './reminders';
@@ -458,6 +459,8 @@ export interface Env {
   preferredLanguages: readonly string[];
   now(): number;
   fetchFn: typeof fetch;
+  /** What is under way in the background, for the status bar: it watches `fetchFn` (work.svelte.ts). */
+  work?: Work;
   /** Wait; replaced in tests. */
   sleep(ms: number): Promise<void>;
   /**

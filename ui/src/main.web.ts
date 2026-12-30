@@ -10,6 +10,7 @@ import { mount, unmount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { Hub, type OpsRequest } from './lib/api';
+import { Work } from './lib/work.svelte';
 import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
@@ -285,7 +286,8 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     });
   }
 
-  const fetchFn = web.fetch;
+  const work = new Work();
+  const fetchFn = work.watch(web.fetch);
   // casedesk-web and this page talk on one channel of the origin (web/handoff.ts, web/suppliers.ts); a page from disk
   // opened read-only has no writable engine and fetches nothing.
   const channel = typeof BroadcastChannel === 'function' ? new BroadcastChannel(HANDOFF_CHANNEL) : null;
@@ -299,6 +301,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
     preferredLanguages: navigator.languages,
     now: () => Date.now(),
     fetchFn,
+    work,
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     reload: () => window.location.reload(),
     notify: browserNotifier(window),
@@ -344,7 +347,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
       // the kit's writer of a rich text, loaded with the copy (it comes with the Markdown parser)
       copyAs: async (payload) => (await import('appkit-ui/copy')).writeCopy(navigator.clipboard, payload),
       print: (sheet) => printSheet(document, window, sheet),
-      png: async (sheet, name) => (await import('./lib/pngExport')).savePng(document, sheet, name),
+      png: (sheet, name) => work.during('picture', async () => (await import('./lib/pngExport')).savePng(document, sheet, name)),
     },
   };
   const state = new AppState(env);

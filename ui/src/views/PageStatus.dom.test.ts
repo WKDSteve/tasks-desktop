@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../lib/api';
 import { make } from '../lib/appDouble';
 import type { VaultSync } from '../lib/vaultSync';
+import { Work } from '../lib/work.svelte';
 import PageStatus from './PageStatus.svelte';
 
 type Made = ReturnType<typeof make>;
@@ -144,5 +145,22 @@ describe('the status bar', () => {
     await settle();
     expect(words('copies')).toBe('1 conflict copy');
     expect(told()).toContain('Sync conflict copies in the vault: 1');
+  });
+
+  it('names what is under way in the background, last of the fields, and nothing when it is over', async () => {
+    const work = new Work();
+    await page({ ...BEHIND, behind: 0, held: null }, { work });
+    expect(field('work')).toBeNull();
+    const ends = [work.start('documents'), work.start('tasks'), work.start('time')];
+    await vi.waitFor(() => expect(words('work')).toBe('loading reports, loading tasks …'));
+    expect(tone('work')).toContain('busy');
+    // The others stay where they are, and what is short is not told aloud.
+    const near = [...document.querySelectorAll('.kit-status-line ul:first-child [data-status]')].map((e) => e.getAttribute('data-status'));
+    expect(near.at(-1)).toBe('work');
+    expect(told()).not.toContain('loading');
+    work.told = 'documents';
+    await vi.waitFor(() => expect(told()).toContain('loading reports'));
+    for (const end of ends) end();
+    await vi.waitFor(() => expect(field('work')).toBeNull(), { timeout: 3000 });
   });
 });

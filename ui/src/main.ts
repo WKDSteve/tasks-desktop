@@ -5,6 +5,7 @@ import { mount } from 'svelte';
 import './app.css';
 import App from './App.svelte';
 import { Hub } from './lib/api';
+import { Work } from './lib/work.svelte';
 import { App as AppState, TOKEN_KEY, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
@@ -39,7 +40,8 @@ try {
   channel = null;
 }
 
-const fetchFn: typeof fetch = (input, init) => window.fetch(input, init);
+const work = new Work();
+const fetchFn = work.watch((input, init) => window.fetch(input, init));
 // The view, the order, the folds and so on are kept per vault of the hub, the rest is the person's.
 const prefs = new HubPrefs(window.localStorage);
 const env: Env = {
@@ -51,6 +53,7 @@ const env: Env = {
   preferredLanguages: navigator.languages,
   now: () => Date.now(),
   fetchFn,
+  work,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   // For another vault without the fragment: it names the view, the order and the filter of the one that is left. Replaced,
   // so that Back does not come to that place either.

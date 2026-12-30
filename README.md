@@ -1097,7 +1097,8 @@ A session that the hub of the page itself refuses (it was ended there) still emp
 The line at the bottom of the page holds the states that last, so that none of them pushes the view down: the vault, the
 connection to the hub (or that the list comes from the cache, and how old it is) and, only while there is something to
 say, that this browser cannot write, how far the vault is behind its server, the conflict copies of a sync service and
-claims of other machines that are old. Last on the right, in every view, stands *Keys and help*: the keys of the view that
+claims of other machines that are old. *In the background* names what the page is loading, saving or making right now
+("loading reports") and goes when nothing is under way; what takes less than a moment is not shown. Last on the right, in every view, stands *Keys and help*: the keys of the view that
 is open, the keys of every page and the documentation. A field that opens says the whole sentence and what to do. A banner over the view
 is left for what needs you: the hub ended or was started anew, or folders of the vault could not be read.
 

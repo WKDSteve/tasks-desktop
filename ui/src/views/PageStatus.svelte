@@ -85,6 +85,18 @@
         // Not told: its age changes with the clock, and nothing is lost by hearing it on the field.
         popover: claims,
       });
+    // The last at the near end: it comes and goes, and moves none of the others.
+    const work = app.env.work;
+    const first = work?.shown[0];
+    if (work && first !== undefined && app.hubState === 'here')
+      list.push({
+        id: 'work',
+        label: t('footer.work'),
+        text: work.shown.map((kind) => t(`work.${kind}`)).slice(0, 2).join(', ') + (work.shown.length > 2 ? ' …' : ''),
+        tone: 'busy',
+        hint: t('footer.work.hint'),
+        ...(work.told ? { say: t(`work.${work.told}`) } : {}),
+      });
     // Last at the far end, the same place in every view.
     list.push({ id: 'help', label: t('footer.help'), text: t('footer.keys'), hint: t('footer.help.hint'), end: true, popover: help });
     return list;
