@@ -9,6 +9,7 @@ import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem, TimeSum } from '../lib/contract';
 import { emptyForm, emptyStudyForm, formOf, type TimeNear, type TimeOrigin } from '../lib/timeEntries';
 import CalendarView from './CalendarView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 import TimeEntryDialog from './TimeEntryDialog.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -100,7 +101,7 @@ async function start(caps: string[], prefs?: Map<string, string>): Promise<Made>
 function draw(component: typeof CalendarView | typeof TimeEntryDialog, m: Made): HTMLElement {
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(component, { target: root, props: { app: m.app } });
+  mounted = mount(OfficeDouble, { target: root, props: { app: m.app, view: component, name: 'calendar', sections: ['month', 'show', 'people'] } });
   return root;
 }
 

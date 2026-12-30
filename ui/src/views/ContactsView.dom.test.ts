@@ -12,6 +12,7 @@ import type { ContactEntry, Result } from '../lib/contract';
 import ContactForm from './ContactForm.svelte';
 import ContactPage from './ContactPage.svelte';
 import ContactsView from './ContactsView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
   this.open = true;
@@ -97,10 +98,10 @@ async function boot(items: ContactEntry[], caps: string[] = ['contacts', 'contac
   return m;
 }
 
-async function show(component: typeof ContactsView | typeof ContactPage | typeof ContactForm, m: Made): Promise<HTMLElement> {
+async function show(component: typeof ContactsView | typeof ContactPage | typeof ContactForm | typeof OfficeDouble, m: Made, more: object = {}): Promise<HTMLElement> {
   const root = document.createElement('div');
   document.body.append(root);
-  mounted.push(mount(component as typeof ContactsView, { target: root, props: { app: m.app } }));
+  mounted.push(mount(component as typeof ContactsView, { target: root, props: { app: m.app, ...more } }));
   await settle();
   return root;
 }
@@ -135,17 +136,23 @@ describe('the view Contacts', () => {
 
   it('searches and filters', async () => {
     const m = await boot([RICK, ANNA]);
-    const root = await show(ContactsView, m);
+    const root = await show(OfficeDouble, m, { view: ContactsView, name: 'contacts', sections: ['narrow'] });
     type(root.querySelector<HTMLInputElement>('[data-contacts-search]')!, 'beispiel');
     expect(rows(root)).toEqual(['pub/rick']);
     type(root.querySelector<HTMLInputElement>('[data-contacts-search]')!, 'zzz');
     expect(root.querySelector('[data-contacts-empty]')).not.toBeNull();
     type(root.querySelector<HTMLInputElement>('[data-contacts-search]')!, '');
-    const tag = root.querySelector<HTMLSelectElement>('[data-contacts-tag]')!;
+    const tag = root.querySelector<HTMLSelectElement>('[data-office-choice="tag"]')!;
     tag.value = 'family';
     tag.dispatchEvent(new Event('change', { bubbles: true }));
     flushSync();
     expect(rows(root)).toEqual(['pub/anna']);
+    // The side bar may be folded away: the view says what narrows it, and takes it off.
+    expect(root.querySelector('[data-contacts-shown]')?.textContent).toContain('family');
+    root.querySelector<HTMLButtonElement>('[data-contacts-shown] button')!.click();
+    flushSync();
+    expect(rows(root)).toHaveLength(2);
+    expect(root.querySelector('[data-contacts-shown]')).toBeNull();
   });
 
   it('reads all pages and says when the list is cut', async () => {

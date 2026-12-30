@@ -8,7 +8,8 @@
   // to its month (`WorktimeMonth`: a cell per day with its entries listed; a day there opens its day plan). The page adds
   // nothing up (WEB-13): every number is the engine's; only the shade of a day is its share of the most work of a day in
   // the window.
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { officeSide } from '../lib/officeSide.svelte';
   import type { App } from '../lib/app.svelte';
   import type { TimeEntries, TimeEntryItem, TimeStats, TimeStatsPeriod, TimeStatsSum } from '../lib/contract';
   import { dayAfterKey, parseDate } from '../lib/calendar';
@@ -40,8 +41,8 @@
   const span = $derived(app.worktimeSpan);
   const setSpan = (next: WorktimeSpan): void => app.setWorktimeSpan(next);
   // Any day of the period shown; until a step is taken it is today (which moves on with the page).
-  let picked = $state<string | null>(null);
-  const anchor = $derived(picked ?? app.today);
+  const place = untrack(() => officeSide(app)).worktime;
+  const anchor = $derived(place.day ?? app.today);
   const period = $derived(periodOf(span, anchor));
 
   // The figures of the period, read again after every write and every change of the vault.
@@ -193,17 +194,27 @@
    * with it (as the arrow keys over the days do), and the plan stays open on the new day.
    */
   function planGo(day: string): void {
-    if (day < period.from || day > period.to) picked = day;
+    if (day < period.from || day > period.to) place.day = day;
     picks = day;
     cursor = day;
   }
   const planBy = (event: MouseEvent): PlanSpan | WorktimeSpan => (event.shiftKey ? span : planSpan);
 
+  $effect(() => place.shows(period.from, period.to));
+  // A day pressed in the small month of the side bar: the period that holds it; an open plan goes with it.
+  $effect(() => {
+    const asked = place.asked;
+    if (asked === null) return;
+    cursor = asked.day;
+    if (untrack(() => picks) !== null) picks = asked.day;
+  });
+  onDestroy(() => place.leave());
+
   function go(direction: 1 | -1): void {
-    picked = stepPeriod(span, anchor, direction).anchor;
+    place.day = stepPeriod(span, anchor, direction).anchor;
   }
   function toToday(): void {
-    picked = null;
+    place.day = null;
     cursor = app.today;
   }
   // What the plan shows (Stefan's wish of 2026-12-18): the day, its week or its month; it stays while the plan steps, and a
@@ -237,7 +248,7 @@
     event.preventDefault();
     if (event.key === 'Home' && next < period.from) next = period.from;
     else if (event.key === 'End' && next > period.to) next = period.to;
-    else if (next < period.from || next > period.to) picked = next;
+    else if (next < period.from || next > period.to) place.day = next;
     cursor = next;
     await tick();
     const cell = root?.querySelector<HTMLElement>(`[data-day="${next}"]`);

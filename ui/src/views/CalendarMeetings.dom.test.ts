@@ -9,6 +9,7 @@ import { make, snapshot } from '../lib/appDouble';
 import type { MeetingEntry } from '../lib/contract';
 import { task } from '../lib/fixtures';
 import CalendarView from './CalendarView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -73,7 +74,7 @@ async function show(items: MeetingEntry[], caps: string[] = CAPS, pageSize: numb
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(CalendarView, { target: root, props: { app: m.app } });
+  mounted = mount(OfficeDouble, { target: root, props: { app: m.app, view: CalendarView, name: 'calendar', sections: ['month', 'show', 'people'] } });
   await settle();
   return { m, root };
 }

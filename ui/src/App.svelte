@@ -32,6 +32,7 @@
   import { docMenu } from './lib/docViews';
   import { cardsOf, isStatsView } from './lib/statsViews';
   import { familyOf } from './lib/viewFamilies';
+  import { timeLayer } from './lib/calendarTime.svelte';
   import FamilyTabs from './views/FamilyTabs.svelte';
   import Shell from 'appkit-ui/Shell.svelte';
   import { ShellState, tabId } from 'appkit-ui/shell';
@@ -85,6 +86,7 @@
   const loadSide = loader(() => import('./views/SideTasks.svelte'));
   const loadSidePlan = loader(() => import('./views/SidePlan.svelte'));
   const loadSideReview = loader(() => import('./views/SideReview.svelte'));
+  const loadSideOffice = loader(() => import('./views/SideOffice.svelte'));
   const loadBoard = loader(() => import('./views/BoardView.svelte'));
   const loadInbox = loader(() => import('./views/InboxView.svelte'));
   // The card of a task and its float are drawn after the start, and are about 45 kB of it: loaded with the idle chunks.
@@ -537,6 +539,10 @@
     warnings: 'shell.side.warnings',
     period: 'done.period',
     cut: 'shell.side.cut',
+    month: 'shell.side.month',
+    show: 'shell.side.show',
+    people: 'shell.side.people',
+    narrow: 'shell.side.narrow',
   } as const satisfies Record<SideId, Key>;
   // What the plan warns about: of the chosen plan, or of every task (counted only beside the views of the plan).
   const planWarnings = $derived.by(() => {
@@ -559,6 +565,10 @@
     if (id === 'plans') return (app.snapshot?.plans ?? []).length > 0 || app.projects.length > 0;
     if (id === 'projects') return app.projects.length > 0;
     if (id === 'warnings') return planWarnings > 0;
+    if (id === 'month') return app.view === 'calendar' || app.view === 'taskcalendar' || (app.view === 'worktime' && app.canTimeStats);
+    if (id === 'show') return app.view === 'calendar' && (app.canMeetings || app.canStudyTime || (app.canTimeEntries && timeLayer(app).on));
+    if (id === 'people') return app.view === 'calendar' && app.canMeetings;
+    if (id === 'narrow') return (app.view === 'meetings' && app.canMeetings) || (app.view === 'contacts' && app.canContacts);
     if (area !== 'review') return true;
     // By the view: the machines and the short report have none of these.
     const cards = cardsOf(app.view);
@@ -580,6 +590,10 @@
       warnings: sideWarnings,
       period: sidePeriod,
       cut: sideCut,
+      month: sideMonth,
+      show: sideShow,
+      people: sidePeople,
+      narrow: sideNarrow,
     };
     return {
       label: t('shell.in_area', { area: t(`shell.area.${area}`) }),
@@ -955,7 +969,7 @@
 
 {#snippet taskHead()}<div class="task-head"><TaskHead {app} docked onreveal={() => void tick().then(() => document.querySelector<HTMLElement>('[data-shell-close="aside"]')?.focus())} /></div>{/snippet}
 {#snippet taskDetail()}<Lazy {app} load={loadDetail} words={false} extra={{ docked: true }} />{/snippet}
-{#snippet sidePart(id: SideId)}{#if sideDrawn(id)}<Lazy {app} load={area === 'plan' ? loadSidePlan : area === 'review' ? loadSideReview : loadSide} extra={{ section: id, onopened: () => shell.drawer === 'side' && shell.set('side', false) }} />{/if}{/snippet}
+{#snippet sidePart(id: SideId)}{#if sideDrawn(id)}<Lazy {app} load={area === 'plan' ? loadSidePlan : area === 'review' ? loadSideReview : area === 'office' ? loadSideOffice : loadSide} extra={{ section: id, onopened: () => shell.drawer === 'side' && shell.set('side', false) }} />{/if}{/snippet}
 {#snippet sideViews()}{@render sidePart('views')}{/snippet}
 {#snippet sideFilters()}{@render sidePart('filters')}{/snippet}
 {#snippet sideAreas()}{@render sidePart('areas')}{/snippet}
@@ -965,6 +979,10 @@
 {#snippet sideWarnings()}{@render sidePart('warnings')}{/snippet}
 {#snippet sidePeriod()}{@render sidePart('period')}{/snippet}
 {#snippet sideCut()}{@render sidePart('cut')}{/snippet}
+{#snippet sideMonth()}{@render sidePart('month')}{/snippet}
+{#snippet sideShow()}{@render sidePart('show')}{/snippet}
+{#snippet sidePeople()}{@render sidePart('people')}{/snippet}
+{#snippet sideNarrow()}{@render sidePart('narrow')}{/snippet}
 <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
   <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must

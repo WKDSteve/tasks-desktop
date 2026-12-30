@@ -83,7 +83,7 @@ test('Contacts: the list shows what a person is, searches, filters and opens the
   await page.locator('[data-contacts-search]').fill('zzz-no-such-person-zzz');
   await expect(page.locator('[data-contacts-empty]')).toBeVisible();
   await page.locator('[data-contacts-search]').fill('');
-  await page.locator('[data-contacts-tag]').selectOption('e2e');
+  await page.locator('[data-office-choice="tag"]').selectOption('e2e');
   await expect(page.locator('[data-contact="lib.nvim/e2e-anna"]')).toBeVisible();
 
   await rick.click();

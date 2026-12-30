@@ -6,7 +6,8 @@
   // a finished entry carries its fields (the rest is named). Week and month are tiles per day, the year a density per
   // day with its number, a day and a range of one's own a list by day. A click on a day lists its tasks beside the grid.
   import type { App } from '../lib/app.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
+  import { officeSide } from '../lib/officeSide.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { ignoredPartKey } from '../lib/daily';
@@ -48,8 +49,8 @@
   const setPrefs = (patch: Partial<typeof prefs>): void => app.setTaskCalendarPrefs({ ...prefs, ...patch });
 
   // Any day of the period shown; until a step is taken it is today (which moves on with the page).
-  let picked = $state<string | null>(null);
-  const anchor = $derived(picked ?? app.today);
+  const place = untrack(() => officeSide(app)).taskcalendar;
+  const anchor = $derived(place.day ?? app.today);
   let custom = $state<Period>({ from: '', to: '' });
   const period = $derived(periodOf(span, anchor, custom));
 
@@ -118,14 +119,27 @@
     return `${longDay(period.from)} – ${longDay(period.to)}`;
   });
 
+  $effect(() => place.shows(period.from, period.to));
+  // A day pressed in the small month of the side bar: the period that holds it, with the tasks of the day beside it.
+  $effect(() => {
+    const asked = place.asked;
+    if (asked === null) return;
+    untrack(() => {
+      if (span === 'range' && (asked.day < period.from || asked.day > period.to)) custom = { from: asked.day, to: asked.day };
+    });
+    chosen = asked.day;
+    cursor = asked.day;
+  });
+  onDestroy(() => place.leave());
+
   function go(direction: 1 | -1): void {
     const next = stepPeriod(span, anchor, direction, custom);
-    picked = next.anchor;
+    place.day = next.anchor;
     if (next.custom) custom = next.custom;
     chosen = null;
   }
   function toToday(): void {
-    picked = null;
+    place.day = null;
     cursor = app.today;
     if (span === 'range') custom = { from: app.today, to: app.today };
   }

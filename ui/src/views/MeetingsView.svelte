@@ -3,6 +3,7 @@
   // minutes and no result is marked), with a search and the filters area, tag, participants and online. The engine
   // reads the meetings (`meetingsIn`); the parts and the filter are `lib/meetingList.ts`. A row opens the meeting
   // page, `n` makes a new meeting. The words are the chunk's (lib/meetingsTexts.ts).
+  import { onDestroy, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import { addDays } from '../lib/calendar';
   import type { MeetingEntry } from '../lib/contract';
@@ -17,11 +18,11 @@
     NO_LIST_FILTER,
     partsOf,
     wantsFollowUp,
-    type MeetingListFilter,
   } from '../lib/meetingList';
   import { isMeetingsKey, meetingsText, type MeetingsKey } from '../lib/meetingsTexts';
   import { placeSign } from '../lib/timeGrid';
   import { localized, originalTime, type LocalMeeting } from '../lib/zones';
+  import { officeSide } from '../lib/officeSide.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
 
@@ -32,7 +33,11 @@
   let found = $state<MeetingEntry[]>([]);
   let total = $state(0);
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
-  let filter = $state<MeetingListFilter>({ ...NO_LIST_FILTER });
+  // All but the search is chosen in the side bar (SideOffice), for as long as this view is open.
+  const side = untrack(() => officeSide(app));
+  const filter = $derived(side.meetingFilter);
+  const all = (): void => void (side.meetingFilter = { ...NO_LIST_FILTER, text: filter.text });
+  onDestroy(() => (side.meetingFilter = { ...NO_LIST_FILTER }));
 
   // The window: the last days and a year ahead. Read again when a write or a new snapshot came.
   $effect(() => {
@@ -63,7 +68,12 @@
     return () => abort.abort();
   });
 
-  const choices = $derived(choicesOf(found));
+  $effect(() => void (side.meetingChoices = choicesOf(found)));
+  const narrowedBy = $derived([
+    ...[filter.area, filter.tag].filter((x) => x !== ''),
+    ...(filter.people === 'any' ? [] : [`${t('meetings.people')}: ${t(`calendar.filter.people.${filter.people}` as Key)}`]),
+    ...(filter.place === 'online' ? [t('meetings.online')] : []),
+  ]);
   const shown = $derived(filterList(found, filter));
   const parts = $derived(partsOf(shown, app.today));
 
@@ -126,39 +136,12 @@
       <span>{t('meetings.search')}</span>
       <input spellcheck="false" type="search" bind:value={filter.text} data-meetings-search />
     </label>
-    <label class="field" data-hint={t('meetings.area.hint')}>
-      <span>{t('meetings.area')}</span>
-      <select bind:value={filter.area} data-meetings-area>
-        <option value="">{t('meetings.area.all')}</option>
-        {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
-      </select>
-    </label>
-    <label class="field" data-hint={t('meetings.tag.hint')}>
-      <span>{t('meetings.tag')}</span>
-      <select bind:value={filter.tag} data-meetings-tag>
-        <option value="">{t('meetings.tag.all')}</option>
-        {#each choices.tags as tag (tag)}<option value={tag}>{tag}</option>{/each}
-      </select>
-    </label>
-    <label class="field" data-hint={t('hint.form.calendar.people')}>
-      <span>{t('meetings.people')}</span>
-      <select bind:value={filter.people} data-meetings-people>
-        <option value="any">{t('calendar.filter.people.any')}</option>
-        <option value="with">{t('calendar.filter.people.with')}</option>
-        <option value="without">{t('calendar.filter.people.without')}</option>
-      </select>
-    </label>
-    <label class="field check" data-hint={t('meetings.online.hint')}>
-      <input
-        type="checkbox"
-        checked={filter.place === 'online'}
-        onchange={(e) => (filter.place = e.currentTarget.checked ? 'online' : 'all')}
-        data-meetings-online
-      />
-      <span>{t('meetings.online')}</span>
-    </label>
   </div>
 
+  {#if narrowedBy.length > 0}
+    <!-- The side bar may be folded away: what narrows the list is said here too. -->
+    <p class="note" data-meetings-shown>{t('done.showing', { what: narrowedBy.map((x) => markHidden(x)).join(', ') })} <button type="button" onclick={all}>{t('done.take_off')}</button></p>
+  {/if}
   {#if phase === 'loading'}
     <p class="none" role="status">{t('meetings.loading')}</p>
   {:else if phase === 'failed'}
@@ -225,8 +208,7 @@
     gap: 0.4rem;
   }
   button,
-  input[type='search'],
-  select {
+  input[type='search'] {
     background: var(--surface-2);
     color: var(--text);
     border: 1px solid var(--line);

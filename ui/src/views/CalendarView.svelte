@@ -9,7 +9,7 @@
   // the days, `m` picks a task up and Enter puts it on the day); the detail sets the dates as well. Overdue is shown
   // as the list shows it (`isOverdue`); the page works out nothing more than where a task stands.
   import type { App } from '../lib/app.svelte';
-  import { tick, untrack } from 'svelte';
+  import { onDestroy, tick, untrack } from 'svelte';
   import {
     CALENDAR_MODES,
     cursorDay,
@@ -49,7 +49,8 @@
   import { GRIDS, minDrawnMinutes, openLineMinutes, type GridName } from '../lib/gridStep';
   import { calendarGrid, setCalendarGrid } from '../lib/calendarGrid.svelte';
   import { setTimeLayer, timeLayer } from '../lib/calendarTime.svelte';
-  import { filterMeetings, meetingsByDay, NO_FILTER, placeSign, type MeetingFilter } from '../lib/timeGrid';
+  import { filterMeetings, meetingsByDay, NO_FILTER, placeSign } from '../lib/timeGrid';
+  import { officeSide } from '../lib/officeSide.svelte';
   import { seriesNote } from '../lib/series';
   import { localized, originalTime } from '../lib/zones';
   import { addDays } from '../lib/calendar';
@@ -63,8 +64,9 @@
 
   let mode = $state<CalendarMode>('month');
   // Any day of the month or week shown; until a step is taken it is today (which moves on with the page).
-  let picked = $state<string | null>(null);
-  const anchor = $derived(picked ?? app.today);
+  const side = untrack(() => officeSide(app));
+  const place = side.calendar;
+  const anchor = $derived(place.day ?? app.today);
 
   const days = $derived(daysOf(mode, anchor));
   const tasks = $derived(app.shown);
@@ -72,8 +74,8 @@
   const loose = $derived(undated(tasks));
 
   // The meetings of the days on view, as the filters leave them (concept 7.3).
-  let showMeetings = $state(true);
-  let filter = $state<MeetingFilter>({ ...NO_FILTER });
+  const showMeetings = $derived(side.showMeetings);
+  const filter = $derived(side.calendarFilter);
   let found = $state<MeetingEntry[]>([]);
   /** The engine's count of the meetings of the days: more than `found` when the pages ran out (said under the bar). */
   let foundTotal = $state(0);
@@ -182,6 +184,7 @@
   const studyItems = $derived(studyDoc?.items ?? []);
   /** The types on view: a hidden one among them is still named in the filter and the legend. */
   const usedTypes = $derived(new Set([...(timeDoc?.items ?? []), ...studyItems].map((e) => e.type)));
+  $effect(() => void (side.usedTypes = usedTypes));
   const allItems = $derived([...(timeDoc?.items ?? []), ...studyItems]);
   const timeLayout = $derived(
     layoutEntries([...(timeDoc?.items ?? []).filter(ofFilter), ...studyItems], days, undefined, minDrawnMinutes(calendarGrid(app)), openLineMinutes(calendarGrid(app))),
@@ -223,6 +226,22 @@
   /** The minutes of work of a day, as the engine counted them (the month shows this one sum). */
   const workOf = (day: string): number => workMinutes(app.timeBook, sumsOf(timeSums, day, app.timeBook));
   const typeName = (type: string): string => typeWords(app.timeBook, type, app.lang, t('time.type.unknown'));
+  // The side bar holds the choices and may be folded away: what they leave out is said in the view too.
+  const narrowedBy = $derived(
+    [
+      app.canMeetings && showMeetings && filter.people !== 'any' ? `${t('calendar.filter.people')}: ${t(`calendar.filter.people.${filter.people}` as Key)}` : '',
+      app.canMeetings && showMeetings && filter.place !== 'all'
+        ? `${t('calendar.filter.place')}: ${t((filter.place === 'online' || filter.place === 'in_person' ? `calendar.filter.place.${filter.place}` : `meeting.service.${filter.place}`) as Key)}`
+        : '',
+      app.canTimeEntries && showTime && timeType !== '' ? `${t('time.filter')}: ${timeType === LEARNING ? t('time.filter.learning') : typeName(timeType)}` : '',
+    ].filter((x) => x !== ''),
+  );
+  const hiddenLayers = $derived([app.canMeetings && !showMeetings ? t('calendar.meetings') : '', app.canTimeEntries && layer.on && !layer.shown ? t('time.layer') : ''].filter((x) => x !== ''));
+  function showAll(): void {
+    side.showMeetings = true;
+    side.calendarFilter = { ...NO_FILTER };
+    if (app.canTimeEntries && layer.on) setTimeLayer(app, { shown: true, type: '' });
+  }
   const markOf = (type: string): string => typeMark(app.timeBook, type, (x) => t(`time.mark.${x}` as Key));
   const near = (study: boolean): TimeNear | null => {
     const doc = study ? studyDoc : timeDoc;
@@ -330,6 +349,19 @@
   let root = $state<HTMLElement | null>(null);
   let chosen = $state<string | null>(null);
   const cursor = $derived(cursorDay(mode, days, anchor, app.today, chosen));
+  $effect(() => place.shows(days[0], days[days.length - 1]));
+  // A day pressed in the small month of the side bar.
+  $effect(() => {
+    const asked = place.asked;
+    if (asked === null) return;
+    chosen = asked.day;
+    opened = null;
+  });
+  onDestroy(() => {
+    place.leave();
+    side.showMeetings = true;
+    side.calendarFilter = { ...NO_FILTER };
+  });
   // The task picked up with `m`, until it is put down or given up.
   let carried = $state<string | null>(null);
   const carriedTitle = $derived(carried === null ? '' : (app.tasks.find((x) => x.id === carried)?.title ?? carried));
@@ -344,7 +376,7 @@
   async function focusDay(day: string): Promise<void> {
     chosen = day;
     if (!days.includes(day)) {
-      picked = day;
+      place.day = day;
       opened = null;
     }
     await tick();
@@ -368,7 +400,7 @@
     if (day !== null && now === day) {
       chosen = day;
       if (!days.includes(day)) {
-        picked = day;
+        place.day = day;
         opened = null;
       }
     }
@@ -464,17 +496,17 @@
   }
 
   function go(direction: 1 | -1): void {
-    picked = step(mode, anchor, direction);
+    place.day = step(mode, anchor, direction);
     opened = null;
   }
   function toToday(): void {
-    picked = null;
+    place.day = null;
     opened = null;
   }
   function setMode(next: CalendarMode): void {
     // The week that holds the day on view; the month of the week's Monday when going back.
     mode = next;
-    picked = next === 'month' ? anchor : days.includes(app.today) ? app.today : next === 'week' ? startOfWeek(anchor) : anchor;
+    place.day = next === 'month' ? anchor : days.includes(app.today) ? app.today : next === 'week' ? startOfWeek(anchor) : anchor;
     opened = null;
   }
   /** m, w and d switch the view, n makes a meeting; not in a field, not on a task chip (there `m` picks the task up). */
@@ -579,52 +611,9 @@
         </label>
       {/if}
     </div>
-    {#if app.canMeetings}
-      <div class="bar filters" role="group" aria-label={t('calendar.meetings')}>
-        <label class="mode layer" data-hint={t('hint.form.calendar.meetings')}>
-          <input type="checkbox" bind:checked={showMeetings} data-calendar-meetings />
-          <span>{t('calendar.meetings')}</span>
-        </label>
-        <label class="mode" data-hint={t('hint.form.calendar.place')}>
-          <span>{t('calendar.filter.place')}</span>
-          <select bind:value={filter.place} disabled={!showMeetings} data-calendar-place>
-            <option value="all">{t('calendar.filter.place.all')}</option>
-            <option value="online">{t('calendar.filter.place.online')}</option>
-            <option value="in_person">{t('calendar.filter.place.in_person')}</option>
-            {#each ['teams', 'zoom', 'meet', 'webex', 'jitsi'] as service (service)}
-              <option value={service}>{t(`meeting.service.${service}` as Key)}</option>
-            {/each}
-          </select>
-        </label>
-        <label class="mode" data-hint={t('hint.form.calendar.people')}>
-          <span>{t('calendar.filter.people')}</span>
-          <select bind:value={filter.people} disabled={!showMeetings} data-calendar-people>
-            <option value="any">{t('calendar.filter.people.any')}</option>
-            <option value="with">{t('calendar.filter.people.with')}</option>
-            <option value="without">{t('calendar.filter.people.without')}</option>
-          </select>
-        </label>
-      </div>
-    {/if}
-    {#if app.canTimeEntries && layer.on}
+    {#if canNewTime && (layer.on || app.canStudyTime)}
       <div class="bar filters" role="group" aria-label={t('time.layer')}>
-        <label class="mode layer" data-hint={t('hint.form.calendar.time')}>
-          <input type="checkbox" checked={showTime} onchange={(e) => setTimeLayer(app, { shown: e.currentTarget.checked })} data-calendar-time />
-          <span>{t('time.layer')}</span>
-        </label>
-        <label class="mode" data-hint={t('hint.form.calendar.time_type')}>
-          <span>{t('time.filter')}</span>
-          <select value={timeType} onchange={(e) => setTimeLayer(app, { type: e.currentTarget.value })} disabled={!showTime} data-calendar-time-type>
-            <option value="">{t('time.filter.all')}</option>
-            {#if app.canStudyTime}<option value={LEARNING}>{t('time.filter.learning')}</option>{/if}
-            {#each offeredGroups(app.timeBook, timeType === '' ? usedTypes : new Set([...usedTypes, timeType])) as group (group.category ?? '')}
-              <optgroup label={groupLabel(app.timeBook, group.category, app.lang, (x) => t(`time.group.${x}` as Key))}>
-                {#each group.types as info (info.name)}<option value={info.name}>{typeName(info.name)}</option>{/each}
-              </optgroup>
-            {/each}
-          </select>
-        </label>
-        {#if canNewTime}
+        {#if app.canTimeEntries && layer.on}
           <button type="button" data-time-new onclick={() => newTime(mode === 'month' ? (chosen ?? app.today) : anchor)}>
             {t('time.new')}
           </button>
@@ -638,19 +627,16 @@
             </button>
           {/each}
         {/if}
-      </div>
-    {/if}
-    {#if app.canStudyTime}
-      <div class="bar filters" role="group" aria-label={t('time.study')}>
-        <!-- while the filter of the row above asks for all further training the layer is on, and only that filter ends it -->
-        <label class="mode layer" data-hint={t(learning ? 'hint.form.calendar.study.filter' : 'hint.form.calendar.study')}>
-          <input type="checkbox" checked={studyOn} disabled={learning} onchange={(e) => app.setStudyShown(e.currentTarget.checked)} data-calendar-study />
-          <span>{t('time.study')}</span>
-        </label>
-        {#if canNewTime}
+        {#if app.canStudyTime}
           <button type="button" data-study-new onclick={() => newStudy(mode === 'month' ? (chosen ?? app.today) : anchor)}>{t('time.study.new')}</button>
         {/if}
       </div>
+    {/if}
+    {#if narrowedBy.length > 0 || hiddenLayers.length > 0}
+      <p class="help" data-calendar-shown>
+        {[...(narrowedBy.length > 0 ? [t('done.showing', { what: narrowedBy.join(', ') })] : []), ...(hiddenLayers.length > 0 ? [t('shell.side.hidden', { what: hiddenLayers.join(', ') })] : [])].join(' · ')}
+        <button type="button" onclick={showAll}>{t('done.take_off')}</button>
+      </p>
     {/if}
     <ForeignCalendars {app} {days} items={timeDoc?.items ?? []} />
     {#if (showTime || studyOn) && app.canTimeEntries}<TimeLegend {app} study={studyOn} used={usedTypes} />{/if}

@@ -3,13 +3,15 @@
   // (`contactsAll`); the search and the filters are `lib/contacts.ts`. A row opens the contact page, `n` makes a new
   // contact. A contact is a person of a third party: the list shows what the person is (name, organisation, role, tags),
   // never a mail address or a number. The words are the chunk's (lib/contactsTexts.ts).
+  import { onDestroy, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
-  import { contactChoices, filterContacts, NO_CONTACT_FILTER, type ContactFilter } from '../lib/contacts';
+  import { contactChoices, filterContacts, NO_CONTACT_FILTER } from '../lib/contacts';
   import { contactsAll } from '../lib/contactsApp';
   import { contactsText, isContactsKey, type ContactsKey } from '../lib/contactsTexts';
   import type { ContactEntry } from '../lib/contract';
   import { translate, type Key } from '../lib/i18n';
   import { chordWatch } from '../lib/keymap';
+  import { officeSide } from '../lib/officeSide.svelte';
   import Info from 'appkit-ui/Info.svelte';
   import { markHidden } from '../lib/text';
 
@@ -20,7 +22,11 @@
   let found = $state<ContactEntry[]>([]);
   let total = $state(0);
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
-  let filter = $state<ContactFilter>({ ...NO_CONTACT_FILTER });
+  // All but the search is chosen in the side bar (SideOffice), for as long as this view is open.
+  const side = untrack(() => officeSide(app));
+  const filter = $derived(side.contactFilter);
+  const all = (): void => void (side.contactFilter = { ...NO_CONTACT_FILTER, text: filter.text });
+  onDestroy(() => (side.contactFilter = { ...NO_CONTACT_FILTER }));
 
   // Read again when a write or a new snapshot came.
   $effect(() => {
@@ -46,7 +52,8 @@
     return () => abort.abort();
   });
 
-  const choices = $derived(contactChoices(found));
+  $effect(() => void (side.contactChoices = contactChoices(found)));
+  const narrowedBy = $derived([filter.org, filter.tag, filter.area].filter((x) => x !== ''));
   const shown = $derived(filterContacts(found, filter));
   const canNew = $derived(app.canMakeContacts && !app.locked);
 
@@ -78,29 +85,12 @@
       <span>{t('contacts.search')}</span>
       <input spellcheck="false" type="search" bind:value={filter.text} data-contacts-search />
     </label>
-    <label class="field" data-hint={t('contacts.org.hint')}>
-      <span>{t('contacts.org')}</span>
-      <select bind:value={filter.org} data-contacts-org>
-        <option value="">{t('contacts.org.all')}</option>
-        {#each choices.orgs as org (org)}<option value={org}>{org}</option>{/each}
-      </select>
-    </label>
-    <label class="field" data-hint={t('contacts.tag.hint')}>
-      <span>{t('contacts.tag')}</span>
-      <select bind:value={filter.tag} data-contacts-tag>
-        <option value="">{t('contacts.tag.all')}</option>
-        {#each choices.tags as tag (tag)}<option value={tag}>{tag}</option>{/each}
-      </select>
-    </label>
-    <label class="field" data-hint={t('contacts.area.hint')}>
-      <span>{t('contacts.area')}</span>
-      <select bind:value={filter.area} data-contacts-area>
-        <option value="">{t('contacts.area.all')}</option>
-        {#each choices.areas as area (area)}<option value={area}>{area}</option>{/each}
-      </select>
-    </label>
   </div>
 
+  {#if narrowedBy.length > 0}
+    <!-- The side bar may be folded away: what narrows the list is said here too. -->
+    <p class="note" data-contacts-shown>{t('done.showing', { what: narrowedBy.map((x) => markHidden(x)).join(', ') })} <button type="button" onclick={all}>{t('done.take_off')}</button></p>
+  {/if}
   {#if phase === 'loading'}
     <p class="none" role="status">{t('contacts.loading')}</p>
   {:else if phase === 'failed'}
@@ -152,8 +142,7 @@
     gap: 0.4rem;
   }
   button,
-  input[type='search'],
-  select {
+  input[type='search'] {
     background: var(--surface-2);
     color: var(--text);
     border: 1px solid var(--line);

@@ -80,7 +80,7 @@ export async function goTo(page: Page, item: string, area?: Area): Promise<void>
   if (family) await innerTabs(page).getByRole('link', { name: oneOf(INNER[family]!.find((all) => all.includes(item))!) }).click();
 }
 
-export type SideSection = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut';
+export type SideSection = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings' | 'period' | 'cut' | 'month' | 'show' | 'people' | 'narrow';
 
 /** A section of the side bar of an area. */
 export const sideSection = (page: Page, id: SideSection): Locator => page.locator(`[data-surface="side"] [data-section="${id}"]`);

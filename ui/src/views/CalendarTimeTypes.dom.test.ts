@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem, TimeSum } from '../lib/contract';
 import CalendarView from './CalendarView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -73,7 +74,7 @@ async function show(caps: string[] = CAPS): Promise<{ m: Made; root: HTMLElement
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(CalendarView, { target: root, props: { app: m.app } });
+  mounted = mount(OfficeDouble, { target: root, props: { app: m.app, view: CalendarView, name: 'calendar', sections: ['month', 'show', 'people'] } });
   await settle();
   return { m, root };
 }

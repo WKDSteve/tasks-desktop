@@ -9,6 +9,7 @@ import type { TimeEntryItem, TimeTypes } from '../lib/contract';
 import { formOf } from '../lib/timeEntries';
 import { FALLBACK_BOOK } from '../lib/timeTypes';
 import CalendarView from './CalendarView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 import TimeEntryDialog from './TimeEntryDialog.svelte';
 import WorktimeView from './WorktimeView.svelte';
 
@@ -62,7 +63,11 @@ async function start(rest: Partial<TimeTypes> = LISTS, items = ITEMS, caps = CAP
 async function draw(m: Made, view: typeof CalendarView | typeof WorktimeView | typeof TimeEntryDialog): Promise<HTMLElement> {
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(view, { target: root, props: { app: m.app } });
+  // The calendar has its choice of the type in the side bar.
+  mounted =
+    view === CalendarView
+      ? mount(OfficeDouble, { target: root, props: { app: m.app, view, name: 'calendar', sections: ['show'] } })
+      : mount(view, { target: root, props: { app: m.app } });
   await settle();
   return root;
 }

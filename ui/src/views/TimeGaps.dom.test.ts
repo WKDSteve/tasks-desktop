@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem, TimeGap } from '../lib/contract';
 import CalendarView from './CalendarView.svelte';
+import OfficeDouble from './OfficeDouble.svelte';
 
 type Made = ReturnType<typeof make>;
 
@@ -61,7 +62,7 @@ async function day(items: TimeEntryItem[], gaps: TimeGap[] = [], caps = CAPS): P
   await m.app.start(null);
   const root = document.createElement('div');
   document.body.append(root);
-  mounted = mount(CalendarView, { target: root, props: { app: m.app } });
+  mounted = mount(OfficeDouble, { target: root, props: { app: m.app, view: CalendarView, name: 'calendar', sections: ['month', 'show', 'people'] } });
   await settle();
   press(root.querySelector(`td[data-day="${TODAY}"]`)!, 'd');
   await until(() => root.querySelector('[data-timegrid]') !== null);

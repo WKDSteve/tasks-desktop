@@ -14,6 +14,10 @@ describe('the sections of the side bar', () => {
     expect(sideOf('review', () => true).map((s) => s.id)).toEqual(['period', 'cut', 'areas']);
   });
 
+  it('of the office: the small month first, then what the view shows and what narrows it', () => {
+    expect(sideOf('office', () => true).map((s) => s.id)).toEqual(['month', 'show', 'people', 'narrow']);
+  });
+
   it('leaves out a section without anything to show', () => {
     expect(sideOf('tasks', (id) => id !== 'views').map((s) => s.id)).toEqual(['filters', 'areas', 'tags']);
   });
