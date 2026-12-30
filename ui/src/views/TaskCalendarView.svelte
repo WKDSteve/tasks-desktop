@@ -11,14 +11,14 @@
   import Info from 'appkit-ui/Info.svelte';
   import { dayAfterKey, parseDate } from '../lib/calendar';
   import { ignoredPartKey } from '../lib/daily';
-  import { filterFinished, readFinished, type FinishedRead } from '../lib/finishedRead';
+  import { FinishedFeed } from '../lib/finishedFeed.svelte';
+  import { filterFinished } from '../lib/finishedRead';
   import { narrows } from '../lib/filter';
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import {
     DATE_FIELDS,
     SPANS,
-    askKey,
     daysIn,
     finishedFields,
     finishedWindow,
@@ -64,33 +64,15 @@
       ? finishedWindow(field, period, { dated, window: app.can('finished_window'), dates: app.can('finished_window_dates') })
       : null,
   );
-  // Read again only when the question changes: a field without a window (an older engine) asks the same for every period.
-  const askedKey = $derived(`${askKey(asked, app.finishedArea)}|${app.machine}`);
-  let read = $state<FinishedRead | null>(null);
-  let loading = $state(false);
-  $effect(() => {
-    void app.writes;
-    void app.snapshot?.rev;
-    void askedKey;
-    const w = untrack(() => asked);
-    const area = untrack(() => app.finishedArea);
-    if (w === null) {
-      read = null;
-      loading = false;
-      return;
-    }
-    const abort = new AbortController();
-    loading = true;
-    void readFinished((q, signal) => app.finished(q, signal), { ...w, ...(area ? { area } : {}), ...untrack(() => app.machineScope()) }, abort.signal).then((got) => {
-      if (abort.signal.aborted) return;
-      read = got;
-      loading = false;
-    });
-    return () => abort.abort();
-  });
+  // Asked again only when the question changes: a field without a window (an older engine) asks the same for every period.
+  const feed = new FinishedFeed(
+    untrack(() => app),
+    () => (asked === null ? null : { ...asked, ...(app.finishedArea ? { area: app.finishedArea } : {}), ...app.machineScope() }),
+  );
+  const read = $derived(feed.read);
   const narrowed = $derived(filterFinished(read?.items ?? [], app.filter, dated));
   const finished = $derived(narrowed.items);
-  const cut = $derived(read !== null && read.items.length < read.total);
+  const cut = $derived(read !== null && !feed.loading && !read.complete);
   const ignoredText = $derived(
     asked !== null && narrows(app.filter) ? narrowed.ignored.map((p) => t(ignoredPartKey(p) as Key)).join(', ') : '',
   );
@@ -228,7 +210,7 @@
       <span class="num" aria-hidden="true">{Number(day.slice(8))}</span>
       {#if list.length > 0}<span class="count" aria-hidden="true">{list.length}</span>{/if}
       <ul aria-hidden="true">
-        {#each list.slice(0, TILE_LIMIT) as entry (`${entry.id}:${entry.done}`)}
+        {#each list.slice(0, TILE_LIMIT) as entry (entry.key)}
           <li>{@render chip(entry, false)}</li>
         {/each}
       </ul>
@@ -247,7 +229,7 @@
       <p class="none">{t('taskcal.list_none')}</p>
     {:else}
       <ul>
-        {#each list as entry (`${entry.id}:${entry.done}`)}
+        {#each list as entry (entry.key)}
           <li>{@render chip(entry, true)}</li>
         {/each}
       </ul>
@@ -300,7 +282,7 @@
       </label>
     </div>
     <p class="status" aria-live="polite" data-taskcal-status>
-      {t('taskcal.total', { n: total })}{#if loading}<span> · {t('taskcal.loading')}</span>{/if}
+      {t('taskcal.total', { n: total })}{#if feed.loading}<span> · {t('taskcal.loading')}</span>{/if}
       {#if prefs.finished && !carried.has(field)}<span data-taskcal-open-only> · {t('taskcal.open_only', { field: t(`taskcal.field.${field}` as Key) })}</span>{/if}
       {#if cut && read}<span data-taskcal-cut> · {t(asked?.since === undefined ? 'taskcal.cut_all' : 'taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
       {#if placed.undated > 0}<span> · {t('taskcal.undated', { n: placed.undated })}</span>{/if}

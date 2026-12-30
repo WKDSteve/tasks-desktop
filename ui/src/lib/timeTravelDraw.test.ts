@@ -4,6 +4,7 @@ import { emptySeries, type Series } from './timeTravelData';
 import { APPEAR_DAYS, MIN_DAYS, areaPaths, laneAt, lanesOf, monthsIn, mostOpen, openAt } from './timeTravelDraw';
 
 const bar = (id: string, from: string, to: string, done: boolean): ActualBar => ({
+  key: `${done ? 'done' : 'open'}:${id}`,
   id,
   title: id,
   done,

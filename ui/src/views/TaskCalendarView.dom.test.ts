@@ -253,4 +253,46 @@ describe('TaskCalendarView', () => {
     await settle();
     expect(m.hub.finishedQueries.at(-1)).toMatchObject({ since: '2026-11-12', until: '2026-11-14' });
   });
+
+  it('shows the first page of a full month at once and every day of it at the end, past 3000 finished tasks', async () => {
+    const { m, root } = await show();
+    // 3055 of November, the newest first: the last ones lie on the 1st
+    const items = Array.from({ length: 3055 }, (_, i): FinishedItem => {
+      const done = `2026-11-${String(18 - Math.min(17, Math.floor(i / 176))).padStart(2, '0')}`;
+      return { id: `pub/n${i}`, area: 'pub', slug: `n${i}`, title: `N ${i}`, created: '2026-10-01', done, tags: [], file: `pub/Backlog/TASKS/${done}_n${i}.md` };
+    });
+    const gates: (() => void)[] = [];
+    m.hub.finishedDoc = async (q: FinishedQuery) => {
+      const offset = q.offset ?? 0;
+      await new Promise<void>((go) => gates.push(go));
+      return { ...finishedFor({}, items.slice(offset, offset + 100)), total: items.length, ...(offset + 100 < items.length ? { next_offset: offset + 100 } : {}) };
+    };
+    const box = root.querySelector<HTMLInputElement>('[data-taskcal-finished]')!;
+    for (const on of [false, true]) {
+      box.checked = on;
+      box.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+    gates.shift()!();
+    await settle();
+    expect(cell(root, '2026-11-18').getAttribute('aria-label')).toContain('100');
+    expect(root.querySelector('[data-taskcal-cut]')).toBeNull();
+    while (gates.length > 0) {
+      gates.shift()!();
+      await settle();
+    }
+    expect(cell(root, '2026-11-01').getAttribute('aria-label')).toContain('63');
+    expect(root.querySelector('[data-taskcal-cut]')).toBeNull();
+  });
+
+  it('puts a task that was finished twice on the day it was made as two entries', async () => {
+    const { m, root } = await show(true);
+    const twice = [DATED[0]!, { ...DATED[0]!, done: '2026-11-12', file: 'pub/Backlog/TASKS/2026-11-12_fixed.md' }];
+    m.hub.finishedDoc = (query: FinishedQuery) => finishedFor(query, twice);
+    const select = root.querySelector<HTMLSelectElement>('[data-taskcal-field]')!;
+    select.value = 'created';
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    await settle();
+    expect(idsOn(root, '2026-11-02')).toEqual(['pub/due', 'pub/fixed', 'pub/fixed']);
+  });
 });

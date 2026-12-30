@@ -7,14 +7,19 @@ import type { Finished, FinishedItem, TaskDocument } from './contract';
 import { finishedFilter, narrowFinished, type IgnoredPart } from './daily';
 import { narrows, type Filter } from './filter';
 
-/** Pages read at most (100 each); beyond that the view says that it read only the newest. */
-export const MAX_PAGES = 30;
+/** Pages read at most (100 each), a stop for a list without an end; beyond that the view says that some are missing. */
+export const MAX_PAGES = 500;
+
+/** The parts shown while pages are read: after the first page, then each time this many times as many are there. */
+const PART_GROWTH = 4;
 
 export interface FinishedRead {
   /** Every entry read, newest first. */
   items: FinishedItem[];
-  /** How many match the window in all (the engine's count): more than `items` when the pages ran out. */
+  /** How many match the window in all (the engine's count). */
   total: number;
+  /** Every page was read; false for a part, when the pages ran out and when a later page failed. */
+  complete: boolean;
 }
 
 /**
@@ -34,16 +39,22 @@ export function uniqueFinished<T extends { id: string; done?: string; file?: str
   return out;
 }
 
-/** Read the finished tasks of `query`, page by page; null when the reader failed before the first page or was aborted. */
+/**
+ * Read the finished tasks of `query`, page by page; null when the reader failed before the first page or was aborted.
+ * `onPart` gets the newest ones while more are read: at once after the first page, then in a few growing steps (each
+ * part is drawn anew, so not after every page).
+ */
 export async function readFinished(
   read: (query: FinishedQuery, signal?: AbortSignal) => Promise<Finished>,
   query: Omit<FinishedQuery, 'offset' | 'limit'>,
   signal: AbortSignal,
   maxPages = MAX_PAGES,
+  onPart?: (part: FinishedRead) => void,
 ): Promise<FinishedRead | null> {
   const items: FinishedItem[] = [];
   let total: number | null = null;
   let offset: number | undefined = 0;
+  let part = 1;
   for (let page = 0; page < maxPages && offset !== undefined; page += 1) {
     let doc: Finished;
     try {
@@ -55,9 +66,13 @@ export async function readFinished(
     items.push(...doc.items);
     total = doc.total;
     offset = doc.next_offset;
+    if (onPart && offset !== undefined && page + 1 === part) {
+      part *= PART_GROWTH;
+      onPart({ items: uniqueFinished(items), total, complete: false });
+    }
   }
   if (signal.aborted || total === null) return null;
-  return { items: uniqueFinished(items), total };
+  return { items: uniqueFinished(items), total, complete: offset === undefined };
 }
 
 /**

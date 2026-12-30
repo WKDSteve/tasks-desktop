@@ -6,17 +6,18 @@
   // holds for both as far as a finished entry carries its fields. Nothing is dragged: the past is not moved. The arrow
   // keys go over the rows, Enter opens a task; the table under the picture says the same in words.
   import type { App } from '../lib/app.svelte';
-  import { tick } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import { addDays, parseDate } from '../lib/calendar';
   import { ignoredPartKey } from '../lib/daily';
-  import { filterFinished, readFinished, type FinishedRead } from '../lib/finishedRead';
+  import { FinishedFeed } from '../lib/finishedFeed.svelte';
+  import { filterFinished } from '../lib/finishedRead';
   import { narrows } from '../lib/filter';
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import { clip, DAY_WIDTH, DAYS_BEFORE, daysBetween, rangeOf, ticksOf, type TimelineGrouping, type TimelineZoom } from '../lib/timeline';
   import TimeTravel from './TimeTravel.svelte';
   import Lazy from './Lazy.svelte';
-  import { ACTUAL_SPANS, ACTUAL_STARTS, actualBars, actualRows, type ActualBar, type ActualSpan, type ActualStart } from '../lib/timelineActual';
+  import { ACTUAL_SPANS, ACTUAL_STARTS, actualBars, actualRows, type ActualBar, type ActualRow, type ActualSpan, type ActualStart } from '../lib/timelineActual';
 
   let { app, zoom, grouping }: { app: App; zoom: TimelineZoom; grouping: TimelineGrouping } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
@@ -25,6 +26,9 @@
   const HEAD = 28;
   /** Rows of the table under the picture at most. */
   const TABLE_LIMIT = 500;
+  /** Up to this many rows all are drawn; of more only those in sight, `ROWS_AROUND` above and below, and the one the keys stand on. */
+  const DRAW_ALL = 300;
+  const ROWS_AROUND = 20;
 
   let span = $state<ActualSpan>('both');
   let chosenStart = $state<ActualStart>('created');
@@ -33,29 +37,14 @@
   const start = $derived<ActualStart>(startKnown ? chosenStart : 'created');
   const dated = $derived(app.can('finished_dates'));
 
-  // The finished tasks of the year up to today (the timeline reaches a year back).
-  let read = $state<FinishedRead | null>(null);
-  let loading = $state(false);
-  $effect(() => {
-    void app.writes;
-    void app.snapshot?.rev;
-    const area = app.finishedArea;
-    const since = addDays(app.today, -DAYS_BEFORE);
-    const until = app.today;
-    if (span === 'open') {
-      read = null;
-      loading = false;
-      return;
-    }
-    const abort = new AbortController();
-    loading = true;
-    void readFinished((q, signal) => app.finished(q, signal), { since, until, ...(area ? { area } : {}), ...app.machineScope() }, abort.signal).then((got) => {
-      if (abort.signal.aborted) return;
-      read = got;
-      loading = false;
-    });
-    return () => abort.abort();
-  });
+  // The finished tasks of the year up to today (the timeline reaches a year back): the newest at once, the rest after.
+  const feed = new FinishedFeed(
+    untrack(() => app),
+    () => (span === 'open' ? null : { since: addDays(app.today, -DAYS_BEFORE), until: app.today, ...(app.finishedArea ? { area: app.finishedArea } : {}), ...app.machineScope() }),
+  );
+  const read = $derived(feed.read);
+  /** The day before which finished tasks are missing: not every page could be read. */
+  const knownFrom = $derived(read && !feed.loading && !read.complete ? read.items.at(-1)?.done : undefined);
   // The page follows the chosen machine while this is drawn (MachineNotice).
   $effect(() => {
     app.timelineActual = true;
@@ -70,6 +59,7 @@
   );
 
   let pageWidth = $state(1024);
+  let pageHeight = $state(768);
   const labelWidth = $derived(pageWidth < 640 ? 130 : 240);
   const dayWidth = $derived(DAY_WIDTH[zoom]);
   const range = $derived(rangeOf(bars.flatMap((b) => (b.planned ? [b, b.planned] : [b])), app.today, zoom));
@@ -96,13 +86,41 @@
     return `${base}${plan}${bar.late ? ` ${t('timeline.actual.late')}` : ''}`;
   };
 
-  const taskIds = $derived(rows.flatMap((r) => (r.type === 'task' ? [r.bar.id] : [])));
+  const keyOf = (row: ActualRow): string => (row.type === 'task' ? row.bar.key : `group:${row.key}`);
+  const taskKeys = $derived(rows.flatMap((r) => (r.type === 'task' ? [r.bar.key] : [])));
   let cursor = $state<string | null>(null);
-  const focusId = $derived(cursor !== null && taskIds.includes(cursor) ? cursor : (taskIds[0] ?? null));
+  const focusKey = $derived(cursor !== null && taskKeys.includes(cursor) ? cursor : (taskKeys[0] ?? null));
   let root = $state<HTMLElement | null>(null);
+  let scroller = $state<HTMLElement | null>(null);
+
+  // The rows in the page: all, or of a long list those around what is in sight (each row has its place by its number).
+  let scrolled = $state(0);
+  const firstRow = $derived(Math.max(0, (Math.floor(scrolled / ROW / ROWS_AROUND) - 1) * ROWS_AROUND));
+  const lastRow = $derived(firstRow + Math.ceil(pageHeight / ROW) + 3 * ROWS_AROUND);
+  const drawn = $derived(
+    rows.flatMap((row, i) => (rows.length <= DRAW_ALL || (i >= firstRow && i < lastRow) || keyOf(row) === focusKey ? [{ row, i }] : [])),
+  );
+
+  // Older tasks that come after the first ones go in between the rows and may begin the picture earlier. What is looked
+  // at stays where it is: the row with the focus or, once the list was scrolled, the uppermost one; and the days.
+  let shown: { read: typeof read; rows: ActualRow[]; from: string; dayWidth: number } | null = null;
+  $effect(() => {
+    const now = { read, rows, from: range.from, dayWidth };
+    const was = shown;
+    shown = now;
+    const box = scroller;
+    if (!box || !was || was.read === now.read || was.read === null || was.rows.length === 0) return;
+    if (was.dayWidth === now.dayWidth) box.scrollLeft += daysBetween(now.from, was.from) * now.dayWidth;
+    const held = box.contains(document.activeElement) ? was.rows.findIndex((r) => keyOf(r) === untrack(() => focusKey)) : -1;
+    const at = held >= 0 ? held : box.scrollTop > 0 ? Math.min(was.rows.length - 1, Math.floor(box.scrollTop / ROW)) : -1;
+    if (at < 0) return;
+    const key = keyOf(was.rows[at]!);
+    const to = now.rows.findIndex((r) => keyOf(r) === key);
+    if (to >= 0) box.scrollTop += (to - at) * ROW;
+  });
 
   function open(bar: ActualBar): void {
-    cursor = bar.id;
+    cursor = bar.key;
     if (bar.done) void app.openFinishedTask(bar.id);
     else app.peek(bar.id);
   }
@@ -110,22 +128,22 @@
   /** Up and down go over the tasks, Home and End to the first and the last; nothing else is taken. */
   async function onKey(event: KeyboardEvent): Promise<void> {
     if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || event.defaultPrevented) return;
-    const id = (event.target as HTMLElement).dataset.actual;
-    if (id === undefined) return;
-    const at = taskIds.indexOf(id);
+    const key = (event.target as HTMLElement).dataset.actualKey;
+    if (key === undefined) return;
+    const at = taskKeys.indexOf(key);
     const next =
-      event.key === 'ArrowDown' ? taskIds[at + 1] : event.key === 'ArrowUp' ? taskIds[at - 1] : event.key === 'Home' ? taskIds[0] : event.key === 'End' ? taskIds.at(-1) : undefined;
+      event.key === 'ArrowDown' ? taskKeys[at + 1] : event.key === 'ArrowUp' ? taskKeys[at - 1] : event.key === 'Home' ? taskKeys[0] : event.key === 'End' ? taskKeys.at(-1) : undefined;
     if (next === undefined) return;
     event.preventDefault();
     cursor = next;
     await tick();
-    const button = root?.querySelector<HTMLElement>(`[data-actual="${CSS.escape(next)}"]`);
+    const button = root?.querySelector<HTMLElement>(`[data-actual-key="${CSS.escape(next)}"]`);
     button?.focus();
     button?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
   }
 </script>
 
-<svelte:window bind:innerWidth={pageWidth} />
+<svelte:window bind:innerWidth={pageWidth} bind:innerHeight={pageHeight} />
 
 <div class="actual" bind:this={root} data-timeline-actual>
   {#if app.can('finished')}
@@ -148,8 +166,8 @@
     {/if}
   </div>
   <p class="note" aria-live="polite" data-timeline-actual-status>
-    {t('timeline.actual.count', { n: bars.length })}{#if loading}<span> · {t('taskcal.loading')}</span>{/if}
-    {#if read && read.items.length < read.total}<span> · {t('taskcal.cut', { n: read.items.length, total: read.total })}</span>{/if}
+    {t('timeline.actual.count', { n: bars.length })}{#if feed.loading}<span> · {t('taskcal.loading')}</span>{/if}
+    {#if read && knownFrom}<span data-timeline-actual-cut> · {t('timeline.actual.cut', { day: say(knownFrom), n: read.items.length, total: read.total })}</span>{/if}
     {#if placed.missing > 0}<span> · {t('timeline.actual.missing', { n: placed.missing })}</span>{/if}
     {#if placed.unstarted > 0}<span data-timeline-actual-unstarted> · {t('timeline.actual.unstarted', { n: placed.unstarted })}</span>{/if}
     {#if ignoredText !== ''}<span data-ignored> · {t('daily.ignored', { parts: ignoredText })}</span>{/if}
@@ -162,7 +180,14 @@
     <p class="note">{t('timeline.actual.none')}</p>
   {:else}
     <!-- svelte-ignore a11y_no_static_element_interactions -->
-    <div class="scroll" style:scroll-padding-left="{labelWidth}px" onkeydown={(e) => void onKey(e)}>
+    <div
+      class="scroll"
+      bind:this={scroller}
+      style:scroll-padding-left="{labelWidth}px"
+      style:scroll-padding-top="{HEAD}px"
+      onscroll={(e) => (scrolled = e.currentTarget.scrollTop)}
+      onkeydown={(e) => void onKey(e)}
+    >
       <div class="canvas" style:width="{labelWidth + width}px">
         <div class="row top" style:height="{HEAD}px">
           <div class="label" style:width="{labelWidth}px">{t('timeline.col.task')}</div>
@@ -181,8 +206,8 @@
             {/each}
             <span class="now" style:left="{todayX}px"></span>
           </div>
-          {#each rows as row (row.type === 'task' ? `${row.bar.id}:${row.bar.done}` : `group:${row.key}`)}
-            <div class="row" class:group={row.type === 'group'} style:height="{ROW}px">
+          {#each drawn as { row, i } (keyOf(row))}
+            <div class="row" class:group={row.type === 'group'} style:top="{i * ROW}px" style:height="{ROW}px">
               {#if row.type === 'group'}
                 <div class="label group-name" style:width="{labelWidth}px" data-actual-group={row.key}>
                   {markHidden(row.label)} <small>({row.count})</small>
@@ -196,8 +221,9 @@
                     type="button"
                     class="name"
                     class:done={bar.done}
-                    tabindex={bar.id === focusId ? 0 : -1}
+                    tabindex={bar.key === focusKey ? 0 : -1}
                     data-actual={bar.id}
+                    data-actual-key={bar.key}
                     aria-label={describe(bar)}
                     onclick={() => open(bar)}
                   >
@@ -241,7 +267,7 @@
         </tr>
       </thead>
       <tbody>
-        {#each bars.slice(0, TABLE_LIMIT) as bar (`${bar.id}:${bar.done}`)}
+        {#each bars.slice(0, TABLE_LIMIT) as bar (bar.key)}
           <tr data-actual-row={bar.id}>
             <th scope="row"><button type="button" class="link" onclick={() => open(bar)}>{markHidden(bar.title)}</button></th>
             <td>{bar.from}</td>
@@ -287,6 +313,8 @@
   }
   .scroll {
     overflow: auto;
+    /* the place is kept by hand when rows come in between */
+    overflow-anchor: none;
     max-height: 70vh;
     border: 1px solid var(--line);
     border-radius: 6px;
@@ -344,6 +372,10 @@
   }
   .rows {
     position: relative;
+  }
+  .rows > .row {
+    position: absolute;
+    inset-inline: 0;
   }
   .lines {
     position: absolute;

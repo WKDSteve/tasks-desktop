@@ -25,4 +25,36 @@ describe('the pages of the finished tasks', () => {
   it('keeps the same task finished on two days (it was opened again), as the views key by id and day', () => {
     expect(uniqueFinished([item('a/x', '2026-11-01'), item('a/x', '2026-12-01'), item('a/x', '2026-12-01')]).map((i) => i.done)).toEqual(['2026-11-01', '2026-12-01']);
   });
+
+  /** `total` finished tasks, 100 a page, newest first; `fails` is the offset of a page that cannot be read. */
+  const pages = (total: number, fails = -1) => async (q: { offset?: number }): Promise<Finished> => {
+    const offset = q.offset ?? 0;
+    if (offset === fails) throw new Error('gone');
+    const n = Math.min(100, total - offset);
+    const items = Array.from({ length: n }, (_, i) => item(`a/t${offset + i}`));
+    return { kind: 'tasks.finished', items, total, ...(offset + n < total ? { next_offset: offset + n } : {}) } as unknown as Finished;
+  };
+
+  it('reads every page of a long list, past 3000 entries', async () => {
+    const got = await readFinished(pages(3055), {}, new AbortController().signal);
+    expect([got?.items.length, got?.total, got?.complete]).toEqual([3055, 3055, true]);
+  });
+
+  it('hands out the first page at once and then a few growing parts, not one per page', async () => {
+    const parts: [number, boolean][] = [];
+    const got = await readFinished(pages(2500), {}, new AbortController().signal, undefined, (p) => parts.push([p.items.length, p.complete]));
+    expect(parts).toEqual([
+      [100, false],
+      [400, false],
+      [1600, false],
+    ]);
+    expect(got?.complete).toBe(true);
+  });
+
+  it('says that a list is not whole when a later page fails or the pages run out', async () => {
+    const failed = await readFinished(pages(500, 200), {}, new AbortController().signal);
+    expect([failed?.items.length, failed?.total, failed?.complete]).toEqual([200, 500, false]);
+    const stopped = await readFinished(pages(500), {}, new AbortController().signal, 1);
+    expect([stopped?.items.length, stopped?.complete]).toEqual([100, false]);
+  });
 });

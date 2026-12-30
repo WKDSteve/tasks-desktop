@@ -161,4 +161,148 @@ describe('TimelineView, actual', () => {
     root.querySelector<HTMLElement>('[data-actual="pub/fixed"]')!.click();
     await vi.waitFor(() => expect(m.app.finishedPeek?.id).toBe('pub/fixed'));
   });
+
+  /** `n` finished tasks, the newest first, one a day apart in fours; read as pages of 100, each behind a gate of its own. */
+  function many(n: number): { items: FinishedItem[]; gates: (() => void)[]; doc: (q: FinishedQuery) => Promise<unknown>; fail: { at: number } } {
+    const items = Array.from({ length: n }, (_, i): FinishedItem => {
+      const at = (back: number): string => new Date(Date.UTC(2026, 10, 18 - back)).toISOString().slice(0, 10);
+      const done = at(Math.floor(i / 40));
+      return { id: `pub/n${i}`, area: 'pub', slug: `n${i}`, title: `N ${i}`, kind: 'task', created: at(Math.floor(i / 40) + 3), done, tags: [], file: `pub/Backlog/TASKS/${done}_n${i}.md` };
+    });
+    const gates: (() => void)[] = [];
+    const fail = { at: -1 };
+    const doc = async (q: FinishedQuery): Promise<unknown> => {
+      const offset = q.offset ?? 0;
+      await new Promise<void>((go) => gates.push(go));
+      if (offset === fail.at) throw new Error('gone');
+      const page = items.slice(offset, offset + 100);
+      return { ...finishedFor({}, page), total: items.length, offset, ...(offset + 100 < items.length ? { next_offset: offset + 100 } : {}) };
+    };
+    return { items, gates, doc, fail };
+  }
+  async function showMany(n: number): Promise<{ m: Made; root: HTMLElement; list: ReturnType<typeof many> }> {
+    const list = many(n);
+    const { m, root } = await showActual();
+    // another area is another question: it is asked anew, page by page
+    m.hub.finishedDoc = list.doc;
+    m.hub.finishedQueries.length = 0;
+    const span = root.querySelector<HTMLSelectElement>('[data-timeline-actual-span]')!;
+    for (const value of ['open', 'finished']) {
+      span.value = value;
+      span.dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+    return { m, root, list };
+  }
+  async function pass(list: ReturnType<typeof many>, times = 1): Promise<void> {
+    for (let i = 0; i < times; i += 1) {
+      list.gates.shift()?.();
+      await settle();
+    }
+  }
+  const status = (root: HTMLElement): string => root.querySelector('[data-timeline-actual-status]')!.textContent!;
+
+  it('shows the newest finished tasks after the first page and all of a year with more than 3000 at the end', async () => {
+    const { root, list } = await showMany(3055);
+    expect(status(root)).toContain('0 Tasks');
+    await pass(list);
+    expect(status(root)).toMatch(/100 Tasks.*lese/s);
+    // while pages are read nothing is said to be missing
+    expect(root.querySelector('[data-timeline-actual-cut]')).toBeNull();
+    await pass(list, 30);
+    expect(status(root)).toContain('3055 Tasks');
+    expect(status(root)).not.toContain('lese');
+    expect(root.querySelector('[data-timeline-actual-cut]')).toBeNull();
+    expect(list.gates).toHaveLength(0);
+  });
+
+  it('draws of a long list the rows in sight only, each at its place, and the keys reach both ends', async () => {
+    const { root, list } = await showMany(1000);
+    await pass(list, 10);
+    expect(names(root).length).toBeLessThan(150);
+    const place = (id: string): string => root.querySelector<HTMLElement>(`[data-actual="${id}"]`)!.closest<HTMLElement>('.row')!.style.top;
+    // the head of the group is the first row, the earliest made comes after it
+    const first = names(root)[0]!;
+    expect(place(first)).toBe('30px');
+    root.querySelector<HTMLElement>(`[data-actual="${first}"]`)!.focus();
+    press(document.activeElement!, 'End');
+    await settle();
+    expect((document.activeElement as HTMLElement).closest<HTMLElement>('.row')!.style.top).toBe('30000px');
+    press(document.activeElement!, 'Home');
+    await settle();
+    expect((document.activeElement as HTMLElement).dataset.actual).toBe(first);
+    const box = root.querySelector<HTMLElement>('.scroll')!;
+    box.scrollTop = 15000;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(root.querySelector<HTMLElement>('.row[style*="top: 15000px"]')).not.toBeNull();
+    // the one the keys stand on stays, wherever the list is
+    expect((document.activeElement as HTMLElement).dataset.actual).toBe(first);
+  });
+
+  it('keeps what is looked at in its place when older tasks come in above it', async () => {
+    const { root, list } = await showMany(1000);
+    await pass(list);
+    const box = root.querySelector<HTMLElement>('.scroll')!;
+    box.scrollTop = 1500;
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    const top = (): string => [...root.querySelectorAll<HTMLElement>('.rows > .row')].find((el) => el.style.top === `${box.scrollTop}px`)!.querySelector<HTMLElement>('[data-actual]')!.dataset.actual!;
+    const before = top();
+    await pass(list, 9);
+    expect(status(root)).toContain('1000 Tasks');
+    expect(box.scrollTop).toBeGreaterThan(1500);
+    box.dispatchEvent(new Event('scroll'));
+    await settle();
+    expect(top()).toBe(before);
+  });
+
+  it('reads on when the Backlog changes meanwhile, then once more, and keeps the whole list until the new one is whole', async () => {
+    const { m, root, list } = await showMany(250);
+    const asked = (): (number | undefined)[] => m.hub.finishedQueries.map((q) => q.offset);
+    await pass(list);
+    m.app.finishedTick += 1;
+    await settle();
+    m.app.finishedTick += 1;
+    await settle();
+    await pass(list, 2);
+    expect(status(root)).toContain('250 Tasks');
+    // the pages of the first reading, none asked twice, then the first page of one more
+    expect(asked()).toEqual([0, 100, 200, 0]);
+    await pass(list);
+    expect(status(root)).toContain('250 Tasks');
+    // one that breaks off takes nothing away
+    list.fail.at = 100;
+    await pass(list);
+    expect(status(root)).toContain('250 Tasks');
+    expect(status(root)).not.toContain('lese');
+    expect(root.querySelector('[data-timeline-actual-cut]')).toBeNull();
+  });
+
+  it('reads nothing again when an open task changes', async () => {
+    const { m, list } = await showMany(150);
+    await pass(list, 2);
+    const asked = m.hub.finishedQueries.length;
+    m.app.snapshot = { ...m.app.snapshot!, rev: 'another' };
+    await settle();
+    expect(m.hub.finishedQueries).toHaveLength(asked);
+  });
+
+  it('names the day before which tasks are missing when a page cannot be read', async () => {
+    const { root, list } = await showMany(500);
+    list.fail.at = 200;
+    await pass(list, 3);
+    // 200 read, forty a day from the 18th back: the last one is of the 14th
+    expect(root.querySelector('[data-timeline-actual-cut]')?.textContent).toMatch(/14\..*200 von 500/);
+  });
+
+  it('draws a task that was finished twice as two bars', async () => {
+    const { m, root } = await showActual();
+    const twice = [FINISHED[0]!, { ...FINISHED[0]!, done: '2026-11-12', file: 'pub/Backlog/TASKS/2026-11-12_fixed.md' }];
+    m.hub.finishedDoc = (query: FinishedQuery) => finishedFor(query, twice);
+    m.app.finishedTick += 1;
+    await settle();
+    expect(names(root)).toEqual(['pub/fixed', 'pub/fixed', 'pub/late']);
+    expect(root.querySelectorAll('[data-actual][tabindex="0"]')).toHaveLength(1);
+  });
 });
