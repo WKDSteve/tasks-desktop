@@ -2265,6 +2265,8 @@ export const OPS_ALLOWED = [
   'time_remove',
   'time_log',
   'time_import',
+  // an attachment taken off a calendar entry (`time_attach` adds one, but through `upload`, like a task's attachment)
+  'time_detach',
   // their types and categories of the vault itself (`time-types.json`)
   'time_type_set',
   'time_type_remove',
