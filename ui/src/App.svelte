@@ -242,7 +242,7 @@
       return;
     }
     // With the single keys off too: closing is no shortcut.
-    if (!app.shortcuts && event.key === 'Escape' && app.taskDocked && !event.defaultPrevented && !typing(event.target)) app.closePeek();
+    if (!app.shortcuts && event.key === 'Escape' && app.taskDocked && !app.docFloats && !event.defaultPrevented && !typing(event.target)) app.closePeek();
     if (!app.shortcuts || app.phase !== 'ready') return;
     // A key an element of the page already took (the Escape that closed a popup) is not also a key of the page.
     if (event.defaultPrevented) return;
@@ -272,7 +272,7 @@
     // the view do not reach what is hidden behind them (a focus that fell out of the float onto the page would move the
     // list under it, or write a field of the inbox).
     // A panel that lies over the view hides it too.
-    const view = alone || app.taskFloatOpen || shell.drawer !== null ? null : app.view;
+    const view = alone || app.taskFloatOpen || app.docFloats || shell.drawer !== null ? null : app.view;
     // The board: Shift with j, k, h or l writes (reorder inside the group, set the status). The letter's case is not
     // trusted: CapsLock turns a plain j into 'J'.
     if (view === 'board' && event.shiftKey && /^[jkhl]$/i.test(event.key)) {
@@ -366,8 +366,9 @@
         }
         break;
       case 'Escape':
-        // The float of a task closes itself (the dialog takes its Escape); the selection and the marks behind it stay.
-        if (app.taskFloatOpen) break;
+        // The float of a task or of a document closes itself (the dialog takes its Escape); the selection and the marks
+        // behind it stay.
+        if (app.taskFloatOpen || app.docFloats) break;
         // In the list the marks go first; elsewhere there are none to see. A window of one task lets go of it and shows
         // its view.
         if (app.marking && app.marks.length > 0) app.clearMarks();

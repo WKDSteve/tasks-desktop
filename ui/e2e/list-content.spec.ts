@@ -165,6 +165,29 @@ test('a path is read in a float and goes back, with what was entered in it', asy
   expect(await violations(page)).toEqual([]);
 });
 
+test('Escape closes the float of a document alone: the task chosen behind it stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1100, height: 800 });
+  await open(page, `paths&open=${encodeURIComponent(`lib.nvim/${NAMES.task}`)}`);
+  await page.locator(`[data-path$="${NAMES.path}"]`).click();
+  await expect(page).toHaveURL(/open=/);
+  await page.locator('[data-document-float]').click();
+  const float = page.locator('[data-document-dialog]');
+  await expect(float).toBeVisible();
+  // The focus fell out of the float, as when the element it was on goes (a reference followed in a report): the key
+  // comes from the page then, not from the dialog.
+  await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+  expect(await page.evaluate(() => document.activeElement?.tagName)).toBe('BODY');
+  await page.keyboard.press('Escape');
+  await expect(float).toBeHidden();
+  await expect(page.locator('[data-document-float]')).toBeFocused();
+  // The address follows the page a moment later: seen again after it had the time to change.
+  await page.waitForTimeout(500);
+  await expect(page).toHaveURL(/open=/);
+  // Without a float the key lets go of the task, as before.
+  await page.keyboard.press('Escape');
+  await expect(page).not.toHaveURL(/open=/);
+});
+
 test('a report in its float: the contents and the search bring their place into view there', async ({ page }) => {
   await page.setViewportSize({ width: 1100, height: 800 });
   await open(page, 'reports');
