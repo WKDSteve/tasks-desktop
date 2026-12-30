@@ -3,7 +3,7 @@
 --   testing sheets step project-tree --headed
 -- A project opens and closes by its arrow and by the keys (Right opens and then goes to the first child, Left closes,
 -- Home and End go to the ends), "Open all" and "Close all" do it for the whole tree, and a name leads to its page: a
--- task to its float, a plan to the plan view (and the way back of the browser to the tree), a project to its page. The steps go by roles, data attributes and the
+-- task to its detail, a plan to the plan view (and the way back of the browser to the tree), a project to its page. The steps go by roles, data attributes and the
 -- address, not by words: the page speaks the language of the browser. The rows are ui/src/lib/projectTree.test.ts,
 -- the keys ui/src/lib/treeKeys.test.ts, the tree in a DOM ui/src/views/ProjectTree.dom.test.ts. Whether the tree
 -- reads well with the real projects stays in the hand run
@@ -95,13 +95,13 @@ add(steps, {
   { shot = "open" },
   { click = "[role=tree] li[data-row=task] [role=treeitem]", note = "the name of a task" },
   {
-    wait = "document.querySelector('dialog[open]') !== null",
+    wait = "document.querySelector('[data-task-detail]') !== null",
     timeout = 5000,
-    note = "the task in its float, the tree stays behind it",
+    note = "the task beside the tree, which stays as it is",
   },
   { expect = rows("plan") .. " === 3", note = "the tree is as it was" },
-  { press = "Escape", note = "the float closed" },
-  { wait = "document.querySelector('dialog[open]') === null" },
+  { press = "Escape", note = "the task closed" },
+  { wait = "document.querySelector('[data-task-detail]') === null" },
   { click = "[role=tree] li[data-row=plan] [role=treeitem]", note = "the name of a plan" },
   {
     wait = "location.hash.includes('view=plan')"

@@ -153,6 +153,10 @@ for (const [name, width] of [['medium', 900], ['narrow', 375]] as const) {
     // The content behind it is inert, with its landmark and its heading: these two rules do not know that.
     await expectAccessible(page, `a task as a drawer, ${name}`, ['landmark-one-main', 'page-has-heading-one']);
     await page.screenshot({ path: test.info().outputPath(`drawer-${name}.png`) });
+    // The keys of the list do not reach what lies behind it.
+    await page.keyboard.press('j');
+    await expect(row(page, 1)).toHaveAttribute('aria-current', 'true');
+    await expect(panel(page).getByRole('heading', { name: 'E2e tp 1', level: 2 })).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(panel(page)).toHaveCount(0);
     await expect.poll(() => page.evaluate(() => document.activeElement?.closest('main') !== null)).toBe(true);
