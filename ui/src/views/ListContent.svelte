@@ -287,7 +287,6 @@
     flex: 1;
     min-block-size: 0;
     overflow: auto;
-    overscroll-behavior: contain;
     /* the rim is the room of the focus ring, which the box would cut */
     padding: 3px;
   }
