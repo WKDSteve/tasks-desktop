@@ -10,7 +10,9 @@
   import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
   import type { RefInline } from 'appkit-ui/markdown';
   import type { App } from '../lib/app.svelte';
-  import type { PathDocument, Paths, TimeEntryItem } from '../lib/contract';
+  import type { PathDocument, Paths, TimeAsset, TimeEntryItem } from '../lib/contract';
+  import { kindOfFile, type AssetKind } from '../lib/capture';
+  import { timeAttachTexts, type TimeAttachKey } from '../lib/timeAttachTexts';
   import { areaLabel } from '../lib/filter';
   import { floating } from '../lib/floating';
   import { growField } from '../lib/growField';
@@ -39,6 +41,7 @@
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
+  const ta = (key: TimeAttachKey, params: Record<string, string | number> = {}) => timeAttachTexts.text(app.lang, key, params);
 
   let dialog: HTMLDialogElement | undefined = $state();
   let form = $state<TimeEntryForm | null>(null);
@@ -320,6 +323,66 @@
     busy = false;
     if (done) app.closeTimeEntry();
   }
+
+  // Attachments of an existing entry (capability `time_assets`): the engine binds them to the entry's stable key, so
+  // they survive a move or an import. A new entry has no id yet; files are attached once it is saved (`time_attach`
+  // through the upload route, `time_detach` to take one off). The phone has none of this (PC only).
+  const canAttach = $derived(app.can('time_assets'));
+  const canAddAttachment = $derived(canAttach && entry !== null && editable && app.can('time_attach'));
+  const canRemoveAttachment = $derived(canAttach && entry !== null && editable && app.can('time_detach'));
+  let liveAssets = $state<TimeAsset[]>([]);
+  let dragOver = $state(false);
+  let fileInput = $state<HTMLInputElement | undefined>();
+  $effect(() => {
+    // the entry the dialog shows changed: start the list from what the read gave
+    liveAssets = entry?.assets ? [...entry.assets] : [];
+  });
+  async function refreshAssets(): Promise<void> {
+    if (entry === null || form === null) return;
+    const read = await (study
+      ? app.studyEntriesIn(form.date, form.date)
+      : app.timeEntriesIn(form.date, form.date)
+    ).catch(() => null);
+    if (read === null) return;
+    const now = read.items.find((e) => e.id === entry.id);
+    liveAssets = now?.assets ? [...now.assets] : [];
+  }
+  async function attachFiles(files: readonly File[], pasted: boolean): Promise<void> {
+    if (entry === null || !canAddAttachment) return;
+    for (const file of files) {
+      // A pasted picture is a screenshot; a chosen or dropped file takes the folder of its type (the engine's default
+      // is `screenshot` when none fits).
+      const kind: AssetKind | undefined = pasted ? 'screenshot' : kindOfFile(file);
+      await app.attachFileAsset(entry.id, file, kind);
+    }
+    await refreshAssets();
+  }
+  function onPick(e: Event): void {
+    const input = e.currentTarget as HTMLInputElement;
+    const files = input.files ? [...input.files] : [];
+    input.value = '';
+    if (files.length > 0) void attachFiles(files, false);
+  }
+  function onDrop(e: DragEvent): void {
+    e.preventDefault();
+    dragOver = false;
+    const files = e.dataTransfer?.files ? [...e.dataTransfer.files] : [];
+    if (files.length > 0) void attachFiles(files, false);
+  }
+  function onPaste(e: ClipboardEvent): void {
+    // A screenshot pasted anywhere in the dialog; text pasted into the note is left to the field.
+    const images = e.clipboardData?.files ? [...e.clipboardData.files].filter((f) => f.type.startsWith('image/')) : [];
+    if (images.length > 0 && canAddAttachment) {
+      e.preventDefault();
+      void attachFiles(images, true);
+    }
+  }
+  async function removeAsset(asset: TimeAsset): Promise<void> {
+    if (entry === null || !canRemoveAttachment) return;
+    await app.write([{ op: 'time_detach', id: entry.id, name: asset.name, kind: asset.kind }], { undoable: false });
+    await refreshAssets();
+  }
+  const assetKindLabel = (kind: TimeAsset['kind']): string => ta(`time.attach.kind.${kind}` as TimeAttachKey);
 </script>
 
 <dialog
@@ -329,6 +392,7 @@
   use:closeOnBackdrop={{ closeable: () => !busy }}
   aria-labelledby="time-entry-title"
   onclose={() => app.closeTimeEntry()}
+  onpaste={onPaste}
   data-time-dialog
 >
   {#if form}
@@ -590,6 +654,38 @@
           </div>
         {/if}
       </fieldset>
+      {#if canAttach}
+        <fieldset class="attachments" data-time-attachments>
+          <span class="legend">{ta('time.attach.heading')}</span>
+          {#if entry === null}
+            <p class="note" data-time-attach-save-first>{ta('time.attach.save_first')}</p>
+          {:else}
+            {#if liveAssets.length === 0}
+              <p class="note" data-time-attach-none>{ta('time.attach.none')}</p>
+            {:else}
+              <ul class="assets" data-time-attach-list>
+                {#each liveAssets as asset (asset.kind + '/' + asset.name)}
+                  <li>
+                    <span class="kind">{assetKindLabel(asset.kind)}</span>
+                    <span class="name">{asset.name}</span>
+                    {#if canRemoveAttachment}
+                      <button type="button" class="link danger" onclick={() => void removeAsset(asset)} aria-label={ta('time.attach.remove_one', { name: asset.name })} data-time-attach-remove>{ta('time.attach.remove')}</button>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+            {#if canAddAttachment}
+              <!-- svelte-ignore a11y_no_static_element_interactions -->
+              <div class="dropzone" class:over={dragOver} ondragover={(e) => { e.preventDefault(); dragOver = true; }} ondragleave={() => (dragOver = false)} ondrop={onDrop}>
+                <button type="button" onclick={() => fileInput?.click()} disabled={app.uploading !== null} data-time-attach-add>{ta('time.attach.add')}</button>
+                <p class="hint">{app.uploading === entry?.id ? ta('time.attach.busy') : ta('time.attach.hint')}</p>
+                <input bind:this={fileInput} type="file" multiple hidden onchange={onPick} data-time-attach-input />
+              </div>
+            {/if}
+          {/if}
+        </fieldset>
+      {/if}
       {#if leavingTo !== null}
         {@const target = leavingTo}
         <LeaveAsk confirm={t('leave.confirm')} discard={t('leave.discard')} keep={t('leave.keep')} ondiscard={() => goTo(target)} onkeep={() => (leavingTo = null)} />
@@ -722,6 +818,57 @@
   /* the space of the message stays, so no button moves under the pointer */
   .bad.hidden {
     visibility: hidden;
+  }
+  .attachments {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+  .attachments .legend {
+    font-weight: 600;
+  }
+  .assets {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+  .assets li {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .assets .kind {
+    color: var(--muted);
+    font-size: 0.85em;
+    min-width: 5rem;
+  }
+  .assets .name {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .assets .link.danger {
+    color: var(--bad);
+  }
+  .dropzone {
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.5rem;
+    border: 1px dashed var(--border);
+    border-radius: var(--radius);
+  }
+  .dropzone.over {
+    border-color: var(--line);
+    background: var(--surface-2);
+  }
+  .dropzone .hint {
+    color: var(--muted);
+    margin: 0;
+    font-size: 0.9em;
   }
   .note {
     color: var(--muted);
