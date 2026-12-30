@@ -1,6 +1,6 @@
 <script lang="ts">
   import { contextTarget } from 'appkit-ui/contextmenu';
-  import { selectionTarget, taskTarget } from '../lib/context';
+  import { taskTarget } from '../lib/context';
   // The plan, read only: what can be worked on at once (a stage), what holds
   // the rest up (the critical path) and what the plan warns about.
   import type { App } from '../lib/app.svelte';
@@ -38,11 +38,6 @@
   import { contributions } from '../lib/touches';
 
   let { app }: { app: App } = $props();
-  /** What the choice of the plan is for the context menu: the plan, opened as a view. */
-  function planTarget() {
-    const plan = plans.find((p) => p.id === planId);
-    return plan ? selectionTarget(plan.title, { plans: [plan.id] }) : undefined;
-  }
   const t = (key: Key, params: Record<string, string | number> = {}) =>
     translate(app.lang, key, params);
 
@@ -141,10 +136,7 @@
   }
   let contributionsEl: HTMLElement | undefined = $state();
 
-  const narrowed = $derived(warningsOf(snapshot?.plan, app.tasks, planId === '' ? null : planId));
-  const warnings = $derived(narrowed.warnings);
-  const cycles = $derived(narrowed.cycles);
-  const sameFile = $derived(narrowed.conflict_groups);
+  const cycles = $derived(warningsOf(snapshot?.plan, app.tasks, planId === '' ? null : planId).cycles);
 </script>
 
 <div class="plan">
@@ -155,8 +147,14 @@
       <button type="button" class="link" onclick={() => app.openProject(planProject.id)}>{markHidden(planProject.title)}</button>
       <span aria-hidden="true">›</span>
       {#if currentPlan}<ItemIcon {app} shown={shownIcon({ kind: 'plan', id: currentPlan.id, icon: currentPlan.icon })} />{/if}
-      <span aria-current="page">{markHidden(currentPlan?.title ?? planId)}</span>
+      <span aria-current="page" data-plan-shown={planId}>{markHidden(currentPlan?.title ?? planId)}</span>
     </nav>
+  {:else if currentPlan}
+    <!-- Which plan it is stands in the side bar, which may be folded away: so it stands here too. -->
+    <p class="trail">
+      <ItemIcon {app} shown={shownIcon({ kind: 'plan', id: currentPlan.id, icon: currentPlan.icon })} />
+      <strong data-plan-shown={planId}>{markHidden(currentPlan.title)}</strong>
+    </p>
   {/if}
   {#if currentPlan?.cover && currentPlan.folder}
     <ItemCover {app} kind="plan" id={currentPlan.id} file={currentPlan.cover} title={currentPlan.title} />
@@ -196,38 +194,6 @@
             }
           }}
         />
-        {#if plans.length > 0}
-          <label
-            class="plan-select"
-            data-hint={t('hint.ui.plan.select')}
-            use:contextTarget={planTarget()}
-          >
-            <span>{t('plan.which')}</span>
-            <select
-              value={app.planChoice}
-              onchange={(e) => {
-                app.planChoice = e.currentTarget.value;
-                app.projectChoice = '';
-              }}
-            >
-              <option value="">{t('plan.all')}</option>
-              {#each plans as p (p.id)}
-                <option value={p.id}>{markHidden(p.title)}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
-        {#if projects.length > 0}
-          <label class="project-select" data-hint={t('hint.ui.project.select')}>
-            <span>{t('project.which')}</span>
-            <select value="" onchange={(e) => app.openProject(e.currentTarget.value)}>
-              <option value="">{t('project.none')}</option>
-              {#each projects as p (p.id)}
-                <option value={p.id}>{markHidden(p.title)}</option>
-              {/each}
-            </select>
-          </label>
-        {/if}
         <ViewOptions {app}>
           <div class="display" role="group" aria-label={t('plan.display')}>
             {#each ['stages', 'graph', 'compare'] as const as display (display)}
@@ -343,38 +309,6 @@
       </section>
     {/if}
 
-    {#if warnings.length > 0 || cycles.length > 0 || sameFile.length > 0}
-      <!-- Folded when the page opens: the warnings are there to look at, not to stand over the plan. -->
-      <div class="card warn-tile">
-      <details class="warn" aria-label={t('plan.warnings')}>
-        <summary class="headline">
-          <h2 class="eyebrow">
-            {t('plan.warnings')} ({warnings.length + cycles.length + sameFile.length})
-          </h2>
-        </summary>
-        <ul class="plain">
-          {#each cycles as cycle, i (i)}
-            <li>{t('plan.cycle')}: <code translate="no">{markHidden(cycle.join(' → '))}</code></li>
-          {/each}
-          {#each sameFile as group, i (i)}
-            <li>
-              <code translate="no">{markHidden(group.file)}</code>
-              {t('plan.same_file_named', { stage: group.stage })}
-              {markHidden(group.ids.join(', '))}
-              <Info hint={t('hint.same_file')} label={t('hint.about', { what: t('plan.same_file_what') })} />
-            </li>
-          {/each}
-          {#each warnings as w, i (i)}
-            <li><code translate="no">{markHidden(w.code)}</code> {markHidden(w.msg)}</li>
-          {/each}
-        </ul>
-      </details>
-      <!-- Beside the folding part, not in its head (a button in a summary is a nested control): drawn at the head, so
-           that it shows folded too. -->
-      <span class="about"><Info hint={t('hint.warnings')} label={t('hint.about', { what: t('plan.warnings') })} /></span>
-      </div>
-    {/if}
-
     <GraphPanel {app} />
 
     <PlanFinished {app} {planId} />
@@ -479,6 +413,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 0.4rem;
+    margin: 0;
     font-size: 0.9rem;
   }
   .trail [aria-current] {
@@ -493,36 +428,6 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     padding: 0.9rem 1rem;
-  }
-  .card.warn-tile {
-    position: relative;
-    border-color: var(--warn);
-  }
-  /* A summary laid out as flex loses the browser's triangle: the page draws its own. */
-  details.warn > summary {
-    cursor: pointer;
-    margin-bottom: 0;
-    list-style: none;
-  }
-  details.warn > summary::-webkit-details-marker {
-    display: none;
-  }
-  details.warn > summary::before {
-    content: '▸';
-    color: var(--muted);
-  }
-  details.warn[open] > summary::before {
-    content: '▾';
-  }
-  details.warn[open] > summary {
-    margin-bottom: 0.5em;
-  }
-  .about {
-    position: absolute;
-    top: 0.9rem;
-    right: 1rem;
-    display: inline-flex;
-    align-items: center;
   }
   /* The plan and its button are one row: the label belongs to the choice, the button comes after it. */
   .toolbar {
@@ -616,26 +521,6 @@
   }
   .link-chip:disabled {
     cursor: default;
-  }
-  .plan-select,
-  .project-select {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    min-width: 0;
-    max-width: 100%;
-    font-size: 1rem;
-    color: var(--muted);
-  }
-  .plan-select select,
-  .project-select select {
-    min-width: 0;
-    max-width: 100%;
-    background: var(--surface-2);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    padding: 0.25rem 0.5rem;
   }
   .eyebrow {
     font-size: 0.8rem;

@@ -6,6 +6,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
 import { OPEN_TASK } from './open-task';
+import { openSide } from './menu';
 
 // A board drawn on the page's own surface for a plan or a task (through its attach bar) is an asset of its folder: the
 // plan view and the detail of the task list it, ✎ opens it on the surface again with its strokes, and closing saves it
@@ -84,9 +85,9 @@ test('a board of a plan opens again from the plan view and is saved on the versi
     await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
     await page.goto('/#view=plan');
     await expect(page.getByRole('menubar')).toBeVisible();
-    const select = page.locator('label.plan-select select');
-    await expect(select.locator('option', { hasText: 'Board reopen e2e p001' })).toHaveCount(1, { timeout: WRITE_BUDGET });
-    await select.selectOption({ label: 'Board reopen e2e p001' });
+    const row = (await openSide(page, 'plans')).getByRole('button', { name: 'Board reopen e2e p001', exact: true });
+    await expect(row).toHaveCount(1, { timeout: WRITE_BUDGET });
+    await row.click();
 
     const files = page.getByRole('region', { name: 'Links and attachments' });
     await files.getByText(/^Edit links, attachments \(\d+\)$/).click({ timeout: WRITE_BUDGET });

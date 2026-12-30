@@ -533,7 +533,6 @@ const viewsDe: Record<ViewKey, string> = {
   'plan.estimate_what': 'Schätzung',
   'plan.same_file_what': 'Dieselbe Datei',
   'mark.questions': '{n} offene Fragen',
-  'plan.which': 'Plan',
   'plan.all': 'Alle Tasks',
   'plan.estimate': 'Geschätzte Tasks: {n} von {total}. Aufwand in Tagen: {days}',
   'plan.critical': 'Kritischer Pfad',

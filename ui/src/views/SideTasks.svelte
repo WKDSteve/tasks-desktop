@@ -10,13 +10,10 @@
   import { DRAFT_ID } from '../lib/state/views.svelte';
   import CheckRows from './CheckRows.svelte';
   import SavedFilters from './SavedFilters.svelte';
+  import SideRows from './SideRows.svelte';
 
   // `onopened`: a view was opened from here (a side bar that lies over the page goes away then).
   let { app, section, onopened }: { app: App; section: SideId; onopened?: () => void } = $props();
-  const open = (show: () => void): void => {
-    show();
-    onopened?.();
-  };
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   const views = $derived(app.viewsState);
@@ -39,22 +36,20 @@
   {:else if views.doc !== null && views.list.length === 0 && !views.draft}
     <p class="note">{t('views.none_yet')}</p>
   {/if}
-  <ul aria-label={t('views.bar')}>
-    {#if views.draft}
-      <li>
-        <button type="button" aria-current={shownView === DRAFT_ID ? 'true' : undefined} onclick={() => open(() => app.setView('views'))}
-          >{t('views.draft_option', { name: views.draft.title })}</button
-        >
-      </li>
-    {/if}
-    {#each views.list as view (view.id)}
-      <li>
-        <button type="button" title={view.id} data-side-view={view.id} aria-current={shownView === view.id ? 'true' : undefined} onclick={() => open(() => app.openView(view.id))}
-          >{view.title}</button
-        >
-      </li>
-    {/each}
-  </ul>
+  <SideRows
+    {app}
+    label={t('views.bar')}
+    rows={[
+      ...(views.draft ? [{ id: DRAFT_ID, title: t('views.draft_option', { name: views.draft.title }) }] : []),
+      ...views.list.map((view) => ({ id: view.id, title: view.title })),
+    ]}
+    current={shownView}
+    onpick={(id) => {
+      if (id === DRAFT_ID) app.setView('views');
+      else app.openView(id);
+      onopened?.();
+    }}
+  />
 {:else if section === 'filters'}
   <SavedFilters {app} rows />
 {:else if section === 'areas'}
@@ -94,35 +89,5 @@
     margin: 0.1rem 0.6rem 0.5rem;
     color: var(--muted);
     font-size: 0.85rem;
-  }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0 0 0.5rem;
-  }
-  button {
-    inline-size: 100%;
-    min-block-size: 1.75rem;
-    padding: 0.2rem 0.6rem;
-    border: 0;
-    border-radius: var(--radius);
-    background: none;
-    color: var(--text);
-    font: inherit;
-    text-align: start;
-    overflow-wrap: anywhere;
-    cursor: pointer;
-  }
-  button:hover {
-    background: var(--surface-2);
-  }
-  button[aria-current] {
-    background: var(--accent-soft);
-    font-weight: 600;
-  }
-  @media (pointer: coarse) {
-    button {
-      min-block-size: 2.75rem;
-    }
   }
 </style>

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The side bar of the area Tasks in the whole page: open at first where the table of the views says so, its sections
+// The side bar of the areas Tasks and Plan in the whole page: open at first where the table of the views says so, its sections
 // with what they hold, one filter for the bar and the page, and no section without anything to show.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -10,6 +10,7 @@ import { make, snapshot } from './lib/appDouble';
 import { task } from './lib/fixtures';
 // The page loads these parts on demand. Read here, their compile is no part of a test's time.
 import './views/ListView.svelte';
+import './views/SidePlan.svelte';
 import './views/SideTasks.svelte';
 
 let page: ReturnType<typeof mount> | undefined;
@@ -85,4 +86,30 @@ it('leaves the saved views out when the engine has none', async () => {
 it('leaves the tags out while no task has one', async () => {
   await start('list', ['finished'], []);
   expect(sections().map((s) => s.dataset['section'])).toEqual(['filters', 'areas']);
+});
+
+it('beside the plan: the plans with every task first, the projects, and the warnings counted in the head', async () => {
+  const { app } = await start('plan');
+  // Neither plans nor projects nor a warning in this vault: no section, so no side bar.
+  expect(sections()).toEqual([]);
+  const plan = { id: 'pub/app', title: 'The app', areas: ['pub'], phase_order: [], valid: true, etag: 'e' };
+  app.snapshot = {
+    ...app.snapshot!,
+    plans: [plan],
+    projects: [{ ...plan, id: 'pub/big', title: 'The big one' }],
+    plan: { ...app.snapshot!.plan, cycles: [['pub/alpha', 'lib/beta']], conflict_groups: [], warnings: [] },
+  } as unknown as NonNullable<typeof app.snapshot>;
+  flushSync();
+  expect(sections().map((s) => s.dataset['section'])).toEqual(['plans', 'projects', 'warnings']);
+  expect(section('warnings').open).toBe(false);
+  expect(section('warnings').querySelector('summary')!.textContent).toContain('1');
+  await vi.waitFor(() => {
+    flushSync();
+    expect(section('plans').querySelectorAll('button').length).toBe(2);
+  });
+  section('plans').querySelector<HTMLButtonElement>('[data-side-row="pub/app"]')!.click();
+  flushSync();
+  expect([app.view, app.planChoice]).toEqual(['plan', 'pub/app']);
+  // The cycle is none of the tasks of this plan.
+  expect(sections().map((s) => s.dataset['section'])).toEqual(['plans', 'projects']);
 });

@@ -92,8 +92,7 @@ describe('PlanView, the chosen plan', () => {
     await settle();
     expect(m.app.cachedAt).toBeNull();
     expect(m.app.planChoice).toBe('pub/app');
-    const select = page.querySelector<HTMLSelectElement>('label.plan-select select');
-    expect(select?.value).toBe('pub/app');
+    expect(page.querySelector('[data-plan-shown]')?.textContent).toBe('Plan pub/app');
   });
 
   it('drops a plan that the vault, read as it is now, does not have', async () => {
@@ -104,7 +103,7 @@ describe('PlanView, the chosen plan', () => {
     const page = show(m);
     await settle();
     expect(m.app.planChoice).toBe('');
-    expect(page.querySelector<HTMLSelectElement>('label.plan-select select')?.value).toBe('');
+    expect(page.querySelector('[data-plan-shown]')).toBeNull();
 
     // A plan that is there stays chosen; when a later read of the vault has lost it, it goes.
     m.app.planChoice = 'pub/other';

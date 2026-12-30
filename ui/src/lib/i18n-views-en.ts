@@ -533,7 +533,6 @@ const viewsEn = {
   'plan.estimate_what': 'Estimate',
   'plan.same_file_what': 'Same file',
   'mark.questions': '{n} open questions',
-  'plan.which': 'Plan',
   'plan.all': 'Every task',
   'plan.estimate': 'Tasks estimated: {n} of {total}. Effort in days: {days}',
   'plan.critical': 'Critical path',

@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { expectOrder, openSide, sideSection, tickAreas, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
+import { choosePlan, chooseProject, expectPlan, planRow, expectOrder, openSide, sideSection, tickAreas, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -625,11 +625,11 @@ test('the context menu opens a selection as a view to try: by key from a row, Es
   await gone;
   await expect.poll(files, { timeout: WRITE_BUDGET }).toBe(before);
 
-  // The plan chosen in the Plan view: the menu opens on the choice, Tab closes it and goes on from the choice, Escape
-  // gives the focus back to the choice (not to the label around it).
+  // A plan in the side bar: the menu opens on its row, Tab closes it and goes on from the row, Escape
+  // gives the focus back to it.
   await chooseView(page, 'Plan');
-  const choice = page.getByRole('combobox', { name: 'Plan' });
-  await choice.selectOption({ index: 1 });
+  const choice = sideSection(page, 'plans').locator('[data-side-row]').nth(1);
+  await choice.click();
   await choice.focus();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
@@ -1409,9 +1409,7 @@ test('the plan as a graph: an arrow is taken away or turned hard or soft, by its
   try {
     await pair(page);
     await chooseView(page, 'Plan');
-    const select = page.getByRole('combobox', { name: 'Plan' });
-    await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
-    await select.selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     // A write of the graph: its answer, then the list read again (the graph is busy until then).
@@ -1490,9 +1488,7 @@ test('the plan as a graph: a task dropped on another joins them, so do l and the
   try {
     await pair(page);
     await chooseView(page, 'Plan');
-    const select = page.getByRole('combobox', { name: 'Plan' });
-    await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
-    await select.selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     const node = (n: string) => graph.locator(`[data-node="${id(n)}"]`);
@@ -1561,9 +1557,7 @@ test('the plan as a graph by phase: a row per phase, a drop on the free space of
   try {
     await pair(page);
     await chooseView(page, 'Plan');
-    const select = page.getByRole('combobox', { name: 'Plan' });
-    await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
-    await select.selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     const node = (n: string) => graph.locator(`[data-node="${id(n)}"]`);
@@ -1638,7 +1632,7 @@ test('the plan as a graph by phase: a row per phase, a drop on the free space of
     // The choice stays over a reload (the plan is chosen again: the page does not keep it).
     await page.reload();
     await chooseView(page, 'Plan');
-    await page.getByRole('combobox', { name: 'Plan' }).selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await expect(page.getByRole('group', { name: 'Rows by' }).getByRole('button', { name: 'Phase' })).toHaveAttribute('aria-pressed', 'true');
     await page.getByRole('group', { name: 'Rows by' }).getByRole('button', { name: 'Stage' }).click();
     expect(consoleProblems.get(page)).toEqual([]);
@@ -1664,9 +1658,7 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
   try {
     await pair(page);
     await chooseView(page, 'Plan');
-    const select = page.getByRole('combobox', { name: 'Plan' });
-    await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached();
-    await select.selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await showPlanAs(page, 'Graph');
     const graph = page.getByRole('region', { name: 'The plan as a graph' });
     // The three wait for nothing: one row (the first stage).
@@ -1706,7 +1698,7 @@ test('the plan as a graph: a task moves inside its row with Shift and a key or a
     // Kept for the plan over a reload.
     await page.reload();
     await chooseView(page, 'Plan');
-    await page.getByRole('combobox', { name: 'Plan' }).selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await expect.poll(order).toEqual([z, y, x]);
     await expectAccessible(page, 'the plan graph with an order of its own');
 
@@ -1943,20 +1935,14 @@ test('the warnings of the plan are folded when the page opens, and the stages fo
   await watchViolations(page);
   await pair(page);
   await chooseView(page, 'Plan');
-  // The warnings: their head with the count, the list only on a press.
-  const warnings = page.getByRole('group', { name: 'Warnings of the plan' });
-  await expect(warnings.locator('summary')).toHaveText(/Warnings of the plan \(\d+\)/);
-  const cycle = warnings.getByText('lib.nvim/cyc-a', { exact: false }).first();
-  await expect(cycle).toBeHidden();
-  // The explaining icon is there while the tile is folded, and it is a small round button, not the width of the tile.
-  const about = page.getByRole('button', { name: 'Explanation: Warnings of the plan' });
-  await expect(about).toBeVisible();
-  const folded = await about.boundingBox();
-  expect(folded!.width).toBeLessThan(40);
-  await warnings.locator('summary').click();
-  await expect(cycle).toBeVisible();
-  const unfolded = await about.boundingBox();
-  expect(unfolded!.width).toBeLessThan(40);
+  // The warnings, in the side bar: their head with the count, the list only on a press.
+  const warnings = sideSection(page, 'warnings');
+  await expect(warnings).not.toHaveAttribute('open', '');
+  await expect(warnings.locator('.kit-shell-count')).toHaveText(/^\d+$/);
+  await openSide(page, 'warnings');
+  await expect(warnings.getByText('lib.nvim/cyc-a', { exact: false }).first()).toBeVisible();
+  await expect(warnings.getByRole('button', { name: 'Explanation: Warnings of the plan' })).toBeVisible();
+  await expectAccessible(page, 'the plan with the side bar and its warnings open');
 
   const stages = page.getByRole('region', { name: 'Stages' });
   const first = stages.locator('.stage').first();
@@ -4397,7 +4383,7 @@ test('finished: a plan shows its finished tasks ticked when asked, and only thos
   await chooseView(page, 'Plan');
   // The whole vault is no plan: there is nothing to ask for.
   await expect(page.getByLabel('Show the finished tasks of this plan')).toHaveCount(0);
-  await page.getByRole('combobox', { name: 'Plan' }).selectOption('lib.nvim/the-plan');
+  await choosePlan(page, 'lib.nvim/the-plan');
   const box = page.getByLabel('Show the finished tasks of this plan');
   await expect(box).not.toBeChecked();
   await expect(page.getByText('Shipped bug')).toHaveCount(0);
@@ -4576,35 +4562,29 @@ test('explanations: every info button has a name of its own, and its text is not
   expect(described).not.toContain('hint-tip');
 });
 
-test('the plan header: the label belongs to the choice, and the button for a new plan is in the strip of the tabs, inside the window', async ({
+test('the plan header: the name of the chosen plan, no second choice beside the side bar, the button for a new plan in the strip of the tabs, inside the window', async ({
   page,
 }) => {
   await pair(page);
   await chooseView(page, 'Plan');
-  const label = page.locator('.plan-select > span');
-  const select = page.locator('.plan-select select');
+  await choosePlan(page, 'lib.nvim/the-plan');
+  await expect(page.locator('main').getByRole('combobox', { name: /^(Plan|Project)$/ })).toHaveCount(0);
+  const name = page.locator('[data-plan-shown]');
   const button = page.locator('[data-new-here="plan"]');
-  await expect(select).toBeVisible();
-  await expect(button).toBeVisible();
-
-  const box = async (l: Locator): Promise<{ x: number; y: number; width: number; height: number }> => {
-    const b = await l.boundingBox();
-    if (!b) throw new Error('not drawn');
-    return b;
-  };
   for (const width of [1280, 360]) {
     await page.setViewportSize({ width, height: 800 });
-    const [l, c, b] = [await box(label), await box(select), await box(button)];
-    // The label is in the line of the choice (its middle lies between the top and the bottom of it), before it.
-    expect(l.y + l.height / 2).toBeGreaterThan(c.y);
-    expect(l.y + l.height / 2).toBeLessThan(c.y + c.height);
-    expect(l.x).toBeLessThan(c.x);
-    // The button stands in the strip, above the choice.
-    expect(b.y + b.height).toBeLessThanOrEqual(c.y);
-    // Nothing leaves the window.
-    expect(c.x + c.width).toBeLessThanOrEqual(width + 1);
+    await expect(name).toBeVisible();
+    await expect(button).toBeVisible();
+    const [n, b] = [(await name.boundingBox())!, (await button.boundingBox())!];
+    // The button stands in the strip, above the name; nothing leaves the window.
+    expect(b.y + b.height).toBeLessThanOrEqual(n.y);
+    expect(n.x + n.width).toBeLessThanOrEqual(width + 1);
     expect(b.x + b.width).toBeLessThanOrEqual(width + 1);
   }
+  // The side bar is a drawer now: a plan chosen there closes it, and the page shows it.
+  await expect(planRow(page, '')).toBeHidden();
+  await choosePlan(page, '');
+  await expect(planRow(page, '')).toBeHidden();
 });
 
 test('the plan wizard names the plan with a dry run, refuses what the engine refuses and makes the file', async ({
@@ -4662,9 +4642,7 @@ test('the plan wizard names the plan with a dry run, refuses what the engine ref
 
   // The plan view opens on the new plan, and the file is what the engine makes.
   await expect(page.getByRole('heading', { name: 'Plan', level: 1 })).toBeAttached();
-  await expect(page.getByRole('combobox', { name: 'Plan', exact: true }).or(page.locator('.plan-select select'))).toHaveValue(
-    'lib.nvim/wizard-e2e-plan',
-  );
+  await expectPlan(page, 'lib.nvim/wizard-e2e-plan');
   const text = readFileSync(file, 'utf8');
   expect(text).toContain('title: Wizard e2e plan');
   expect(text).toContain('gate: hard');
@@ -5192,20 +5170,21 @@ test('the plan view narrows to the chosen plan and keeps the choice', async ({ p
   await pair(page);
   await chooseView(page, 'Plan');
   const stages = page.getByRole('region', { name: 'Stages' });
+  // The rows of the stages show titles: the id is in the warnings alone.
   const cycle = page.getByText('lib.nvim/cyc-a', { exact: false });
   const hint = page.getByText(/the phase counts are those of the chosen plan/);
-  const select = page.getByRole('combobox', { name: 'Plan' });
 
   // Every task: the cycle of two tasks outside any plan is warned of, and no hint. The warnings are folded at first.
-  await expect(select).toHaveValue('');
-  await page.getByRole('group', { name: 'Warnings of the plan' }).locator('summary').click();
+  await expect(planRow(page, '')).toHaveAttribute('aria-current', 'true');
+  await openSide(page, 'warnings');
   await expect(cycle.first()).toBeVisible();
   await expect(stages.getByRole('button', { name: 'Cycle A' })).toBeVisible();
   await expect(hint).toHaveCount(0);
 
   // One plan: its tasks and phases only, the warnings of other tasks go, and the
   // hint says which numbers stay those of the whole vault.
-  await select.selectOption('lib.nvim/the-plan');
+  await choosePlan(page, 'lib.nvim/the-plan');
+  await expect(planRow(page, 'lib.nvim/the-plan')).toHaveAttribute('aria-current', 'true');
   await expect(stages.getByRole('button', { name: 'Zeta builds' })).toBeVisible();
   await expect(stages.getByRole('button', { name: 'Cycle A' })).toHaveCount(0);
   await expect(cycle).toHaveCount(0);
@@ -5215,7 +5194,7 @@ test('the plan view narrows to the chosen plan and keeps the choice', async ({ p
   // The choice is kept when the view is left and come back to.
   await chooseView(page, 'List');
   await chooseView(page, 'Plan');
-  await expect(select).toHaveValue('lib.nvim/the-plan');
+  await expectPlan(page, 'lib.nvim/the-plan');
   await expect(stages.getByRole('button', { name: 'Cycle A' })).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -7706,20 +7685,19 @@ test('the filter has at least / at most and spans of days, outlives a reload, an
 
   // The phase counts of a chosen plan are those of the whole plan: read now, compared once the filter is on.
   await chooseView(page, 'Plan');
-  const planSelect = page.locator('label.plan-select select');
-  const planIds = await planSelect.locator('option').evaluateAll((os) =>
-    os.map((o) => (o as HTMLOptionElement).value).filter((v) => v !== ''),
-  );
+  const planRows = (await openSide(page, 'plans')).locator('[data-side-row]');
+  await expect(planRows.first()).toBeVisible();
+  const planIds = await planRows.evaluateAll((rows) => rows.map((r) => r.getAttribute('data-side-row')!).filter((id) => id !== ''));
   let phasesBefore: string | null = null;
   for (const id of planIds) {
-    await planSelect.selectOption(id);
+    await choosePlan(page, id);
     if ((await page.locator('p.phases').count()) > 0) {
       phasesBefore = await page.locator('p.phases').innerText();
       break;
     }
   }
   expect(phasesBefore, 'the fixture vault has a plan with phases').not.toBeNull();
-  await planSelect.selectOption('');
+  await choosePlan(page, '');
   await showList(page);
   await page.getByText('More filters', { exact: false }).first().click();
 
@@ -7755,11 +7733,11 @@ test('the filter has at least / at most and spans of days, outlives a reload, an
     if (view === 'Plan') {
       // The plan with phases: its counts do not follow the filter (the strip says so).
       for (const pid of planIds) {
-        await planSelect.selectOption(pid);
+        await choosePlan(page, pid);
         if ((await page.locator('p.phases').count()) > 0) break;
       }
       await expect.poll(() => page.locator('p.phases').innerText()).toBe(phasesBefore);
-      await planSelect.selectOption('');
+      await choosePlan(page, '');
     }
     if (view === 'Plan') {
       await expect(page.locator('.stages .stage li')).toHaveCount(0);
@@ -9907,9 +9885,7 @@ test('"Split into tasks": the plan and its tasks go to ai-desktop, only the tick
   try {
     await pair(page);
     await chooseView(page, 'Plan');
-    const select = page.getByRole('combobox', { name: 'Plan' });
-    await expect(select.locator(`option[value="lib.nvim/${plan}"]`)).toBeAttached({ timeout: 15_000 });
-    await select.selectOption(`lib.nvim/${plan}`);
+    await choosePlan(page, `lib.nvim/${plan}`);
     await page.getByRole('button', { name: 'Split into tasks …' }).click();
     const dialog = page.getByRole('dialog', { name: 'Split into tasks' });
     await expect(dialog.getByText(`Built ${tag}`)).toBeVisible({ timeout: 15_000 });
@@ -10561,7 +10537,7 @@ test('a project: its page with goal, rollup, own tasks and the plans by stage, t
     }
     await pair(page);
     await chooseView(page, 'Plan');
-    await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('ALL/e2e-projekt-p001');
+    await chooseProject(page, 'Projekt p001');
 
     const head = page.getByRole('region', { name: 'Project', exact: true });
     await expect(head.getByRole('heading', { name: 'Projekt p001' })).toBeVisible();
@@ -10658,12 +10634,11 @@ test('the plan view finishes the chosen plan by hand, also one in no project; an
     }
     await pair(page);
     await chooseView(page, 'Plan');
-    const choice = page.getByRole('combobox', { name: 'Plan', exact: true });
     // All plans: nothing to finish.
     await expect(page.getByRole('button', { name: 'Finish the plan …' })).toHaveCount(0);
 
     // The plan with an open task: the engine names it, no finish is offered.
-    await choice.selectOption('nvim-config/e2e-loneplan-h001');
+    await choosePlan(page, 'nvim-config/e2e-loneplan-h001');
     await page.getByRole('button', { name: 'Finish the plan …' }).click();
     let panel = page.getByRole('group', { name: 'Finish the plan …' });
     await expect(panel).toContainText('Still open, so it cannot be finished:');
@@ -10673,7 +10648,7 @@ test('the plan view finishes the chosen plan by hand, also one in no project; an
     await expect(panel).toHaveCount(0);
 
     // The plan without tasks: finished by hand, gone from the choice, its file in the Backlog.
-    await choice.selectOption('nvim-config/e2e-loneplan-e001');
+    await choosePlan(page, 'nvim-config/e2e-loneplan-e001');
     await page.getByRole('button', { name: 'Finish the plan …' }).click();
     panel = page.getByRole('group', { name: 'Finish the plan …' });
     await expect(panel).toContainText('The plan Loneplan e001 will be finished');
@@ -10682,8 +10657,8 @@ test('the plan view finishes the chosen plan by hand, also one in no project; an
     await panel.getByRole('button', { name: 'Finish', exact: true }).click();
     await answer;
     await expect(panel).toHaveCount(0);
-    await expect(choice.locator('option[value="nvim-config/e2e-loneplan-e001"]')).toHaveCount(0);
-    await expect(choice).toHaveValue('');
+    await expect(planRow(page, 'nvim-config/e2e-loneplan-e001')).toHaveCount(0);
+    await expectPlan(page, '');
     expect(existsSync(files[0][0])).toBe(false);
     expect(readdirSync(finishedDir).some((name) => name.endsWith('_e2e-loneplan-e001.md'))).toBe(true);
     expect(consoleProblems.get(page) ?? []).toEqual([]);
@@ -10813,7 +10788,7 @@ test('the plan view compares the open plans: the engine\'s figures, sorted by a 
     }
     // The plan opens in the plan view, with its stages.
     await a.getByRole('button', { name: 'Cmpplan a001' }).click();
-    await expect(page.getByRole('combobox', { name: 'Plan', exact: true })).toHaveValue('nvim-config/e2e-cmpplan-a001');
+    await expectPlan(page, 'nvim-config/e2e-cmpplan-a001');
     await expectPlanAs(page, 'Stages');
     expect(consoleProblems.get(page) ?? []).toEqual([]);
   } finally {

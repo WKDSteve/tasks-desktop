@@ -2,6 +2,8 @@
   // A choice of several values as rows that stand open (a section of the side bar), where the filter bar has a popup:
   // the same options, the same names, native checkboxes. A long list has a field to narrow it.
   import type { ChoiceOption } from '../lib/areaOptions';
+  import { SEARCH_FROM } from './SideRows.svelte';
+  import SideSearch from './SideSearch.svelte';
 
   let {
     label,
@@ -29,8 +31,6 @@
     match?: { value: 'any' | 'all'; anyLabel: string; allLabel: string; hint: string; onchange: (value: 'any' | 'all') => void };
   } = $props();
 
-  /** From this many rows on the list has a field to narrow it. */
-  const SEARCH_FROM = 12;
   const uid = $props.id();
   let words = $state('');
   let box: HTMLDivElement | undefined = $state();
@@ -48,20 +48,7 @@
 
 <div class="checks" role="group" aria-label={label} aria-describedby={note ? `${uid}-note` : undefined} bind:this={box}>
   {#if options.length >= SEARCH_FROM}
-    <input
-      type="search"
-      class="narrow"
-      spellcheck="false"
-      aria-label={searchLabel}
-      placeholder={searchLabel}
-      data-hint={searchHint}
-      bind:value={words}
-      onkeydown={(e) => {
-        if (e.key !== 'Escape' || words === '' || e.isComposing) return;
-        e.preventDefault();
-        words = '';
-      }}
-    />
+    <SideSearch bind:words label={searchLabel} hint={searchHint} />
   {/if}
   {#if selected.length > 0}<button type="button" class="reset" onclick={reset}>{resetLabel}</button>{/if}
   {#if match && selected.length > 1}
@@ -120,7 +107,6 @@
   .note {
     margin: 0.3rem 0.6rem 0;
   }
-  .narrow,
   .reset {
     margin: 0 0.6rem 0.3rem;
     padding: 0.25rem 0.5rem;

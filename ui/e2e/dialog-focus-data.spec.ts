@@ -6,7 +6,7 @@ import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
-import { goTo } from './menu';
+import { choosePlan, goTo } from './menu';
 import { removeFile } from './hub';
 
 // The rest of the dialogs of the raster (`dialog-focus.spec.ts`): the ones that need files of their own in the vault or a
@@ -166,9 +166,7 @@ async function withPlan(slug: string, run: () => Promise<void>): Promise<void> {
 
 async function showPlan(page: Page, slug: string): Promise<void> {
   await goTo(page, 'Plan');
-  const select = page.getByRole('combobox', { name: 'Plan' });
-  await expect(select.locator(`option[value="lib.nvim/${slug}"]`)).toBeAttached({ timeout: 15_000 });
-  await select.selectOption(`lib.nvim/${slug}`);
+  await choosePlan(page, `lib.nvim/${slug}`);
 }
 
 test('adding tasks to a phase: the focus goes in, Escape closes it, the focus is back on the button of the phase', async ({ page }) => {

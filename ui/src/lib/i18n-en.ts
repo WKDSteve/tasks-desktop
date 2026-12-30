@@ -574,6 +574,7 @@ const en = {
   'shell.area.documents': 'Documents',
   'shell.area.learning': 'Learning',
   'shell.in_area': 'In {area}',
+  'shell.side.warnings': 'Warnings',
   'shell.tabs_of': 'Views of {area}',
   'shell.more_views': 'More views',
   'shell.contacts_files': 'Import and export contacts',

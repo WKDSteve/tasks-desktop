@@ -9,7 +9,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { goTo, openSide } from './menu';
+import { chooseProject, goTo, openSide } from './menu';
 
 test.use({ locale: 'en-US', viewport: { width: 1100, height: 800 } });
 
@@ -230,9 +230,7 @@ test('A project: "Add a plan" without a plan chosen says so at the choice, with 
   }
   try {
     await pair(page, '/#view=plan');
-    const which = page.getByRole('combobox', { name: 'Project', exact: true });
-    await expect(which.locator('option', { hasText: 'Form errors project p001' })).toHaveCount(1, { timeout: 20_000 });
-    await which.selectOption({ label: 'Form errors project p001' });
+    await chooseProject(page, 'Form errors project p001');
     const choice = page.getByRole('combobox', { name: 'Add a plan to the project', exact: true });
     const add = page.getByRole('button', { name: 'Add a plan to the project', exact: true });
     await expect(choice.locator('option', { hasText: 'Form errors free plan p001' })).toHaveCount(1);

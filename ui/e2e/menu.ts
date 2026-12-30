@@ -80,9 +80,9 @@ export async function goTo(page: Page, item: string, area?: Area): Promise<void>
   if (family) await innerTabs(page).getByRole('link', { name: oneOf(INNER[family]!.find((all) => all.includes(item))!) }).click();
 }
 
-export type SideSection = 'views' | 'filters' | 'areas' | 'tags';
+export type SideSection = 'views' | 'filters' | 'areas' | 'tags' | 'plans' | 'projects' | 'warnings';
 
-/** A section of the side bar of the area Tasks. */
+/** A section of the side bar of an area. */
 export const sideSection = (page: Page, id: SideSection): Locator => page.locator(`[data-surface="side"] [data-section="${id}"]`);
 
 /** The side bar with the section `id` open: nothing is pressed for what stands open already. */
@@ -152,3 +152,28 @@ export const setOrder = (page: Page, order: string | { label: string }): Promise
 /** The order of the list is `order`. */
 export const expectOrder = (page: Page, order: string): Promise<void> =>
   inViewOptions(page, (options) => expect(options.locator('select[data-sort]')).toHaveValue(order));
+
+/** The row of the plan `id` in the side bar of the area Plan ('': every task). */
+export const planRow = (page: Page, id: string): Locator => sideSection(page, 'plans').locator(`[data-side-row="${id}"]`);
+
+/** The plan view shows the plan `id` ('': none of them, every task). */
+export async function expectPlan(page: Page, id: string): Promise<void> {
+  if (id === '') await expect(page.locator('[data-plan-shown]')).toHaveCount(0);
+  else await expect(page.locator(`[data-plan-shown="${id}"]`)).toBeVisible();
+}
+
+/** Show the plan `id` with its row in the side bar ('': every task). A plan just written may still be on its way. */
+export async function choosePlan(page: Page, id: string): Promise<void> {
+  await openSide(page, 'plans');
+  const row = planRow(page, id);
+  await expect(row).toBeAttached({ timeout: 15_000 });
+  await row.click();
+  await expectPlan(page, id);
+}
+
+/** Show the page of the project with this title, with its row in the side bar. */
+export async function chooseProject(page: Page, title: string): Promise<void> {
+  const row = (await openSide(page, 'projects')).getByRole('button', { name: title, exact: true });
+  await expect(row).toHaveCount(1, { timeout: 20_000 });
+  await row.click();
+}

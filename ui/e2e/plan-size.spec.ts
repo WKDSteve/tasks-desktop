@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
-import { goTo, railItem } from './menu';
+import { choosePlan, goTo, railItem } from './menu';
 
 // The plan view of a large vault: the first tasks are drawn at once and the rest in the frames after, so the first
 // stage does not wait for two thousand rows (measured without the chunks: about 50 ms for 600, 150 ms for 2000).
@@ -138,9 +138,7 @@ test('another plan starts from the first tasks again, not from the number the la
   const atFrame = await page.evaluate(
     () =>
       new Promise<number>((resolve) => {
-        const select = document.querySelector('.plan-select select') as HTMLSelectElement;
-        select.value = 'lib.nvim/big-plan';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+        (document.querySelector('[data-section="plans"] [data-side-row="lib.nvim/big-plan"]') as HTMLElement).click();
         requestAnimationFrame(() => resolve(document.querySelectorAll('.stages li').length));
       }),
   );
@@ -155,7 +153,7 @@ test('leaving a plan does not draw the number of rows the plan had grown to', as
   await readyForPlan(page);
   await railItem(page, 'plan').click();
   await expect(page.locator('.stages li')).toHaveCount(2000);
-  await page.locator('.plan-select select').selectOption(PLAN);
+  await choosePlan(page, PLAN);
   await expect(page.locator('.stages li')).toHaveCount(1500);
   // Back to every task. The first tasks of the whole list are not in the plan's rows, so each row drawn is a new one:
   // a limit that still held 1500 would build 1500 of them before it was set back, the first 200 are the work.
@@ -171,9 +169,7 @@ test('leaving a plan does not draw the number of rows the plan had grown to', as
           }
         });
         obs.observe(document.querySelector('.stages') as Element, { childList: true, subtree: true });
-        const select = document.querySelector('.plan-select select') as HTMLSelectElement;
-        select.value = '';
-        select.dispatchEvent(new Event('change', { bubbles: true }));
+        (document.querySelector('[data-section="plans"] [data-side-row=""]') as HTMLElement).click();
         requestAnimationFrame(() => {
           obs.disconnect();
           resolve(added);

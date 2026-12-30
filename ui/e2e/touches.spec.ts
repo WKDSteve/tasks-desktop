@@ -35,9 +35,9 @@ test('a plan shows what plays into it, and the detail writes the plans a task pl
   try {
     await page.addInitScript((t) => sessionStorage.setItem('tasks-desktop.session', t), token);
     await page.goto('/#view=plan');
-    const select = page.locator('label.plan-select select');
-    await expect(select.locator('option', { hasText: 'Touch e2e target t001' })).toHaveCount(1, { timeout: 15_000 });
-    await select.selectOption({ label: 'Touch e2e target t001' });
+    const target = (await openSide(page, 'plans')).getByRole('button', { name: 'Touch e2e target t001', exact: true });
+    await expect(target).toHaveCount(1, { timeout: 15_000 });
+    await target.click();
     const into = page.locator('[data-touches-in]');
     await expect(into.locator('[data-plan="lib.nvim/touch-e2e-side-t001"]')).toHaveText('Touch e2e side t001');
     await expect(into.locator('[data-touched-open]')).toHaveAttribute('data-touched-open', '1');

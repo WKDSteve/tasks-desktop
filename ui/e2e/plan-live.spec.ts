@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { openSide, planRow } from './menu';
 
 // A plan made outside the page (`tasks plan-new` in a terminal, another window) while the page is open: the hub's
 // watcher sees the file in ROADMAP/plans, and the open page shows the plan without being loaded again, as it shows a
@@ -16,9 +17,9 @@ test('a plan written into the vault while the page is open appears in the plan v
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=plan');
   await expect(page.getByRole('menubar')).toBeVisible();
-  const select = page.locator('label.plan-select select');
-  await expect(select).toBeVisible();
-  const option = select.locator('option', { hasText: 'Live e2e plan p001' });
+  const plans = await openSide(page, 'plans');
+  await expect(planRow(page, '')).toBeVisible();
+  const option = plans.getByRole('button', { name: 'Live e2e plan p001', exact: true });
   await expect(option).toHaveCount(0);
 
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'plans', 'live-e2e-plan-p001.md');

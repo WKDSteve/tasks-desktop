@@ -5,7 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { exportButton, goTo, goToArea, railItem, viewTab, viewTabs } from './menu';
+import { expectPlan, exportButton, goTo, goToArea, railItem, viewTab, viewTabs } from './menu';
 import { OPEN_TASK } from './open-task';
 
 // The pinned tabs of an area against the real hub: a task, a plan and a report beside the views, after a reload, and
@@ -147,7 +147,6 @@ test('a tab pinned before the classes of the areas are read stays over a reload'
 test('a plan and a report are pinned beside their views; the tab of the view shows the view without them', async ({ page }) => {
   const problems = await pair(page, '/#view=plan&plan=lib.nvim%2Fe2e-pin-plan');
   const pin = page.locator('[data-tab-pin]');
-  const which = page.locator('.plan-select select');
   await expect(pin).toHaveAccessibleName('Pin as a tab: Pinned zeta plan');
   await pin.click();
   const plan = viewTab(page, 'Pinned zeta plan');
@@ -155,10 +154,10 @@ test('a plan and a report are pinned beside their views; the tab of the view sho
   await expect(pin).toHaveCount(0);
   await viewTab(page, 'Plan').click();
   await expect(viewTab(page, 'Plan')).toHaveAttribute('aria-selected', 'true');
-  await expect(which).toHaveValue('');
+  await expectPlan(page, '');
   await goTo(page, 'Working order');
   await plan.click();
-  await expect(which).toHaveValue('lib.nvim/e2e-pin-plan');
+  await expectPlan(page, 'lib.nvim/e2e-pin-plan');
 
   await goToArea(page, 'documents');
   await page.locator('[data-report="lib.nvim/2026-12-01_e2e-pin-report"]').click();

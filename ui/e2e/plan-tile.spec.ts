@@ -4,6 +4,7 @@ import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { expectPlan } from './menu';
 
 // The tile "Plans" of Today against the real hub and engine (`plan_compare`): an open plan with a finished and a ready
 // task is named with its figures and its next task, and opens in the plan view. Light and dark, no finding of axe.
@@ -47,7 +48,7 @@ for (const theme of ['light', 'dark'] as const) {
       expect(await violations(page)).toEqual([]);
       expect(problems).toEqual([]);
       await row.getByRole('button', { name: 'Tile e2e plan t001' }).click();
-      await expect(page.locator('label.plan-select select')).toHaveValue('lib.nvim/tile-e2e-plan-t001');
+      await expectPlan(page, 'lib.nvim/tile-e2e-plan-t001');
     } finally {
       removeFile(task);
       removeFile(plan);
@@ -72,7 +73,6 @@ test('today: the tile of the plans on a narrow window, by finger and by keys', a
     const row = page.locator('[data-tile="plans"] li[data-plan="lib.nvim/tile-e2e-narrow-t001"]');
     const name = row.getByRole('button', { name: title });
     const step = row.getByRole('button', { name: 'Tile e2e narrow step t001' });
-    const select = page.locator('label.plan-select select');
 
     await page.goto('/#view=today');
     await expect(step).toBeVisible({ timeout: 15_000 });
@@ -86,7 +86,7 @@ test('today: the tile of the plans on a narrow window, by finger and by keys', a
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await expectAccessible(page, 'today with the plans, narrow');
     await name.tap();
-    await expect(select).toHaveValue('lib.nvim/tile-e2e-narrow-t001');
+    await expectPlan(page, 'lib.nvim/tile-e2e-narrow-t001');
 
     await page.goto('/#view=today');
     await expect(step).toBeVisible({ timeout: 15_000 });
@@ -96,7 +96,7 @@ test('today: the tile of the plans on a narrow window, by finger and by keys', a
     await page.keyboard.press('Shift+Tab');
     await expect(name).toBeFocused();
     await page.keyboard.press('Enter');
-    await expect(select).toHaveValue('lib.nvim/tile-e2e-narrow-t001');
+    await expectPlan(page, 'lib.nvim/tile-e2e-narrow-t001');
   } finally {
     removeFile(task);
     removeFile(plan);

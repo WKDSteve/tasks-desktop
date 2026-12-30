@@ -10,6 +10,7 @@ import { logLines } from './lines';
 import { removeTree } from '../web/tmp.mjs';
 import { closeOptions, openOptions } from './options';
 import { OPEN_TASK } from './open-task';
+import { expectPlan } from './menu';
 
 // The view of the learning paths (`PathsView`) against the real hub and the real engine: the tree with its folding by
 // keyboard, a point ticked by a finger, seen with its reason from the menu, a note, and a point promoted to a task the
@@ -678,8 +679,7 @@ test('a learning project stands above its paths in the learning plans and not in
     await expect(page.locator('li[data-id="lib.nvim/paths-e2e-own"]').getByRole('button', { name: 'Own e2e g01' })).toBeVisible();
     const plan = page.locator('[data-plan="lib.nvim/paths-e2e-plan"]');
     await plan.getByRole('button', { name: 'Plan e2e g01', exact: true }).click();
-    const chooser = page.locator('select').filter({ has: page.locator('option[value="lib.nvim/paths-e2e-plan"]') });
-    await expect(chooser).toHaveValue('lib.nvim/paths-e2e-plan');
+    await expectPlan(page, 'lib.nvim/paths-e2e-plan');
     expect(problems).toEqual([]);
     expect(await violations(page)).toEqual([]);
   } finally {

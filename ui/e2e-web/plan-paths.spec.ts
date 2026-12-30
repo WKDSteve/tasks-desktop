@@ -5,7 +5,7 @@
 import { expectAccessible } from '../e2e/a11y';
 import { expect, isMachineFault, test } from './load-guard';
 import { disk, openVault, vaultFiles, violations, watchPage } from './page';
-import { goTo } from '../e2e/menu';
+import { choosePlan, expectPlan, goTo } from '../e2e/menu';
 
 const ROADMAP = 'lib.nvim/ROADMAP';
 const DAYS = 'created: 2026-12-07\nupdated: 2026-12-07\n';
@@ -26,7 +26,6 @@ const files = (): Record<string, string> => ({
 test('a plan shows its learning paths, a path is put into a plan, and a finished plan names what stays open', async ({ page }, info) => {
   const seen = await watchPage(page);
   await openVault(page, files(), 'Web lp task');
-  const plans = page.locator('.plan-select select');
   const line = page.locator('[data-plan-paths]');
   await goTo(page, 'Learning paths');
   await page.locator('button[data-path="lib.nvim/web-lp-two"]').click({ timeout: 30_000 });
@@ -45,7 +44,7 @@ test('a plan shows its learning paths, a path is put into a plan, and a finished
 
   // from there into the plan: both paths, half learned each, and the one of the earlier stage as a hint
   await page.locator('[data-path-plan] button').click();
-  await expect(plans).toHaveValue('lib.nvim/web-lp-plan');
+  await expectPlan(page, 'lib.nvim/web-lp-plan');
   await expect(line.locator('[data-plan-paths-progress]')).toHaveText(/^0 (of|von) 2 .* · 50 %$/, { timeout: 30_000 });
   await expect(line.locator('button[data-path="lib.nvim/web-lp-two"]')).toContainText('Web lp two');
   await expect(line.locator('[data-plan-paths-earlier]')).toContainText('Web lp one');
@@ -65,7 +64,7 @@ test('a plan shows its learning paths, a path is put into a plan, and a finished
   await page.setViewportSize(size);
 
   // a plan without tasks is finished by hand: the path that stays open is said before and after
-  await plans.selectOption('lib.nvim/web-lp-empty');
+  await choosePlan(page, 'lib.nvim/web-lp-empty');
   await page.locator('button', { hasText: /^(Finish the plan|Plan erledigen)/ }).click();
   const panel = page.locator('.close-panel');
   await expect(panel.locator('[data-paths-open]')).toContainText('lib.nvim/web-lp-left', { timeout: 30_000 });

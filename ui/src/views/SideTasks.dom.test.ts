@@ -39,7 +39,7 @@ async function settle(): Promise<void> {
   await tick();
   flushSync();
 }
-const row = (id: string) => document.querySelector<HTMLButtonElement>(`[data-side-view="${id}"]`)!;
+const row = (id: string) => document.querySelector<HTMLButtonElement>(`[data-side-row="${id}"]`)!;
 const box = (name: string) => [...document.querySelectorAll('label')].find((l) => l.querySelector('.name')?.textContent === name)!.querySelector('input')!;
 
 it('opens a saved view, marks it while it is shown, and says that one was opened, also from another one', async () => {

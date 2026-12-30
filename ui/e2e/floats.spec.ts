@@ -9,7 +9,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { expectOrder, goTo, setOrder, viewTab, statusField } from './menu';
+import { choosePlan, expectPlan, planRow, expectOrder, goTo, setOrder, viewTab, statusField } from './menu';
 import { setVaultPref } from './vault-prefs';
 import { tasksFloat } from './open-task';
 
@@ -293,7 +293,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
       const part = location.hash.slice(1).split('&').find((p) => p.startsWith(`${k}=`));
       return part === undefined ? null : decodeURIComponent(part.slice(k.length + 1));
     }, key);
-  const plan = page.getByRole('combobox', { name: 'Plan', exact: true });
+  const plan = planRow(page, '');
   // Where the list is shown: its rows (Today has View options too).
   const list = page.locator('button.row').first();
   const cut = page.getByRole('group', { name: 'Cut up by' });
@@ -301,7 +301,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   // The plan view with a plan: no entry of its own, the address names it.
   await goTo(page, 'Plan');
   const before = await entries();
-  await plan.selectOption('lib.nvim/the-plan');
+  await choosePlan(page, 'lib.nvim/the-plan');
   await expect.poll(() => inAddress('plan')).toBe('lib.nvim/the-plan');
   expect(await entries()).toBe(before);
   // The list in another order, the statistics by kind.
@@ -316,7 +316,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   expect(await inAddress('stats')).toBeNull();
   // Elsewhere each changes again.
   await goTo(page, 'Plan');
-  await plan.selectOption('');
+  await choosePlan(page, '');
   await goTo(page, 'List');
   await setOrder(page, 'default');
   await goTo(page, 'Overview');
@@ -334,13 +334,13 @@ test('the plan, the order of the list and the field of the statistics belong to 
   await walk('goBack', list);
   await expectOrder(page, 'default');
   await walk('goBack', plan);
-  await expect(plan).toHaveValue('');
+  await expectPlan(page, '');
   await walk('goBack', cut);
   await expect(cut.getByRole('button', { name: 'Kind' })).toHaveAttribute('aria-pressed', 'true');
   await walk('goBack', list);
   await expectOrder(page, 'roi');
   await walk('goBack', plan);
-  await expect(plan).toHaveValue('lib.nvim/the-plan');
+  await expectPlan(page, 'lib.nvim/the-plan');
   // Forward too.
   await walk('goForward', list);
   await expectOrder(page, 'roi');
@@ -358,7 +358,7 @@ test('the plan, the order of the list and the field of the statistics belong to 
   await walk('goBack', plan);
   const second = await context.newPage();
   await second.goto(page.url());
-  await expect(second.getByRole('combobox', { name: 'Plan', exact: true })).toHaveValue('lib.nvim/the-plan');
+  await expectPlan(second, 'lib.nvim/the-plan');
   await second.close();
   await page.evaluate(() => {
     localStorage.removeItem('tasks-desktop.sort');

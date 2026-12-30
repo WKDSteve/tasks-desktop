@@ -4,7 +4,7 @@ import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { goTo } from './menu';
+import { expectPlan, goTo } from './menu';
 import { removeFile } from './hub';
 import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
@@ -143,7 +143,7 @@ test('tasks are put into a phase of a plan from the plan view, and a new task is
     await expect(wizard.getByRole('status')).toHaveText(`The plan will be lib.nvim/${plan}`);
     await wizard.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(wizard).toHaveCount(0, { timeout: WRITE_BUDGET });
-    await expect(page.locator('.plan-select select')).toHaveValue(`lib.nvim/${plan}`);
+    await expectPlan(page, `lib.nvim/${plan}`);
 
     // "+" of the phase "two": a choice of several open tasks, narrowed to the plan's areas.
     await page.getByRole('button', { name: 'Add tasks to phase two' }).click();
@@ -220,7 +220,7 @@ test('a task of another plan is moved only on the answer, and the focus follows 
     await wizard.getByLabel(/Phases in order/).fill('one, two');
     await wizard.getByRole('button', { name: 'Create', exact: true }).click();
     await expect(wizard).toHaveCount(0, { timeout: WRITE_BUDGET });
-    await expect(page.locator('.plan-select select')).toHaveValue(`lib.nvim/${to}`);
+    await expectPlan(page, `lib.nvim/${to}`);
 
     await page.getByRole('button', { name: 'Add tasks to phase one' }).click();
     const dialog = page.getByRole('dialog', { name: 'Add tasks to Pick e2e move to, phase one' });

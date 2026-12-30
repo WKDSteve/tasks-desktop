@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { chooseProject } from './menu';
 
 // The page of an overview project (capability `project_includes`) against the real hub and the real engine: the
 // projects it includes, one of them finished and one that does not exist, and the sum. One path lies below two of the
@@ -56,9 +57,7 @@ test('an overview project shows the projects it includes and their sum, and they
   }
   try {
     const problems = await pair(page, '/#view=plan');
-    const which = page.getByRole('combobox', { name: 'Project', exact: true });
-    await expect(which.locator('option', { hasText: 'INC e2e technology' })).toHaveCount(1, { timeout: 15_000 });
-    await which.selectOption({ label: 'INC e2e technology' });
+    await chooseProject(page, 'INC e2e technology');
     const part = (slug: string) => page.locator(`[data-part="${id(slug)}"]`);
     await expect(part('inc-e2e-electronics')).toContainText('0/2 learning paths');
     await expect(part('inc-e2e-circuits')).toContainText('0/1 learning paths');
