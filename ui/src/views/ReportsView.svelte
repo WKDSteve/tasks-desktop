@@ -7,7 +7,7 @@
   // float, RuleFloat, a file of it in the file view, ReportFile, loaded as a chunk of its own when a file is shown), a
   // middle click in a new tab. A code block of the text is coloured by its language once the text has one (the
   // highlighter of the kit, loaded then). The words are the chunk's (lib/reportsTexts.ts).
-  import { untrack } from 'svelte';
+  import { tick, untrack } from 'svelte';
   import Blocks from 'appkit-ui/Blocks.svelte';
   import CopyAs from './CopyAs.svelte';
   import ListContent from './ListContent.svelte';
@@ -27,8 +27,10 @@
     plainTitle,
     reportChoices,
     searchWords,
+    startMonth,
     type ReportFilter,
   } from '../lib/reportsList';
+  import { keptReports } from '../lib/reportsKept';
   import { isReportsKey, reportsText, type ReportsKey } from '../lib/reportsTexts';
   import { markHidden } from '../lib/text';
   import ReportNamedBy from './ReportNamedBy.svelte';
@@ -43,46 +45,116 @@
   let phase = $state<'loading' | 'ready' | 'failed'>('loading');
   let filter = $state<ReportFilter>({ ...NO_REPORT_FILTER });
 
-  // The kind of the list shown (not state: the effect below must not follow it).
-  let listed: string | null = null;
+  /** How long the list rests, ms, when the vault changed while it was read: one that is worked on changes all the time. */
+  const REST = 2000;
+  let monthField = $state<HTMLSelectElement>();
+  // The view chose the month (not the person): a search then looks through all of them.
+  let auto = true;
+  // The month to start with is worked out, once per visit of a kind.
+  let placed = false;
+  // The reading under way: it is finished before the next, so that a vault that changes all the time shows its list too.
+  let run: { kind: string; abort: AbortController; again: boolean; timer?: ReturnType<typeof setTimeout> } | null = null;
 
-  // The list, read again when the view changes or a new snapshot came. A new state of the vault keeps the list shown
-  // until the new one is there (no loading line: the place in the list and the focus stay); another kind starts afresh.
+  function take(items: ReportEntry[], wanted: string): void {
+    if (!placed) {
+      placed = true;
+      const month = keptReports(app, wanted).month;
+      auto = month === null;
+      // The reference works are few and hold at any time: all of them.
+      filter.month = month ?? (wanted === 'report' && filter.text === '' ? startMonth(items, app.today, app.reportChoice) : '');
+    }
+    found = items;
+    phase = 'ready';
+  }
+
+  function read(wanted: 'report' | 'reference'): void {
+    if (run?.kind === wanted) {
+      run.again = true;
+      return;
+    }
+    const mine = (run = { kind: wanted, abort: new AbortController(), again: false } as NonNullable<typeof run>);
+    app
+      .readReports(wanted, mine.abort.signal)
+      .then(
+        (doc) => {
+          if (run !== mine) return;
+          keptReports(app, wanted).items = doc.items;
+          take(doc.items, wanted);
+        },
+        () => {
+          // the list shown before stays
+          if (run === mine && keptReports(app, wanted).items === null) phase = 'failed';
+        },
+      )
+      .finally(() => {
+        if (run !== mine) return;
+        // Nothing changed meanwhile: the next change is read at once.
+        if (!mine.again) return void (run = null);
+        mine.timer = setTimeout(() => {
+          run = null;
+          read(wanted);
+        }, REST);
+      });
+  }
+  function stop(): void {
+    run?.abort.abort();
+    clearTimeout(run?.timer);
+    run = null;
+  }
+
+  // The kind of the view: what is kept of it is shown at once.
+  $effect(() => {
+    const wanted = kind;
+    untrack(() => {
+      auto = true;
+      placed = false;
+      filter.month = '';
+      const { items } = keptReports(app, wanted);
+      found = [];
+      phase = 'loading';
+      if (items !== null) take(items, wanted);
+    });
+    return stop;
+  });
+  // The list, read now and again after a new snapshot came. The one shown stays until the new one is there (no loading
+  // line: the place in the list and the focus stay).
   $effect(() => {
     void app.snapshot?.rev;
     const wanted = kind;
-    if (listed !== wanted) {
-      listed = null;
-      found = [];
-      phase = 'loading';
-    }
-    const abort = new AbortController();
-    app
-      .readReports(wanted, abort.signal)
-      .then((doc) => {
-        if (abort.signal.aborted) return;
-        found = doc.items;
-        listed = wanted;
-        phase = 'ready';
-      })
-      .catch(() => {
-        if (abort.signal.aborted || listed === wanted) return;
-        phase = 'failed';
-      });
-    return () => abort.abort();
+    untrack(() => read(wanted));
   });
+
+  function setMonth(month: string): void {
+    auto = false;
+    placed = true;
+    filter.month = month;
+    keptReports(app, kind).month = month;
+  }
+  /** The button is gone with it: the focus goes on to the choice of the month. */
+  async function showAllMonths(): Promise<void> {
+    setMonth('');
+    await tick();
+    monthField?.focus();
+  }
+  function typed(): void {
+    if (auto && filter.text !== '') filter.month = '';
+  }
 
   // The documents the engine finds the words in (title, tags, text), asked a moment after the typing stops. Titles, ids
   // and tags are filtered at once; an engine without the filter leaves it at that.
   let inText = $state<ReadonlySet<string>>(new Set());
   let searchFailed = $state(false);
+  let askedLast = '';
+  let askedKind = '';
   const words = $derived(app.can('reports_filter') ? searchWords(filter.text) : '');
   $effect(() => {
     void app.snapshot?.rev;
     const wanted = kind;
     const asked = words;
     // what was found for other words would let documents through that do not hold these
-    inText = new Set();
+    if (asked !== askedLast || wanted !== askedKind) inText = new Set();
+    askedLast = asked;
+    askedKind = wanted;
     searchFailed = false;
     if (asked === '') return;
     const abort = new AbortController();
@@ -231,6 +303,10 @@
   }
 </script>
 
+{#snippet allMonths()}
+  {#if filter.month !== ''}<button type="button" data-reports-all-months onclick={() => void showAllMonths()}>{t('reports.month.show_all')}</button>{/if}
+{/snippet}
+
 <section class="reports" aria-label={t(`nav.${view}` as Key)} data-reports={view}>
   <header class="head">
     <h2>{t(view === 'references' ? 'references.title' : 'reports.title')}</h2>
@@ -242,7 +318,7 @@
     <div class="bar" role="group" aria-label={t('reports.list')}>
       <label class="field" data-hint={t('reports.search.hint')}>
         <span>{t('reports.search')}</span>
-        <input spellcheck="false" type="search" bind:value={filter.text} data-reports-search />
+        <input spellcheck="false" type="search" bind:value={filter.text} oninput={typed} data-reports-search />
       </label>
       <label class="field" data-hint={t('reports.area.hint')}>
         <span>{t('reports.area')}</span>
@@ -264,8 +340,9 @@
       {/if}
       <label class="field" data-hint={t('reports.month.hint')}>
         <span>{t('reports.month')}</span>
-        <select bind:value={filter.month} data-reports-month>
+        <select value={filter.month} bind:this={monthField} onchange={(e) => setMonth(e.currentTarget.value)} data-reports-month>
           <option value="">{t('reports.month.all')}</option>
+          {#if filter.month !== '' && !choices.months.includes(filter.month)}<option value={filter.month}>{filter.month}</option>{/if}
           {#each choices.months as month (month)}<option value={month}>{month}</option>{/each}
         </select>
       </label>
@@ -279,9 +356,9 @@
       {:else if found.length === 0}
         <p class="none" data-reports-none>{t('reports.empty')}</p>
       {:else if shown.length === 0}
-        <p class="none" data-reports-empty>{t('reports.none_filtered')}</p>
+        <p class="none" data-reports-empty>{t('reports.none_filtered')} {@render allMonths()}</p>
       {:else}
-        <p class="note" data-reports-count>{t('reports.count', { n: shown.length, total: found.length })}</p>
+        <p class="note" data-reports-count>{t('reports.count', { n: shown.length, total: found.length })} {@render allMonths()}</p>
         <ul>
           {#each shown as r (r.id)}
             <li>

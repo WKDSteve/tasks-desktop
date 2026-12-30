@@ -144,6 +144,8 @@ for (const width of [1300, 390]) {
       writeFileSync(join(reports(), `${wide}.md`), `# E2e rep wide\n\n| # | A | B |\n|---|---|---|\n| F11 | ${long} | ${long} |\n\n${'More.\n\n'.repeat(80)}`);
       await page.setViewportSize({ width, height: 800 });
       const problems = await pair(page, '/#view=reports');
+      // The list starts with one month.
+      await page.locator('[data-reports-all-months]').click();
       const row = page.locator(`[data-report="lib.nvim/${wide}"]`);
       await row.click();
       const text = page.locator('[data-report-text]');

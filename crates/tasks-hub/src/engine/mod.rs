@@ -176,7 +176,9 @@ static SPECS: [MethodSpec; 61] = [
     MethodSpec::read("activity", "tasks.activity"),
     // The reports and reference works of the vault and one of them with the table of its references (capability
     // `reports`): the page of the tab Documents.
-    MethodSpec::read("reports", "tasks.reports"),
+    // The list runs beside the queue: it stood behind everything a page asks at its start (the tasks read anew, their
+    // links, the views), 7 s with a vault of 5500 tasks where the list itself takes half a second.
+    MethodSpec::aside("reports", "tasks.reports"),
     MethodSpec::read("report", "tasks.report"),
     MethodSpec::read("rule", "tasks.rule"),
     // The calendar entries that are no meetings of a window of days, with their sums per day and type (capability
@@ -380,7 +382,7 @@ mod table_tests {
     /// The seam treats a call by its flags, not by its name: these are the calls that were special
     /// when the names were still matched in the seam.
     #[test]
-    fn only_ops_writes_and_only_check_and_the_claims_run_aside() {
+    fn only_ops_writes_and_check_the_claims_and_the_reports_run_aside() {
         // Outside `ALL`: the read of the finished tasks that name a document takes seconds, so it runs aside too.
         assert!(super::NAMED_BY_FINISHED.is_aside() && !super::NAMED_BY_FINISHED.writes());
         assert_eq!(
@@ -392,7 +394,7 @@ mod table_tests {
             assert_eq!(m.needs_params(), m == Calls::Ops, "{}", m.as_str());
             assert_eq!(
                 m.is_aside(),
-                m == Calls::Check || m == Calls::ClaimsRefresh,
+                m == Calls::Check || m == Calls::ClaimsRefresh || m == Calls::Reports,
                 "{}",
                 m.as_str()
             );

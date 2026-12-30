@@ -170,6 +170,46 @@
   const needsItems = $derived(
     needsFinished && (restNarrows || prefs.metrics.some((m) => m === 'quick' || m === 'commits') || listed !== null),
   );
+  // What was read of a period, by its days and what it was narrowed to: shown at once when the tile turns back to it, while
+  // the engine is asked anew.
+  const seen = new Map<string, Finished>();
+  /** The periods kept: enough to turn back and forth, not a history. */
+  const SEEN_MAX = 40;
+  const seenKey = (window: 'finished' | 'created', since: string, until: string, name: string | undefined, items: boolean, on: string): string =>
+    JSON.stringify([window, since, until, name ?? '', items, on]);
+  function see(key: string, doc: Finished): void {
+    seen.delete(key);
+    seen.set(key, doc);
+    if (seen.size > SEEN_MAX) seen.delete(seen.keys().next().value as string);
+  }
+  // The period shown is asked first. Once it is there and the tile rests, the one before and the one after it (never past
+  // today) are read, one after the other, so that turning to them shows their figures at once.
+  const NEXT_WAIT = 1500;
+  $effect(() => {
+    const shownPeriod = period;
+    const [name, items, on, made, madeItems] = [area, needsItems, machine, needsMade, restNarrows];
+    // the entries of a period are pages of the engine: read only when they are asked for
+    if (items || madeItems || !app.can('finished')) return;
+    if ((needsFinished && read === null) || (made && madeFinished === null) || shownPeriod.mode === 'custom') return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      for (const direction of [-1, 1] as const) {
+        const next = shiftPeriod(shownPeriod, direction);
+        const { since, until } = periodDays(next);
+        if (since > app.today) continue;
+        for (const window of [...(needsFinished ? (['finished'] as const) : []), ...(made ? (['created'] as const) : [])]) {
+          const key = seenKey(window, since, until, name, false, window === 'created' ? '' : on);
+          if (seen.has(key) || controller.signal.aborted) continue;
+          const doc = await readFinished(since, until, name, false, controller.signal, window === 'created' ? window : undefined);
+          if (doc !== null && !controller.signal.aborted) see(key, doc);
+        }
+      }
+    }, NEXT_WAIT);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  });
   $effect(() => {
     const { since, until } = days;
     const name = area;
@@ -182,9 +222,13 @@
       answer = null;
       return;
     }
+    const key = seenKey('finished', since, until, name, items, on);
+    const before = seen.get(key);
+    if (before) answer = { since, until, area: name, machine: on, full: items, doc: before };
     const controller = new AbortController();
     void readFinished(since, until, name, items, controller.signal).then((doc) => {
       if (controller.signal.aborted) return;
+      if (doc !== null) see(key, doc);
       answer = doc === null ? null : { since, until, area: name, machine: on, full: items, doc };
       finishedFailed = doc === null;
     });
@@ -209,9 +253,13 @@
       madeAnswer = null;
       return;
     }
+    const key = seenKey('created', since, until, name, items, '');
+    const before = seen.get(key);
+    if (before) madeAnswer = { since, until, area: name, items, doc: before };
     const controller = new AbortController();
     void readFinished(since, until, name, items, controller.signal, 'created').then((doc) => {
       if (controller.signal.aborted) return;
+      if (doc !== null) see(key, doc);
       madeAnswer = doc === null ? null : { since, until, area: name, items, doc };
       madeFailed = doc === null;
     });

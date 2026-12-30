@@ -39,6 +39,24 @@ export function filterReports(
   });
 }
 
+/**
+ * The month the list starts with: the one of the document `chosen` that is read already, else the current one, else (a
+ * month just begun) the newest that has a document. '' when no document has a day.
+ */
+export function startMonth(items: readonly ReportEntry[], today: string, chosen = ''): string {
+  const of = (r: ReportEntry | undefined): string => (r?.date ?? '').slice(0, 7);
+  const read = of(items.find((r) => r.id === chosen));
+  if (read !== '') return read;
+  const now = today.slice(0, 7);
+  let newest = '';
+  for (const r of items) {
+    const month = of(r);
+    if (month === now) return now;
+    if (month > newest) newest = month;
+  }
+  return newest;
+}
+
 /** The title as a line of the list shows it: without the backticks of code, which only the reader draws. */
 export const plainTitle = (title: string): string => title.replace(/`([^`]+)`/g, '$1');
 

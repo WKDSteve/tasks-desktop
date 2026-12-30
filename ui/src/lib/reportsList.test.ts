@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ReportEntry } from './contract';
-import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, searchWords } from './reportsList';
+import { filterReports, NO_REPORT_FILTER, plainTitle, reportChoices, searchWords, startMonth } from './reportsList';
 
 const entry = (id: string, title: string, date?: string): ReportEntry =>
   ({ id, area: id.split('/')[0]!, kind: 'report', title, file: `${id}.md`, files: [], ...(date ? { date } : {}) }) as ReportEntry;
@@ -56,6 +56,16 @@ describe('the list of the documents', () => {
       'takt/2026-11-17_spike',
     ]);
     expect(filterReports(ITEMS, { ...NO_REPORT_FILTER, text: 'nowhere', area: 'ALL' }, found)).toEqual([]);
+  });
+
+  it('starts with the current month, a month just begun with the newest one, a document that is read with its own', () => {
+    expect(startMonth(ITEMS, '2026-10-31')).toBe('2026-10');
+    expect(startMonth(ITEMS, '2026-11-30')).toBe('2026-11');
+    expect(startMonth(ITEMS, '2027-01-01')).toBe('2026-11');
+    expect(startMonth(ITEMS, '2026-11-30', 'ALL/2026-10-30_analyse')).toBe('2026-10');
+    expect(startMonth(ITEMS, '2026-11-30', 'takt/no-form')).toBe('2026-11');
+    expect(startMonth([entry('takt/no-form', 'no-form')], '2026-11-30')).toBe('');
+    expect(startMonth([], '2026-11-30')).toBe('');
   });
 
   it('asks the engine for one line of at most 200 characters, or nothing', () => {

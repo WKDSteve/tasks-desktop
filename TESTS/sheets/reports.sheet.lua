@@ -41,6 +41,7 @@ return {
       timeout = 20000,
       note = "paired, the reports of the vault are listed",
     },
+    { click = "[data-reports-all-months]", note = "not only the month it starts with" },
     {
       expect = rows() .. " === '" .. OTHER .. "," .. SPIKE .. "," .. OLDER .. "'",
       note = "by area, then newest first; the reference work is not among them",

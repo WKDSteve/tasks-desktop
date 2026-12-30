@@ -4,7 +4,7 @@
 // float, a finished one read only, another document in the reader with Back, a file in the file view by its kind); a
 // click with a modifier is the browser's. The engine's reading is the browser tests'.
 import { flushSync, mount, tick, unmount } from 'svelte';
-import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import { task } from '../lib/fixtures';
 import type { ReportEntry, ReportRef } from '../lib/contract';
@@ -114,7 +114,13 @@ describe('the tab Documents', () => {
     const m = await boot();
     const root = await show(m, 'reports');
     expect(m.hub.reportQueries.at(-1)).toEqual({ kind: 'report' });
+    // The newest month that has a document, when the current one has none.
+    expect(rows(root)).toEqual([SPIKE.id, OTHER.id]);
+    root.querySelector<HTMLButtonElement>('[data-reports-all-months]')!.click();
+    await settle();
     expect(rows(root)).toEqual([SPIKE.id, OTHER.id, OLDER.id]);
+    expect(root.querySelector('[data-reports-all-months]')).toBeNull();
+    expect(document.activeElement).toBe(root.querySelector('[data-reports-month]'));
     const area = root.querySelector<HTMLSelectElement>('[data-reports-area]')!;
     area.value = 'ops';
     area.dispatchEvent(new Event('change', { bubbles: true }));
@@ -380,8 +386,67 @@ describe('the tab Documents', () => {
     watch.disconnect();
     expect(m.hub.reportQueries.length).toBe(reads + 1);
     expect(seenLoading).toBe(false);
-    expect(rows(root)).toEqual([SPIKE.id, OTHER.id, OLDER.id]);
+    expect(rows(root)).toEqual([SPIKE.id, OTHER.id]);
     expect(document.activeElement).toBe(row);
+  });
+
+  it('shows the list although the vault changes while it is read, and reads it once more after that', async () => {
+    const m = await boot();
+    const answers: (() => void)[] = [];
+    const signals: AbortSignal[] = [];
+    const real = m.hub.reports.bind(m.hub);
+    m.hub.reports = async (query, signal?: AbortSignal) => {
+      if (signal) signals.push(signal);
+      await new Promise<void>((done) => answers.push(done));
+      return real(query);
+    };
+    const root = await show(m, 'reports');
+    for (const n of [2, 3]) {
+      m.hub.doc = snapshot([task('pub/a', { etag: `e${n}` })], `rev:${n}`);
+      await m.app.refresh();
+      await settle();
+    }
+    // One question, neither given up nor asked again behind it.
+    expect([answers.length, signals.map((x) => x.aborted)]).toEqual([1, [false]]);
+    answers[0]!();
+    await settle();
+    expect(rows(root)).toEqual([SPIKE.id, OTHER.id]);
+    await vi.waitFor(() => expect(answers.length).toBe(2), { timeout: 4000 });
+  });
+
+  it('opened again it shows its list at once, with the month the person chose', async () => {
+    const m = await boot();
+    await show(m, 'reports');
+    const first = document.querySelector<HTMLElement>('[data-reports]')!;
+    first.querySelector<HTMLButtonElement>('[data-reports-all-months]')!.click();
+    await settle();
+    for (const x of mounted) void unmount(x);
+    mounted = [];
+    m.hub.reports = () => new Promise(() => undefined);
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(ReportsView, { target: root, props: { app: m.app, view: 'reports' } }));
+    flushSync();
+    expect(rows(root)).toEqual([SPIKE.id, OTHER.id, OLDER.id]);
+  });
+
+  it('a search looks through all months, unless the person chose one', async () => {
+    const m = await boot();
+    const root = await show(m, 'reports');
+    type(root, 'analyse');
+    expect(rows(root)).toEqual([OLDER.id]);
+    const month = root.querySelector<HTMLSelectElement>('[data-reports-month]')!;
+    month.value = '2026-11';
+    month.dispatchEvent(new Event('change', { bubbles: true }));
+    type(root, 'analys');
+    expect(rows(root)).toEqual([]);
+  });
+
+  it('the reference works start with all of them', async () => {
+    const m = await boot();
+    m.hub.reportItems = [STATUS, entry('pub/ref/old', 'Old', 'reference', '2026-09-01')];
+    const root = await show(m, 'references');
+    expect(rows(root)).toEqual([STATUS.id, 'pub/ref/old']);
   });
 
   it('opens a rule in its float over the reader (the engine reads it), says one that is gone, and Close closes it', async () => {

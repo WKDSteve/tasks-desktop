@@ -76,6 +76,33 @@ describe('the tile Today, the finished tasks', () => {
   });
 });
 
+describe('the tile Today, the day before', () => {
+  it('is read once the day itself is there and the tile rests, and shown at once when turned to', async () => {
+    const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime() });
+    made = m;
+    m.hub.capabilities = ['finished', 'finished_created', 'finished_window'];
+    m.hub.finishedDoc = (query: FinishedQuery) => ({ ...finishedFor(query), total: query.since === '2026-11-20' ? 7 : 2, items: [] });
+    m.hub.doc = { ...snapshot([task('pub/open')]), plans: [], projects: [] } as unknown as Snapshot;
+    await m.app.start(null);
+    await vi.waitFor(() => expect(m.app.snapshot).not.toBeNull());
+    const root = document.createElement('div');
+    document.body.append(root);
+    mounted.push(mount(DailyTile, { target: root, props: { app: m.app } }));
+    flushSync();
+    const days = () => m.hub.finishedQueries.map((q) => q.since);
+    await vi.waitFor(() => expect(days()).toHaveLength(2));
+    expect(new Set(days())).toEqual(new Set(['2026-11-21']));
+    await vi.waitFor(() => expect(days()).toHaveLength(4), { timeout: 4000 });
+    // The day after is in the future: not asked.
+    expect(days().slice(2)).toEqual(['2026-11-20', '2026-11-20']);
+    await new Promise((r) => setTimeout(r, 0));
+    m.hub.finished = () => new Promise(() => undefined);
+    root.querySelector<HTMLButtonElement>('[data-turn="prev"]')!.click();
+    flushSync();
+    expect(root.querySelector('[data-figure="finished"] .num')?.textContent).toBe('7');
+  });
+});
+
 describe('the tile Today, before the person chose anything', () => {
   it('shows the open balance beside finished, new and changed, with the two questions those need anyway', async () => {
     const m = make({ token: 't', now: new Date('2026-11-21T10:00:00').getTime() });
