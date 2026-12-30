@@ -12,6 +12,7 @@ import { HOSTILE } from '../e2e/hub';
 import { closeFloat, editOnDisk, openVault, vaultFiles, violations, watchPage, type Watch } from './page';
 import { goTo, showPlanAs, expectPlanAs } from '../e2e/menu';
 import { setOption } from '../e2e/options';
+import { OPEN_TASK } from '../e2e/open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -68,13 +69,13 @@ async function showList(page: Page): Promise<void> {
 
 /** Open a task from the list: the detail of THIS task, read, in the float over the list (another one is closed first). */
 async function open(page: Page, id: string): Promise<void> {
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   await closeFloat(page);
   await page.locator('button.row', { hasText: id }).first().click();
   await expect(float).toBeVisible();
-  await expect(page.locator('aside.detail .id')).toHaveText(id);
-  await expect(page.locator('aside.detail .muted', { hasText: /Reading the task/ })).toHaveCount(0);
-  await expect(page.locator('aside.detail .prose, aside.detail pre.body')).toBeVisible();
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(id);
+  await expect(page.locator('[data-task-detail] .muted', { hasText: /Reading the task/ })).toHaveCount(0);
+  await expect(page.locator('[data-task-detail] .prose, [data-task-detail] pre.body')).toBeVisible();
 }
 
 /** What every test ends with: nothing left the page, nothing of its policy was broken, nothing was said on the console. */
@@ -118,7 +119,7 @@ test('the list has the tasks of the vault, a task opens with its text and fields
   }
 
   await open(page, 'lib.nvim/alpha');
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   // The title is text, whatever it holds.
   await expect(detail.locator('.task-title')).toContainText('<script>alert(1)</script> & "quotes"');
   await expect(detail.locator('.prose')).toContainText('The body of alpha.');
@@ -142,7 +143,7 @@ test('a change in the folder arrives, and the selection stays', async ({ page })
   const text = await page.evaluate((p) => (window as unknown as { __disk: { files(): Record<string, string> } }).__disk.files()[p], path);
   await editOnDisk(page, path, (text ?? '').replace(/^title: (.*)$/m, 'title: $1 CHANGED'));
   await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-  await expect(page.locator('aside.detail .task-title')).toContainText('CHANGED', { timeout: 15_000 });
+  await expect(page.locator('[data-task-detail] .task-title')).toContainText('CHANGED', { timeout: 15_000 });
   await expect(page.locator('button.row[aria-current="true"]')).toContainText('lib.nvim/beta');
   await expectQuiet(page, seen);
 });
@@ -163,12 +164,12 @@ test('hostile titles and bodies run nothing and become text, and nothing is requ
 
   for (const id of ['xss-title-img', 'xss-title-svg', 'xss-body-html', 'xss-body-links']) {
     await open(page, `lib.nvim/${id}`);
-    await expect(page.locator('aside.detail pre, aside.detail .prose')).toBeVisible();
+    await expect(page.locator('[data-task-detail] pre, [data-task-detail] .prose')).toBeVisible();
     // No element of the attacker's making anywhere in the page.
     await expect(page.locator('main script, main img, main iframe, main object, main embed, main svg')).toHaveCount(0);
   }
   // The links of the body: only what is allowed, with a safe rel.
-  const hrefs = await page.locator('aside.detail .prose a').evaluateAll((as) => as.map((a) => [a.getAttribute('href'), a.getAttribute('rel')]));
+  const hrefs = await page.locator('[data-task-detail] .prose a').evaluateAll((as) => as.map((a) => [a.getAttribute('href'), a.getAttribute('rel')]));
   expect(hrefs).toEqual([['https://example.org/page', 'noopener noreferrer nofollow']]);
 
   // Markup in the fields around the title stays text, in every field.
@@ -177,8 +178,8 @@ test('hostile titles and bodies run nothing and become text, and nothing is requ
     await expect(page.locator('main script, main img, main iframe, main form, main style')).toHaveCount(0);
   }
   await open(page, 'lib.nvim/xss-frontmatter');
-  await expect(page.locator('aside.detail')).toContainText('<img src=x onerror=window.__xss=19>');
-  expect(await page.locator('aside.detail a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual([]);
+  await expect(page.locator('[data-task-detail]')).toContainText('<img src=x onerror=window.__xss=19>');
+  expect(await page.locator('[data-task-detail] a').evaluateAll((as) => as.map((a) => a.getAttribute('href')))).toEqual([]);
 
   expect(await page.evaluate(() => (window as unknown as { __xss?: unknown }).__xss)).toBeUndefined();
   expect(dialogs).toEqual([]);
@@ -190,10 +191,10 @@ test('characters that hide or reverse text are shown', async ({ page }) => {
   const seen = await start(page);
   await showList(page);
   await open(page, 'lib.nvim/bidi-title');
-  await expect(page.locator('aside.detail .task-title')).toContainText('⟦U+202E⟧');
-  await expect(page.locator('aside.detail')).toContainText('⟦U+200B⟧');
-  await expect(page.locator('aside.detail .warn')).toBeVisible();
-  await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/bidi-title');
+  await expect(page.locator('[data-task-detail] .task-title')).toContainText('⟦U+202E⟧');
+  await expect(page.locator('[data-task-detail]')).toContainText('⟦U+200B⟧');
+  await expect(page.locator('[data-task-detail] .warn')).toBeVisible();
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/bidi-title');
   await expectQuiet(page, seen);
 });
 
@@ -255,7 +256,7 @@ test('a word only the text of a task has finds it with the place, an area narrow
   // Text only: the match is not an element of the attacker's.
   await expect(page.locator('section.hits img, section.hits script, section.hits a')).toHaveCount(0);
   await hit.click();
-  await expect(page.locator('dialog.peek[open] aside.detail .id')).toHaveText('lib.nvim/xss-body-links');
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/xss-body-links');
   await closeFloat(page);
 
   // The area that was chosen holds for the text as well; a second area added, any of them counts.
@@ -351,7 +352,7 @@ test('the plan view: the stages, the graph with an arrow for each dependency, th
   await graph.getByText(/^The dependencies as a list/).click();
   await expect(graph.locator('details.edges table').locator('tr', { hasText: 'Beta waits for alpha' }).first()).toContainText('hard (blocked_by)');
   await node('lib.nvim/beta').click();
-  await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
 
   // The choice stays over a reload.
   await reopen(page);
@@ -364,7 +365,7 @@ test('the graph of a task lists what it needs and what waits for it, from the en
   const seen = await start(page);
   await showList(page);
   await open(page, 'cascade.nvim/iota');
-  await page.locator('aside.detail').getByRole('button', { name: 'What do I need for this?' }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'What do I need for this?' }).click();
   const graph = page.locator('section.graph');
   await expect(graph).toBeVisible();
   await expect(graph.getByRole('heading', { name: 'What cascade.nvim/iota needs' })).toBeFocused();
@@ -400,8 +401,8 @@ test('the check runs as a job in the engine and its findings reach the list and 
   // The jump goes to the task in the list, and the detail names the findings.
   await findings.filter({ hasText: 'lib.nvim/broken' }).first().getByRole('button', { name: 'lib.nvim/broken' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/broken');
-  await expect(page.locator('aside.detail').getByRole('heading', { name: 'Findings of the check' })).toBeVisible();
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/broken');
+  await expect(page.locator('[data-task-detail]').getByRole('heading', { name: 'Findings of the check' })).toBeVisible();
   await expect(page.locator('button.row', { hasText: 'lib.nvim/broken' }).locator('.tag.bad', { hasText: '⚑' })).toBeVisible();
   await expectQuiet(page, seen);
 });
@@ -430,7 +431,7 @@ for (const scheme of ['light', 'dark'] as const) {
 
     // Content that scrolls: a long code line and a wide table.
     await open(page, 'lib.nvim/wide-content');
-    await expect(page.locator('aside.detail .prose table')).toBeVisible();
+    await expect(page.locator('[data-task-detail] .prose table')).toBeVisible();
     await expectAccessible(page, `a wide table (${scheme})`);
 
     await chooseView(page, 'Plan');

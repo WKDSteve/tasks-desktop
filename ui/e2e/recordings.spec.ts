@@ -96,7 +96,7 @@ The budget was settled at [08:20](assets/videos/weekly-recplay.wav#t=500).
   );
   try {
     const { problems, foreign, media } = await pair(page, '/#task=lib.nvim%2Falpha');
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     await expect(detail.getByRole('button', { name: 'Recplay e2e m01' })).toBeVisible({ timeout: 20_000 });
     await detail.getByRole('button', { name: 'Recplay e2e m01' }).click();
     const meetingPage = page.getByRole('dialog', { name: /Recplay e2e m01/ });
@@ -261,7 +261,7 @@ A meeting of one browser test.
     }, seconds);
   try {
     const { problems, foreign } = await pair(page, '/#task=lib.nvim%2Falpha');
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     await detail.getByRole('button', { name: 'Recplay e2e m02' }).click({ timeout: 20_000 });
     const meetingPage = page.getByRole('dialog', { name: /Recplay e2e m02/ });
     await meetingPage.getByRole('tab').nth(2).click();
@@ -404,7 +404,7 @@ The introduction starts at [00:40](assets/intro-recplay.wav#t=40).
     await served(request, '/api/tasks/paths', `lib.nvim/${path}`);
     const { problems, foreign, media } = await pair(page, `/#task=lib.nvim%2F${task}`);
     const player = page.locator('[data-video-float]');
-    const place = page.locator('aside.detail .prose button[data-recording]');
+    const place = page.locator('[data-task-detail] .prose button[data-recording]');
     await expect(place).toHaveText('01:10', { timeout: 20_000 });
     expect(media).toEqual([]);
     await place.click();
@@ -478,7 +478,7 @@ A meeting of one browser test.
   const log = join(dirname(state().config), 'takt.log');
   removeFile(log);
   await pair(page, '/#task=lib.nvim%2Falpha');
-  await page.locator('aside.detail').getByRole('button', { name: 'Takt e2e m01' }).click({ timeout: 20_000 });
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Takt e2e m01' }).click({ timeout: 20_000 });
   const meetingPage = page.getByRole('dialog', { name: /Takt e2e m01/ });
   const open = async (): Promise<void> => {
     await meetingPage.getByRole('tab', { name: 'Result' }).click();

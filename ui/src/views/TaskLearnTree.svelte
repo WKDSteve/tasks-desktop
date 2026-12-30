@@ -146,7 +146,7 @@
 
 {#if !(doc !== null && !doc.has_tree)}
 <section class="learn" data-task-tree aria-labelledby="task-learn-title">
-  <h3 id="task-learn-title">{words.title}</h3>
+  <h4 id="task-learn-title">{words.title}</h4>
   {#if failed}
     <p class="warn" role="alert">{words.failed}</p>
   {/if}

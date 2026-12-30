@@ -27,7 +27,7 @@ async function showTask(page: Page): Promise<ReturnType<Page['locator']>> {
   await closeFloat(page);
   await goTo(page, 'List');
   await page.locator('button.row', { hasText: 'lib.nvim/web-touch-direct' }).first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/web-touch-direct');
   return detail;
 }

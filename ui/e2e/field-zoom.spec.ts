@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import type { Locator, Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
+import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
 test.use({ locale: 'en-US', hasTouch: true, isMobile: true, viewport: { width: 820, height: 1180 } });
 
@@ -40,13 +41,13 @@ test('on a touch screen the fields of the detail and of the vaults dialog have a
 
   // The detail of a task, in its float.
   await page.locator('button.row').first().tap();
-  const detail = page.locator('dialog.peek[open] aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail).toBeVisible();
   const inDetail = await fieldFonts(detail);
   expect(inDetail.length).toBeGreaterThan(0);
   expect(inDetail.filter((f) => f.px < 16)).toEqual([]);
-  await page.locator('dialog.peek[open] button[data-close]').tap();
-  await expect(page.locator('dialog.peek[open]')).toHaveCount(0);
+  await page.locator(CLOSE_TASK).tap();
+  await expect(page.locator(OPEN_TASK)).toHaveCount(0);
 
   // The vaults dialog.
   await page.getByRole('menuitem', { name: 'Project', exact: true }).tap();

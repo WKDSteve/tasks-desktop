@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import { closeOnBackdrop } from 'appkit-ui/backdrop';
-  // A task looked at without leaving the view: the list, the overview and the plan open it here, over themselves. The
+  // A task looked at without leaving the view, in a float over it: the other place of an open task, which stands docked
+  // beside the view otherwise (App, `app.taskPlace`). The
   // detail is the one of the other views (the same card, with the same fields). The float can be moved and sized (its
   // head and the handle in it, the grip in its lower right corner; lib/floating.ts), and detached into a window of its
   // own. "Show in the list" puts the list behind it, at the row of the task, from the views that are not the list (as
@@ -11,24 +12,26 @@
   import { floating } from '../lib/floating';
   import { scrollByKey } from '../lib/scrollKeys';
   import { translate, type Key } from '../lib/i18n';
-  import { areaOf } from '../lib/shellAreas';
   import Detail from './Detail.svelte';
+  import TaskHead from './TaskHead.svelte';
   import Toast from './Toast.svelte';
 
   let { app }: { app: App } = $props();
   const t = (key: Key, params: Record<string, string | number> = {}) => translate(app.lang, key, params);
 
   let dialog: HTMLDialogElement | undefined = $state();
+  // Also while the hub is away: what is typed in it stays.
+  const floats = $derived(app.taskPlace === 'float' && app.peeking && app.selectedId !== null);
 
   $effect(() => {
     if (!dialog) return;
-    if (app.peeking && app.selectedId !== null && !dialog.open) {
+    if (floats && !dialog.open) {
       dialog.showModal();
       // A task opens at its top, with the focus on Close: the handle before it would open its long hint over the task.
       dialog.querySelector('.detail-body')?.scrollTo(0, 0);
       dialog.querySelector<HTMLButtonElement>('button[data-close]')?.focus();
     }
-    if ((!app.peeking || app.selectedId === null) && dialog.open) dialog.close();
+    if (!floats && dialog.open) dialog.close();
   });
 </script>
 
@@ -47,10 +50,11 @@
   onclose={() => {
     // The event comes a moment after the close: a float the page opened again meanwhile (a task that moved to another
     // area comes back under its new id) stays open.
-    if (!dialog?.open) app.closePeek();
+    // One that was docked goes on beside the view.
+    if (!dialog?.open && !app.taskDocked) app.closePeek();
   }}
 >
-  {#if app.peeking && app.selectedId !== null}
+  {#if floats}
     <div class="bar" data-float-handle>
       <button type="button" class="move" data-float-move aria-label={t('float.move')} data-hint={t('hint.float.move')}
         ><span aria-hidden="true">✥</span></button
@@ -62,31 +66,11 @@
           >{t('conflicts.button', { n: app.conflicts.length })}</button
         >
       {/if}
-      {#if app.view !== 'list'}
-        <!-- As the entry of the context menu of the same name: the list behind, at the row of the task, and the task in
-             this float over it. The button is gone then (the list is behind): the focus goes on to Close. -->
-        <button
-          type="button"
-          onclick={() => {
-            app.reveal(app.selectedId as string);
-            void tick().then(() => dialog?.querySelector<HTMLButtonElement>('button[data-close]')?.focus());
-          }}>{t('peek.in_list')}</button
-        >
-      {/if}
-      {#if areaOf(app.view) !== null}
-        <button type="button" data-pin-task data-hint={t('hint.ui.peek.pin')} onclick={() => app.pinTask(app.selectedId as string)}
-          >{t('peek.pin')}</button
-        >
-      {/if}
-      {#if app.canDetach}
-        <button
-          type="button"
-          class="detach"
-          aria-label={t('peek.detach')}
-          data-hint={t('hint.ui.peek.detach')}
-          onclick={() => app.detach(app.selectedId as string)}><span aria-hidden="true">⧉</span></button
-        >
-      {/if}
+      <TaskHead
+        {app}
+        docked={false}
+        onreveal={() => void tick().then(() => dialog?.querySelector<HTMLButtonElement>('button[data-close]')?.focus())}
+      />
       <button
         type="button"
         data-close
@@ -154,9 +138,6 @@
   .bar .conflicts {
     color: var(--bad);
     border-color: var(--bad);
-  }
-  .bar .detach {
-    padding: 0.3rem 0.55rem;
   }
   /* The card is the one of the other views; here it is not a column beside a list but the content of the float. */
   /* It takes the height the float leaves: its body scrolls, its footer with the button stands at the float's lower edge. */

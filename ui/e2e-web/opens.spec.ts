@@ -101,10 +101,10 @@ test('the search finds a word only the text holds, and the page names the web mo
   // The detail of the task shows its file, without the buttons that would start an editor on the machine or take a
   // screenshot from it.
   await hit.click();
-  await expect(page.locator('aside.detail .id')).toHaveText('cascade.nvim/web-search-e2e');
-  await expect(page.locator('aside.detail')).toContainText('cascade.nvim/ROADMAP/tasks/web-search-e2e.md');
-  await expect(page.locator('aside.detail')).not.toContainText('Neovim');
-  await expect(page.locator('aside.detail')).not.toContainText(/Attach screenshot|Screenshot anhängen/);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('cascade.nvim/web-search-e2e');
+  await expect(page.locator('[data-task-detail]')).toContainText('cascade.nvim/ROADMAP/tasks/web-search-e2e.md');
+  await expect(page.locator('[data-task-detail]')).not.toContainText('Neovim');
+  await expect(page.locator('[data-task-detail]')).not.toContainText(/Attach screenshot|Screenshot anhängen/);
   await closeFloat(page);
 
   // The menu of the project has no entry that shows the folder in the file explorer, and none that manages the vaults

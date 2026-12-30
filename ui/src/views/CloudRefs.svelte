@@ -50,7 +50,7 @@
 </script>
 
 <section aria-labelledby="cloud-refs-title" data-cloud-refs>
-  <h3 id="cloud-refs-title">{w.list}</h3>
+  <h4 id="cloud-refs-title">{w.list}</h4>
   <ul>
     {#each refs as reference (reference)}
       {@const { service, path } = refParts(reference)}
@@ -75,7 +75,7 @@
 </section>
 
 <style>
-  h3 {
+  h4 {
     margin: 0.75rem 0 0.25rem;
     font-size: 1rem;
   }

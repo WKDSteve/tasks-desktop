@@ -38,7 +38,7 @@ test('without the picker the vault is read through the input, shown read only, a
   await closeFloat(page);
   await goTo(page, 'List');
   await page.locator('button.row', { hasText: 'Eta tests' }).first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const effort = detail.getByLabel(/Effort|Aufwand/);
   await expect(effort).toBeDisabled();
   await expect(detail.locator('input[data-field="title"]')).not.toBeEditable();

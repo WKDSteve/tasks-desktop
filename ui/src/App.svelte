@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import { shownMarkIds } from './lib/markDom';
   import type { App, View } from './lib/app.svelte';
   import { logo } from './lib/logo';
@@ -45,6 +45,7 @@
   import { MARKER_PROBLEM } from './lib/marker';
   import HubNotice from './views/HubNotice.svelte';
   import PageStatus from './views/PageStatus.svelte';
+  import TaskHead from './views/TaskHead.svelte';
   import Toast from './views/Toast.svelte';
   import Lazy from './views/Lazy.svelte';
   import { moreSections, OPTION_SECTIONS } from './lib/optionSections';
@@ -226,6 +227,8 @@
       app.openPalette();
       return;
     }
+    // With the single keys off too: closing is no shortcut.
+    if (!app.shortcuts && event.key === 'Escape' && app.taskDocked && !event.defaultPrevented && !typing(event.target)) app.closePeek();
     if (!app.shortcuts || app.phase !== 'ready') return;
     // A key an element of the page already took (the Escape that closed a popup) is not also a key of the page.
     if (event.defaultPrevented) return;
@@ -254,7 +257,8 @@
     // The detail of a window of one task stands in place of the view, and the float of a task over it: the keys of
     // the view do not reach what is hidden behind them (a focus that fell out of the float onto the page would move the
     // list under it, or write a field of the inbox).
-    const view = alone || app.taskFloatOpen ? null : app.view;
+    // A panel that lies over the view hides it too.
+    const view = alone || app.taskFloatOpen || shell.drawer !== null ? null : app.view;
     // The board: Shift with j, k, h or l writes (reorder inside the group, set the status). The letter's case is not
     // trusted: CapsLock turns a plain j into 'J'.
     if (view === 'board' && event.shiftKey && /^[jkhl]$/i.test(event.key)) {
@@ -320,7 +324,7 @@
         if (view === 'board') app.moveSelectionAcross(1);
         break;
       case 'o':
-        // These views have no detail beside them: the selected task opens in the float. (The inbox keeps its own, for
+        // These views have no detail of their own: the selected task opens beside them, or in the float. (The inbox keeps its own, for
         // its keys: each press sorts the task and shows the next one.)
         if ((view === 'list' || view === 'board' || view === 'views') && app.selectedId !== null && !event.repeat) {
           event.preventDefault();
@@ -353,6 +357,8 @@
         // In the list the marks go first; elsewhere there are none to see. A window of one task lets go of it and shows
         // its view.
         if (app.marking && app.marks.length > 0) app.clearMarks();
+        // A docked task is closed first, its row stays chosen, as with the float.
+        else if (app.taskDocked) app.closePeek();
         else app.select(null);
         break;
     }
@@ -516,7 +522,42 @@
   const uid = $props.id();
   const panel = `${uid}-view`;
   // The name of the content (the landmark `main`), and what the shell remembers its panels under.
-  $effect(() => shell.show({ id: alone ? 'task' : app.view, label: alone ? t('peek.label') : shownLabel(app.view) }));
+  // An open task stands docked at its right, unless the float was chosen for it.
+  $effect(() =>
+    shell.show({
+      id: alone ? 'task' : app.view,
+      label: alone ? t('peek.label') : shownLabel(app.view),
+      ...(app.taskDocked ? { aside: { label: t('detail.label'), head: taskHead, content: taskDetail }, start: { aside: true } } : {}),
+    }),
+  );
+  // Opened (again): its panel is shown, also where it lies over the content.
+  $effect(() => {
+    void app.peeks;
+    if (app.taskDocked) untrack(() => shell.set('aside', true));
+  });
+  // Shut by its button, Escape or a click beside it: the task is closed. A window that became smaller shuts the panel by
+  // itself: the task that was read is shown on, over the content now.
+  let panelWas = { open: false, width: '', view: '' };
+  $effect(() => {
+    const now = { open: shell.isOpen('aside'), width: shell.width, view: app.view };
+    if (panelWas.open && !now.open && app.taskDocked) {
+      if (panelWas.width !== now.width) untrack(() => shell.set('aside', true));
+      else if (panelWas.view === now.view) app.closePeek();
+    }
+    panelWas = now;
+  });
+  // The focus that was in the panel goes to the content when the task is closed, and into the panel when it was docked.
+  let wasDocked = false;
+  $effect(() => {
+    const docked = app.taskDocked;
+    if (docked === wasDocked) return;
+    wasDocked = docked;
+    const floats = app.taskFloatOpen;
+    void tick().then(() => {
+      if (document.activeElement !== null && document.activeElement !== document.body) return;
+      if (!docked && !floats) mainArea?.closest('main')?.focus({ preventScroll: true });
+    });
+  });
   // A right click on an empty place of the content is one on the view, so the target is the whole landmark.
   $effect(() => {
     const main = mainArea?.closest('main');
@@ -837,6 +878,8 @@
   {#if app.phase === 'ready'}<PageStatus {app} keys={pageKeys} />{/if}
 {/snippet}
 
+{#snippet taskHead()}<div class="task-head"><TaskHead {app} docked onreveal={() => void tick().then(() => document.querySelector<HTMLElement>('[data-shell-close="aside"]')?.focus())} /></div>{/snippet}
+{#snippet taskDetail()}<Lazy {app} load={loadDetail} words={false} extra={{ docked: true }} />{/snippet}
 <Shell {shell} {t} rail={railItems} {bar} {tabs} {status}>
   <div class="view" id={panel} role={strip ? 'tabpanel' : undefined} aria-labelledby={strip && hasTab ? tabId(panel, strip.current) : undefined} aria-label={strip && !hasTab ? t('peek.label') : undefined} bind:this={mainArea}>
     <!-- The data is somebody else's text: one task that breaks a view must
@@ -1014,7 +1057,7 @@
   <Lazy {app} when={app.finishing !== null} load={loadDone} words={false} onfailed={() => app.cancelFinish()} />
   <Lazy {app} when={app.repriority !== null} load={() => import('./views/PrioDialog.svelte')} words={false} onfailed={() => app.cancelRepriority()} />
   <Lazy {app} when={app.matrix !== null} load={() => import('./views/Matrix.svelte')} onfailed={() => app.closeMatrix()} />
-  <Lazy {app} when={app.peeking && app.selectedId !== null} load={loadTaskDialog} words={false} onfailed={() => app.closePeek()} />
+  <Lazy {app} when={app.taskPlace === 'float' && app.peeking && app.selectedId !== null} load={loadTaskDialog} words={false} onfailed={() => app.closePeek()} />
   <Lazy {app} when={app.finishedPeek !== null} load={() => import('./views/FinishedDialog.svelte')} words={false} onfailed={() => (app.finishedPeek = null)} />
   <Lazy {app} when={app.checking} load={() => import('./views/CheckDialog.svelte')} onfailed={() => app.closeChecks()} />
   <Lazy {app} when={app.blocking !== null} load={() => import('./views/BlockDialog.svelte')} words={false} onfailed={() => app.cancelBlock()} />
@@ -1094,7 +1137,7 @@
 />
 <!-- While the float of a task or the dialog Vaults is open the toast is drawn inside it: they are modal, and the toast out
      here could not be reached nor be read out. -->
-{#if !app.taskFloatOpen && !app.managingVaults}<Toast {app} />{/if}
+{#if !app.taskFloatOpen && !app.managingVaults}<Toast {app} side={app.taskDocked ? 'left' : 'right'} />{/if}
 
 <style>
   .brand-mark {
@@ -1128,6 +1171,16 @@
     content: '';
     display: block;
     block-size: 1rem;
+  }
+  /* Room for the fields of a task in two columns. */
+  :global(.kit-shell) {
+    --shell-aside: 25rem;
+  }
+  .task-head {
+    flex: 1;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem;
   }
   /* Nothing stands in it yet. */
   :global(.kit-shell-status:empty) {

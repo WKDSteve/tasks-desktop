@@ -98,7 +98,7 @@ test('the page of a meeting and its board: each gives the focus back to the butt
   await withMeeting('focus-e2e-m005', 'Focus e2e m005', async () => {
     await pair(page, '/#view=list');
     await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     const meeting = detail.getByRole('button', { name: 'Focus e2e m005' });
     await expect(meeting).toBeVisible();
     await dialogCase(page, /Focus e2e m005/, () => meeting.click(), meeting);
@@ -121,7 +121,7 @@ test('an image shown larger: the focus goes in, Escape closes it, the focus is b
   try {
     await known(page, `lib.nvim/${slug}`);
     await pair(page, `/#task=lib.nvim%2F${slug}`);
-    const image = page.locator('aside.detail .prose').getByRole('button', { name: 'A dot' });
+    const image = page.locator('[data-task-detail] .prose').getByRole('button', { name: 'A dot' });
     await expect(image).toBeVisible();
     await dialogCase(page, 'Image: A dot', () => image.click(), image);
   } finally {
@@ -203,7 +203,7 @@ test('handing a task to an agent: the focus goes in, Escape closes it, the focus
   try {
     await pair(page, '/#view=list');
     await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
-    const hand = page.locator('aside.detail').getByRole('button', { name: 'Hand to an agent ...' });
+    const hand = page.locator('[data-task-detail]').getByRole('button', { name: 'Hand to an agent ...' });
     await dialogCase(page, 'Hand to an agent', () => hand.click(), hand);
   } finally {
     await ai.close();

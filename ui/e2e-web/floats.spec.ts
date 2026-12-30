@@ -7,6 +7,7 @@ import type { Page } from '@playwright/test';
 import { expectAccessible } from '../e2e/a11y';
 import { disk, fakePicker, openVault, pageUrl, vaultFiles, violations, watchPage } from './page';
 import { goTo, railItem } from '../e2e/menu';
+import { tasksFloat } from '../e2e/open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -15,14 +16,17 @@ async function showList(page: Page): Promise<void> {
   await expect(page.locator('button.row').first()).toBeVisible();
 }
 
+// This file is about the float: the person chose it.
+test.beforeEach(({ context }) => tasksFloat(context));
+
 test('a task of the list opens in a float over it, which moves and keeps its place', async ({ page }) => {
   const seen = await watchPage(page);
   await openVault(page, vaultFiles(), 'Next task');
   await showList(page);
-  await expect(page.locator('aside.detail')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail]')).toHaveCount(0);
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
   const float = page.getByRole('dialog', { name: 'Task' });
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
   await expectAccessible(page, 'the web list with a task in its float');
 
   const before = (await float.boundingBox())!;
@@ -54,7 +58,7 @@ test('a task is detached into a new window of the same file, at the task', async
   await showList(page);
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
   const float = page.getByRole('dialog', { name: 'Task' });
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
   const [win] = await Promise.all([
     context.waitForEvent('page'),
     float.getByRole('button', { name: 'Open in a window of its own' }).click(),
@@ -75,7 +79,7 @@ test('a window of one task keeps the keys of the hidden view off its task, and l
   await fakePicker(page, vaultFiles());
   await page.goto(`${pageUrl()}#task=lib.nvim%2Fbeta`);
   await page.getByRole('button', { name: /Choose folder/ }).click();
-  const alone = page.locator('main aside.detail .id');
+  const alone = page.locator('main [data-task-detail] .id');
   await expect(alone).toHaveText('lib.nvim/beta', { timeout: 30_000 });
   await page.locator('main').focus();
   // j and k of the list, o, x: nothing changes the task or opens a float over it.
@@ -86,13 +90,13 @@ test('a window of one task keeps the keys of the hidden view off its task, and l
   // Escape lets go of it: the page of the list, with no detail.
   await page.keyboard.press('Escape');
   await expect(page.locator('section.list')).toBeVisible();
-  await expect(page.locator('aside.detail')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail]')).toHaveCount(0);
   // A task chosen there opens in the float over the list, as in any page of views: no detail in place of the list.
   await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
   const float = page.getByRole('dialog', { name: 'Task' });
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/alpha');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/alpha');
   await expect(page.locator('section.list')).toHaveCount(1);
-  await expect(page.locator('aside.detail')).toHaveCount(1);
+  await expect(page.locator('[data-task-detail]')).toHaveCount(1);
   expect(seen.requests).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
@@ -103,7 +107,7 @@ test('a window of one task keeps the task in its address until it lets go of it:
   await fakePicker(page, vaultFiles());
   await page.goto(`${pageUrl()}#task=lib.nvim%2Fbeta`);
   await page.getByRole('button', { name: /Choose folder/ }).click();
-  const alone = page.locator('main aside.detail .id');
+  const alone = page.locator('main [data-task-detail] .id');
   await expect(alone).toHaveText('lib.nvim/beta', { timeout: 30_000 });
   // While it shows the task alone, a reload opens the task again: the fragment stays.
   expect(new URL(page.url()).hash).toBe('#task=lib.nvim%2Fbeta');
@@ -115,7 +119,7 @@ test('a window of one task keeps the task in its address until it lets go of it:
   await page.reload();
   await page.getByRole('button', { name: /Choose folder|fixture-vault/ }).first().click({ timeout: 30_000 });
   await expect(page.locator('section.list')).toBeVisible({ timeout: 30_000 });
-  await expect(page.locator('aside.detail')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail]')).toHaveCount(0);
   expect(seen.requests).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
 });
@@ -128,14 +132,14 @@ test('Enter in the summary writes it and keeps the focus there; keys that fall o
   const alpha = page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first();
   await alpha.click();
   const float = page.getByRole('dialog', { name: 'Task' });
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/alpha');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/alpha');
   await page.keyboard.press('Escape');
   await expect(float).toHaveCount(0);
   await expect(alpha).toBeFocused();
   await page.keyboard.press('x');
   await expect(page.locator('input.mark:checked')).toHaveCount(1);
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
   const summary = float.getByLabel('Summary', { exact: true });
   await summary.fill('Written by Enter');
   await summary.press('Enter');
@@ -148,7 +152,7 @@ test('Enter in the summary writes it and keeps the focus there; keys that fall o
   // marks away behind it (it closes the float).
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.keyboard.press('j');
-  await expect(float.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(float.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
   await page.keyboard.press('Escape');
   await expect(float).toHaveCount(0);
   await expect(page.locator('input.mark:checked')).toHaveCount(1);
@@ -160,7 +164,7 @@ test('Enter in the summary of the inbox keeps the focus there: the next letter i
   const seen = await watchPage(page);
   await openVault(page, vaultFiles(), 'Next task');
   await goTo(page, 'Inbox');
-  const detail = page.locator('main aside.detail');
+  const detail = page.locator('main [data-task-detail]');
   await expect(detail.locator('.id')).not.toHaveText('');
   const id = (await detail.locator('.id').innerText()).trim();
   const [area, name] = id.split('/');
@@ -195,7 +199,7 @@ test('one task after the other is captured with c, its title and Enter: the floa
     await page.keyboard.type(title);
     await page.keyboard.press('Enter');
     await expect(capture).toHaveCount(0, { timeout: 30_000 });
-    await expect(float.locator('aside.detail .task-title')).toHaveText(title);
+    await expect(float.locator('[data-task-detail] .task-title')).toHaveText(title);
   }
   // In a field of the float, c is a letter.
   const summary = float.getByLabel('Summary', { exact: true });
@@ -212,12 +216,12 @@ test('the file opened at a task shows that task alone once the folder is open', 
   await fakePicker(page, vaultFiles());
   await page.goto(`${pageUrl()}#task=lib.nvim%2Fbeta`);
   await page.getByRole('button', { name: /Choose folder/ }).click();
-  await expect(page.locator('main aside.detail .id')).toHaveText('lib.nvim/beta', { timeout: 30_000 });
+  await expect(page.locator('main [data-task-detail] .id')).toHaveText('lib.nvim/beta', { timeout: 30_000 });
   await expect(page.locator('section.list')).toHaveCount(0);
   await expect(page.getByRole('dialog', { name: 'Task' })).toHaveCount(0);
   await expectAccessible(page, 'the web window of one task');
   await showList(page);
-  await expect(page.locator('aside.detail')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail]')).toHaveCount(0);
   expect(seen.requests).toEqual([]);
   expect(await violations(page)).toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);

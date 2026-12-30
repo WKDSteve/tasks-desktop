@@ -6,6 +6,7 @@ import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { goTo } from './menu';
 import { removeFile } from './hub';
+import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
 // The searchable choices (`PickList`): the plan of a task chosen from the engine's plans, a new plan made from that
 // choice and given to the task; tasks put into a phase of a plan from the plan view, and a new task made in the plan.
@@ -29,14 +30,14 @@ async function pair(page: Page): Promise<string[]> {
 }
 
 function taskFloat(page: Page): Locator {
-  return page.locator('dialog.peek[open]');
+  return page.locator(OPEN_TASK);
 }
 
 async function closeFloat(page: Page): Promise<void> {
   const float = taskFloat(page);
   if ((await float.count()) === 0) return;
   await expect(async () => {
-    if ((await float.count()) > 0) await float.locator('button[data-close]').click({ timeout: 1000 });
+    if ((await float.count()) > 0) await page.locator(CLOSE_TASK).click({ timeout: 1000 });
     await expect(float).toHaveCount(0, { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
 }
@@ -58,7 +59,7 @@ async function capture(page: Page, title: string, { keep = false }: { keep?: boo
   await dialog.locator('select').first().selectOption('lib.nvim');
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0, { timeout: WRITE_BUDGET });
-  await expect(taskFloat(page).locator('aside.detail .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
+  await expect(taskFloat(page).locator('[data-task-detail] .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
   if (!keep) await closeFloat(page);
 }
 
@@ -72,7 +73,7 @@ test('the plan of a task is chosen from the plans, and a plan made from that cho
   const plan = 'pick-e2e-made-plan';
   try {
     await capture(page, 'Pick e2e plan task', { keep: true });
-    const detail = taskFloat(page).locator('aside.detail');
+    const detail = taskFloat(page).locator('[data-task-detail]');
     const planField = detail.locator('button[data-field="plan"]');
     await expect(planField).toHaveText(/No plan/);
     await expect(detail.locator('button[data-field="phase"]')).toBeDisabled();
@@ -199,7 +200,7 @@ test('a task of another plan is moved only on the answer, and the focus follows 
   try {
     // The task belongs to the plan "from", made from its plan field.
     await capture(page, 'Pick e2e move r000', { keep: true });
-    await taskFloat(page).locator('aside.detail button[data-field="plan"]').click();
+    await taskFloat(page).locator('[data-task-detail] button[data-field="plan"]').click();
     const search = taskFloat(page).getByRole('combobox', { name: 'Search plans' });
     await search.press('ArrowDown');
     await search.press('Enter');

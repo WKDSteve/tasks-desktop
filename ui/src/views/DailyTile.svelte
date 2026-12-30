@@ -341,7 +341,8 @@
     if (open !== null && card && !event.composedPath().includes(card)) open = null;
   }
   function onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape' && open !== null) {
+    // A task docked beside the page was opened last: Escape closes it first (App).
+    if (event.key === 'Escape' && open !== null && !app.taskDocked) {
       event.stopPropagation();
       open = null;
     }

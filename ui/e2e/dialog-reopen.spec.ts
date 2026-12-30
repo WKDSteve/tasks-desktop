@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { statusField } from './menu';
+import { tasksFloat } from './open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -21,6 +22,7 @@ const DIALOGS: { name: string; key: { key: string; ctrlKey?: boolean }; select?:
 
 for (const { name, key, select } of DIALOGS) {
   test(`${name}: asked for again right after closing, it opens and stays open`, async ({ page }) => {
+    await tasksFloat(page.context());
     await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
     await page.goto('/#view=list');
     await expect(statusField(page, 'hub')).toBeVisible();

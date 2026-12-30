@@ -16,9 +16,9 @@ local PATH = "lib.nvim/images-look-path"
 ---@param alt string
 ---@return string
 local function picture(alt)
-  return 'document.querySelector(\'aside.detail .prose [role="img"][aria-label="'
+  return 'document.querySelector(\'[data-task-detail] .prose [role="img"][aria-label="'
     .. alt
-    .. '"], aside.detail .prose img[alt="'
+    .. '"], [data-task-detail] .prose img[alt="'
     .. alt
     .. "\"]')"
 end
@@ -72,26 +72,26 @@ local function looks(scheme, first)
       note = "the raster picture is drawn from its folder",
     },
     {
-      wait = "document.querySelector('aside.detail .prose').textContent.includes('Gone picture')"
-        .. " && document.querySelector('aside.detail .cover img')?.complete === true"
-        .. " && document.querySelector('aside.detail .title-line [data-icon=\"own\"] img') !== null",
+      wait = "document.querySelector('[data-task-detail] .prose').textContent.includes('Gone picture')"
+        .. " && document.querySelector('[data-task-detail] .cover img')?.complete === true"
+        .. " && document.querySelector('[data-task-detail] .title-line [data-icon=\"own\"] img') !== null",
       timeout = 15000,
       note = "the missing picture is said, the cover and the icon are there",
     },
     {
       expect = "(() => { const p = "
         .. picture("A photo")
-        .. "; const col = document.querySelector('aside.detail .prose');"
+        .. "; const col = document.querySelector('[data-task-detail] .prose');"
         .. " return p.getBoundingClientRect().width <= col.getBoundingClientRect().width + 1; })()",
       note = "the picture is no wider than its column",
     },
     {
-      expect = "(() => { document.querySelector('aside.detail .prose').scrollIntoView({ block: 'center' }); return true; })()",
+      expect = "(() => { document.querySelector('[data-task-detail] .prose').scrollIntoView({ block: 'center' }); return true; })()",
       note = "the text of the task scrolled into view",
     },
     { shot = "task-" .. scheme },
     {
-      expect = "(() => { const b = [...document.querySelectorAll('aside.detail .prose button')].find((e) => (e.getAttribute('aria-label') || '').includes('A drawing') || e.querySelector('[aria-label=\"A drawing\"], img[alt=\"A drawing\"]') !== null); b.click(); return true; })()",
+      expect = "(() => { const b = [...document.querySelectorAll('[data-task-detail] .prose button')].find((e) => (e.getAttribute('aria-label') || '').includes('A drawing') || e.querySelector('[aria-label=\"A drawing\"], img[alt=\"A drawing\"]') !== null); b.click(); return true; })()",
       note = "a click on the drawing",
     },
     {

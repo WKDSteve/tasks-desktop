@@ -20,7 +20,7 @@ export async function violations(page: Page): Promise<string[]> {
 }
 
 /** No accessibility violation on the page as it is now (axe; rule WEB-23). */
-export async function expectAccessible(page: Page, what: string): Promise<void> {
-  const result = await new AxeBuilder({ page }).analyze();
+export async function expectAccessible(page: Page, what: string, without: string[] = []): Promise<void> {
+  const result = await new AxeBuilder({ page }).disableRules(without).analyze();
   expect(result.violations, `${what}: ${JSON.stringify(result.violations, null, 1)}`).toEqual([]);
 }

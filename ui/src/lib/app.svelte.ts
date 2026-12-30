@@ -277,7 +277,10 @@ import { routinesStarted } from './routine';
 import { cardRoute, parseCardFolds, withCardFolded, type CardRoute, type StatsCard } from './statsCards';
 import { cardsOf, isStatsView } from './statsViews';
 import { draftOp, tooLarge as tooLargeDraft } from './pathDraft';
+import { DETAIL_SECTIONS, isTyped, parseFolded, parseTaskPlace, type DetailSectionId, type DetailTexts, type TaskPlace } from './detailPlace';
 
+/** The views an open task stays docked in when the person goes from one to another. */
+const DOCKED_VIEWS: ReadonlySet<View> = new Set<View>(['list', 'board', 'views']);
 /** No task: the learning tasks that are hidden while none is. */
 const NO_IDS: ReadonlySet<string> = new Set();
 /** The categories the next task is asked without (`App.nextWithout`): one list each, so that they compare by identity. */
@@ -1552,6 +1555,8 @@ export class App {
     this.statsFolded = parseCardFolds(safe(() => env.prefs.getItem('tasks-desktop.stats-folds')));
     this.statsHistory = parseHistoryPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-history')));
     this.statsActivity = parseActivityPrefs(safe(() => env.prefs.getItem('tasks-desktop.stats-activity')));
+    this.taskPlace = parseTaskPlace(safe(() => env.prefs.getItem('tasks-desktop.task-place')));
+    this.detailFolded = parseFolded(safe(() => env.prefs.getItem('tasks-desktop.detail-folds')));
     this.saveMode = safe(() => env.prefs.getItem('tasks-desktop.save-mode')) === 'manual' ? 'manual' : 'auto';
     this.listColumns = parseColumns(safe(() => env.prefs.getItem('tasks-desktop.list-columns')));
     const display = safe(() => env.prefs.getItem('tasks-desktop.plan-display'));
@@ -7386,11 +7391,12 @@ export class App {
     }
     this.select(id);
     this.setView('list');
-    // The list has no detail beside it: the task opens in the float over it, its row chosen behind it.
+    // The list has no detail of its own: the task opens beside it (or in the float over it), its row chosen.
     this.peeking = true;
+    this.peeks += 1;
   }
 
-  /** A task is looked at in a float over the view the person is in (the list, the overview, the plan). */
+  /** A task is looked at from the view the person is in (the list, the overview, the plan): beside it, or in a float over it. */
   peeking = $state(false);
 
   /**
@@ -7398,7 +7404,65 @@ export class App {
    * drawn inside it while it is (TaskDialog), and at its usual place otherwise (App).
    */
   get taskFloatOpen(): boolean {
-    return this.phase === 'ready' && this.peeking && this.selectedId !== null;
+    return this.taskPlace === 'float' && this.phase === 'ready' && this.peeking && this.selectedId !== null;
+  }
+
+  /** The same docked at the right: the view beside it stays usable, and its selection is what the panel shows. */
+  get taskDocked(): boolean {
+    return this.taskPlace === 'docked' && this.peeking && this.selectedId !== null;
+  }
+  /** Where a task opened from a view is shown (detailPlace.ts). */
+  taskPlace = $state<TaskPlace>('docked');
+  /** Counts what opened a task: opened again while its panel is shut, it is shown again. */
+  peeks = $state(0);
+  /** The sections of the detail that are folded, for every task. */
+  detailFolded = $state.raw<readonly DetailSectionId[]>([]);
+  #texts: (() => DetailTexts | null) | null = null;
+  readonly #keptTexts = new Map<string, DetailTexts>();
+
+  /** Dock the open task, or let it float. What is typed into it and not written yet goes along. */
+  setTaskPlace(place: TaskPlace): void {
+    if (place === this.taskPlace) return;
+    const texts = this.peeking ? (this.#texts?.() ?? null) : null;
+    // Read here: the detail that goes now does not keep them a second time.
+    this.#texts = null;
+    if (texts !== null) this.#keptTexts.set(texts.id, texts);
+    this.taskPlace = place;
+    if (this.peeking) this.peeks += 1;
+    safe(() => this.env.prefs.setItem('tasks-desktop.task-place', place));
+  }
+  /**
+   * The detail says how the typed texts of its task are read; what is returned ends that (another task is shown, or
+   * none): the texts are kept until the task is shown again. They stay in the memory of this page.
+   */
+  offerDetailTexts(read: () => DetailTexts | null): () => void {
+    this.#texts = read;
+    return () => {
+      if (this.#texts !== read) return;
+      this.#texts = null;
+      const texts = read();
+      if (texts !== null && isTyped(texts)) this.#keptTexts.set(texts.id, texts);
+    };
+  }
+  /** The texts kept for task `id`, once. */
+  takeDetailTexts(id: string | undefined): DetailTexts | null {
+    if (id === undefined) return null;
+    const texts = this.#keptTexts.get(id) ?? null;
+    this.#keptTexts.delete(id);
+    return texts;
+  }
+  /** A text of task `id` is written: it is not kept any longer (another task was chosen while it was on its way). */
+  dropDetailText(id: string, field: keyof Omit<DetailTexts, 'id'>): void {
+    const texts = this.#keptTexts.get(id);
+    if (texts === undefined) return;
+    const left: DetailTexts = field === 'edit' ? { ...texts, edit: null } : { ...texts, [field]: '' };
+    if (isTyped(left)) this.#keptTexts.set(id, left);
+    else this.#keptTexts.delete(id);
+  }
+
+  foldDetail(id: DetailSectionId, folded: boolean): void {
+    this.detailFolded = DETAIL_SECTIONS.filter((x) => (x === id ? folded : this.detailFolded.includes(x)));
+    safe(() => this.env.prefs.setItem('tasks-desktop.detail-folds', this.detailFolded.join(',')));
   }
 
   /**
@@ -7627,6 +7691,7 @@ export class App {
     this.select(id);
     this.full = false;
     this.peeking = true;
+    this.peeks += 1;
   }
 
   closePeek(): void {
@@ -8803,6 +8868,8 @@ export class App {
     this.full = false;
     // the way back from the history belongs to the visit it was opened for: leaving the statistics another way ends it
     if (!isStatsView(view)) this.historyFrom = null;
+    // A docked task goes along between the views of the tasks; any other view is not about it.
+    if (view !== this.view && !(DOCKED_VIEWS.has(view) && DOCKED_VIEWS.has(this.view))) this.peeking = false;
     this.view = view;
     this.#openedOn = null;
     if (view === 'inbox') this.ensureInboxSelection(true);

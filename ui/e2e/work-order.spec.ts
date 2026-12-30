@@ -6,6 +6,7 @@ import { expectAccessible, watchViolations } from './a11y';
 import { WRITE_BUDGET } from './camera';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { OPEN_TASK } from './open-task';
 
 // The working order (`WorkOrderView`) against the real hub and the real engine: the rows stand in the order the engine
 // reckons (`tasks.work_order`), a row is moved by Alt+Down on its grip, by its arrow buttons and by dragging the grip
@@ -147,7 +148,7 @@ test('the working order: rows in the order of the engine, moved by keys, buttons
     // "Open the next task" opens the first row of the list.
     const firstId = await view.locator('[data-workorder-rows] > li[data-id]').first().getAttribute('data-id');
     await view.locator('[data-workorder-next]').click();
-    const float = page.locator('dialog.peek[open]');
+    const float = page.locator(OPEN_TASK);
     await expect(float).toBeVisible();
     await expect(float).toContainText(firstId ?? 'no first row');
     await page.keyboard.press('Escape');

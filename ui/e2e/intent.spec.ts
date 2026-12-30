@@ -1,6 +1,7 @@
 import { expectAccessible, watchViolations } from './a11y';
 import { state, WRITE_BUDGET } from './camera';
 import { expect, test } from './fixtures';
+import { OPEN_TASK } from './open-task';
 
 // "Paste an intent": what another app hands over (wkd-intent/1) is pasted into the field or chosen as a file, checked
 // by the real engine through the hub, and becomes the new-task form filled in. Nothing is written before Create; the
@@ -77,7 +78,7 @@ test('an intent is pasted: the finding fills the new-task form, Create makes the
   await expect(page.locator('button.row', { hasText: title })).toHaveCount(0);
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible({ timeout: WRITE_BUDGET });
-  const id = (await page.locator('aside.detail .id, dialog.peek[open] .id').first().innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').first().innerText()).trim();
   expect(id).toMatch(/^lib\.nvim\//);
 
   // The same finding again: the task that holds it, offered to be opened; no second form.
@@ -88,7 +89,7 @@ test('an intent is pasted: the finding fills the new-task form, Create makes the
   await expect(dialog.getByRole('status')).toContainText(`A task holds this finding already: ${id}`, { timeout: WRITE_BUDGET });
   await expect(page.getByRole('dialog', { name: 'New task' })).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Open that task' }).click();
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   await expect(float).toContainText(title);
   await page.keyboard.press('Escape');
 

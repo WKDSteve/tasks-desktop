@@ -93,10 +93,10 @@ test('without docmap-desktop the button opens the generated page of the repo at 
     });
     const id = 'lib.nvim/docmap-page-e2e';
     await page.locator('button.row', { hasText: id }).first().click();
-    await expect(page.locator('aside.detail .id')).toHaveText(id);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(id);
 
     // Two buttons (the place of the repo with a page, with and without a node), none for the repo without a page.
-    const buttons = page.locator('aside.detail').getByRole('button', { name: /Open in DocMap/ });
+    const buttons = page.locator('[data-task-detail]').getByRole('button', { name: /Open in DocMap/ });
     await expect(buttons).toHaveCount(2);
     await expect(buttons.first()).toHaveAttribute('data-way', 'page');
     await buttons.first().click();

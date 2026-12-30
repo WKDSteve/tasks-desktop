@@ -72,7 +72,7 @@ async function writesDuring(page: Page, act: () => Promise<void>): Promise<strin
 test('Detail: an empty step, note or reason says so at the field, with the focus on it, and nothing is written', async ({ page }) => {
   await pair(page);
   await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/alpha');
 
   const step = detail.getByRole('textbox', { name: /^Add a step/ });
@@ -260,7 +260,7 @@ test('Minutes: "Add" and the three kinds with an empty line say so at the field,
   try {
     await pair(page);
     await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
-    await page.locator('aside.detail').getByRole('button', { name: 'Form errors m007' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Form errors m007' }).click();
     const meeting = page.getByRole('dialog', { name: /Form errors m007/ });
     await expect(meeting).toBeVisible();
     await meeting.getByRole('tab', { name: 'In the meeting' }).click();

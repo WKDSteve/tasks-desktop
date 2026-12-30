@@ -5,6 +5,7 @@
 
 import { expect, isMachineFault, test } from './load-guard';
 import { closeFloat, disk, openVault, vaultFiles, violations, watchPage } from './page';
+import { OPEN_TASK } from '../e2e/open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -65,7 +66,7 @@ test('an intent pasted into the page from disk fills the new-task form; the task
 
   // The same finding again: the task that holds it, no second form.
   // (The new task opens in its float a moment after "Saved.": it is there before it is closed.)
-  await expect(page.locator('dialog.peek[open]')).toContainText(title);
+  await expect(page.locator(OPEN_TASK)).toContainText(title);
   await closeFloat(page);
   await open();
   await field.fill(intent());

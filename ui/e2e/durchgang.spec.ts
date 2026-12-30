@@ -4,6 +4,7 @@ import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { type Area, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, viewTabs } from './menu';
+import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
 // The findings of the walk through the page (2026-10-17): layout, keyboard and wording, each with the test that was
 // red before its fix. The page is the one of `app.spec.ts`, paired the same way; every test runs axe on the state
@@ -26,10 +27,10 @@ test.afterEach(async ({ page }) => {
 
 /** Close the float of a task when one is open: it is modal, the page behind it is not reached while it is. */
 async function closeFloat(page: Page): Promise<void> {
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   if ((await float.count()) === 0) return;
   await expect(async () => {
-    if ((await float.count()) > 0) await float.locator('button[data-close]').click({ timeout: 1000 });
+    if ((await float.count()) > 0) await page.locator(CLOSE_TASK).click({ timeout: 1000 });
     await expect(float).toHaveCount(0, { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
 }
@@ -44,13 +45,13 @@ test('the fields of the detail are one line tall (the text editor had taken thei
   await pair(page);
   await showList(page);
   await page.locator('button.row').first().click();
-  const title = page.locator('aside.detail .edit input').first();
+  const title = page.locator('[data-task-detail] .edit input').first();
   await expect(title).toBeVisible();
   const box = await title.boundingBox();
   expect(box, 'the title field has a box').not.toBeNull();
   // One line of text with its padding; the column rule made it 14rem (about 224px) tall.
   expect(box?.height ?? 0).toBeLessThan(60);
-  const label = page.locator('aside.detail .edit label').first();
+  const label = page.locator('[data-task-detail] .edit label').first();
   const labelBox = await label.boundingBox();
   expect(labelBox?.height ?? 0).toBeLessThan(90);
   await expectAccessible(page, 'the list with the detail open');
@@ -303,7 +304,7 @@ async function capture(page: Page, title: string): Promise<void> {
   await dialog.getByRole('button', { name: 'Create' }).click();
   await expect(dialog).toHaveCount(0);
   // The new task opens in its float over the list.
-  await expect(page.locator('dialog.peek[open]')).toBeVisible();
+  await expect(page.locator(OPEN_TASK)).toBeVisible();
   await closeFloat(page);
 }
 
@@ -333,7 +334,7 @@ test('a blocker that is not in the list is no button, and "Close" is no directio
   await page.locator('button.row', { hasText: 'lib.nvim/xss-frontmatter' }).first().click();
   const detail = page.getByRole('complementary', { name: 'Task detail' });
   await expect(detail.getByRole('heading', { name: 'Waits for' })).toBeVisible();
-  const waits = detail.locator('h3:has-text("Waits for") + ul');
+  const waits = detail.locator('h4:has-text("Waits for") + ul');
   await expect(waits.locator('li')).toHaveCount(2);
   await expect(waits.getByRole('button')).toHaveCount(1);
   await expect(waits.getByRole('button')).toContainText('lib.nvim/alpha');
@@ -611,17 +612,17 @@ test('Back and Forward of the browser walk through the views and the open task',
   await pair(page);
   await showList(page);
   await page.locator('button.row').first().click();
-  await expect(page.locator('aside.detail .edit input').first()).toBeVisible();
+  await expect(page.locator('[data-task-detail] .edit input').first()).toBeVisible();
   // Back closes the task, Back again leaves the list, Forward returns.
   await page.goBack();
-  await expect(page.locator('aside.detail .edit input')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail] .edit input')).toHaveCount(0);
   await expect(page.locator('button.row').first()).toBeVisible();
   await page.goBack();
   await expect(page.locator('button.row')).toHaveCount(0);
   await page.goForward();
   await expect(page.locator('button.row').first()).toBeVisible();
   await page.goForward();
-  await expect(page.locator('aside.detail .edit input').first()).toBeVisible();
+  await expect(page.locator('[data-task-detail] .edit input').first()).toBeVisible();
 });
 
 test('Back closes the popup of a task and Forward opens it again; closing it by hand leaves the place', async ({ page }) => {
@@ -630,22 +631,22 @@ test('Back closes the popup of a task and Forward opens it again; closing it by 
   const first = page.getByRole('region', { name: 'Stages' }).locator('.stage li').getByRole('button').first();
   const title = (await first.innerText()).trim();
   await first.click();
-  const popup = page.getByRole('dialog', { name: 'Task' });
-  await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
+  const popup = page.locator(OPEN_TASK);
+  await expect(popup.locator('[data-task-detail] .task-title')).toHaveText(title);
   // Back: the plan without the popup (not the view before it).
   await page.goBack();
   await expect(popup).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Stages' })).toBeVisible();
   // Forward: the popup is open on the same task.
   await page.goForward();
-  await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
+  await expect(popup.locator('[data-task-detail] .task-title')).toHaveText(title);
   // Closed by hand it is a place of its own: Back opens it again (the entry is made a moment after the popup went).
   const entries = await page.evaluate(() => history.length);
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => history.length)).toBe(entries + 1);
   await page.goBack();
-  await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
+  await expect(popup.locator('[data-task-detail] .task-title')).toHaveText(title);
 });
 
 test('the tasks the list shows are saved as a CSV file', async ({ page }) => {

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Locator, Page } from '@playwright/test';
 import { expect } from './fixtures';
 import { STATE } from './global';
+import { OPEN_TASK } from './open-task';
 
 // What the two camera specs share (camera-allowed.spec.ts, camera-refused.spec.ts): the options of Chrome that put a
 // stand-in in place of a camera are options of the browser, so each of the two has a file (and a worker) of its own.
@@ -23,7 +24,7 @@ export async function openTask(page: Page, title: string, body = 'Something is a
   await expect(page.getByRole('menubar')).toBeVisible();
   await page.getByRole('searchbox', { name: /search/i }).first().fill(title);
   await page.locator('button.row', { hasText: title }).click();
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   await expect(float).toBeVisible();
   return { float, dir: join(tasks, slug), attached: float.locator('.attached input') };
 }

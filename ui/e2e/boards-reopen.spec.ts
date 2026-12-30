@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { OPEN_TASK } from './open-task';
 
 // A board drawn on the page's own surface for a plan or a task (through its attach bar) is an asset of its folder: the
 // plan view and the detail of the task list it, ✎ opens it on the surface again with its strokes, and closing saves it
@@ -120,7 +121,7 @@ test('a board of a task in its folder form opens again from the detail and is sa
     await expect(page.getByRole('menubar')).toBeVisible();
     await page.getByRole('searchbox', { name: /search/i }).first().fill('Board reopen e2e t001');
     await page.locator('button.row', { hasText: 'Board reopen e2e t001' }).click({ timeout: WRITE_BUDGET });
-    const float = page.locator('dialog.peek[open]');
+    const float = page.locator(OPEN_TASK);
     const list = float.getByRole('list', { name: 'Board' });
     await expect(list.getByRole('button', { name: 'Edit board tafel-e2e' })).toBeVisible({ timeout: WRITE_BUDGET });
     await expectAccessible(page, 'the boards of a task');

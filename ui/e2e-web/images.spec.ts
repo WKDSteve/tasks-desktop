@@ -33,7 +33,7 @@ Gone: ![Gone picture](assets/images/gone.svg)
     [`${dir}/assets/images/evil.svg`]: EVIL_SVG,
   });
   await page.getByText('Images web t01').first().click();
-  const prose = page.locator('aside.detail .prose');
+  const prose = page.locator('[data-task-detail] .prose');
   const evil = prose.getByRole('img', { name: 'Evil drawing' });
   // Only a background, never an `<img>` the browser would offer to open on its own; its size is the drawing's own
   // (the browser loaded it as a picture to measure it).
@@ -42,7 +42,7 @@ Gone: ![Gone picture](assets/images/gone.svg)
   await expect.poll(() => evil.evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(40);
   await expect(prose.locator('img')).toHaveCount(0);
   await expect(prose).toContainText(/(Image missing|Bild fehlt): Gone picture/);
-  await expect(page.locator('aside.detail iframe, aside.detail foreignObject')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail] iframe, [data-task-detail] foreignObject')).toHaveCount(0);
   expect(await page.evaluate(() => (window as unknown as { __pwned?: string }).__pwned ?? null)).toBeNull();
   expect(seen.requests, 'no request outside the page').toEqual([]);
   expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);

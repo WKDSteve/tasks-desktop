@@ -467,14 +467,14 @@ local sheet = {
       },
       { click = "button.row[data-perf-target]", note = "its detail opened, as a person does" },
       {
-        wait = "document.querySelector('aside.detail select[data-field=\"status\"]') !== null",
+        wait = "document.querySelector('[data-task-detail] select[data-field=\"status\"]') !== null",
         timeout = 10000,
         note = "the detail of the target task",
       },
       {
         measure = [==[(async () => {
-        const select = document.querySelector('aside.detail select[data-field="status"]');
-        const title = () => document.querySelector('aside.detail [data-field="title"]');
+        const select = document.querySelector('[data-task-detail] select[data-field="status"]');
+        const title = () => document.querySelector('[data-task-detail] [data-field="title"]');
         const want = select.value === 'doing' ? 'open' : 'doing';
         const t = performance.now();
         select.value = want;
@@ -490,7 +490,10 @@ local sheet = {
         unit = "ms",
         max = HANG,
       },
-      { click = 'aside.detail [data-attach="board"]', note = "a new board of the target task" },
+      {
+        click = '[data-task-detail] [data-attach="board"]',
+        note = "a new board of the target task",
+      },
       { wait = "document.querySelector('" .. BOARD .. "')?.open === true", timeout = 10000 },
       {
         -- The picture through the file field of the board, as a person picks a photo.
@@ -553,17 +556,17 @@ local sheet = {
       -- ui/e2e/app.spec.ts settled() asks): a task created while a write is on its way is not sent, and the capture
       -- dialog closes all the same.
       {
-        wait = "(() => { const t = document.querySelector('aside.detail [data-field=\"title\"]'); "
+        wait = "(() => { const t = document.querySelector('[data-task-detail] [data-field=\"title\"]'); "
           .. "return t !== null && !t.readOnly; })()",
         timeout = HANG,
         note = "the write of the board settled",
       },
       -- The float of the target task closed first, as ui/e2e/app.spec.ts capture() does (closeFloat).
       {
-        click = "dialog.peek[open] button[data-close]",
+        click = "[data-shell-close=aside]",
         note = "the float of the target task closed",
       },
-      { wait = "document.querySelector('dialog.peek[open]') === null", timeout = 10000 },
+      { wait = "document.querySelector('[data-task-detail]') === null", timeout = 10000 },
       { press = "c", note = "the capture dialog" },
       {
         wait = "document.querySelector('" .. CAPTURE .. "')?.open === true",
@@ -582,7 +585,7 @@ local sheet = {
         const t = performance.now();
         d.querySelector('button[type="submit"]').click();
         // Made: the dialog is closed and the new task is open in its detail (as ui/e2e/app.spec.ts capture()).
-        const made = () => !(d.isConnected && d.open) && [...document.querySelectorAll('aside.detail .task-title')].some((e) => e.textContent === name);
+        const made = () => !(d.isConnected && d.open) && [...document.querySelectorAll('[data-task-detail] .task-title')].some((e) => e.textContent === name);
         while (!made() && performance.now() - t < 30000) await new Promise((r) => setTimeout(r, 5));
         if (!made()) throw new Error('not made in 30 s: ' + (d.isConnected && d.open ? d.textContent.slice(0, 200) : 'dialog closed') + '; connected ' + d.isConnected + ', open dialogs ' + document.querySelectorAll('dialog[open]').length + ', ops ' + window.__perf.entries(/\/api\/tasks\/ops$/).filter((e) => e.startTime >= t).length + ', title field ' + title.value);
         return performance.now() - t;

@@ -6,6 +6,7 @@ import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
 import { exportButton, goTo, goToArea, railItem, viewTab, viewTabs } from './menu';
+import { OPEN_TASK } from './open-task';
 
 // The pinned tabs of an area against the real hub: a task, a plan and a report beside the views, after a reload, and
 // closed again. The files have names only this test uses.
@@ -67,11 +68,11 @@ test('a task is pinned from its float: a tab that fills the page, kept over a re
   const problems = await pair(page, '/#view=list');
   const row = page.locator('button.row', { hasText: 'Pinned zeta task' });
   await row.click();
-  const float = page.locator('dialog.peek');
+  const float = page.locator(OPEN_TASK);
   await float.getByRole('button', { name: 'Pin as a tab' }).click();
   await expect(float).toBeHidden();
   const tab = viewTab(page, 'Pinned zeta task');
-  const detail = page.locator('main aside.detail');
+  const detail = page.locator('main [data-task-detail]');
   await expect(tab).toHaveAttribute('aria-selected', 'true');
   await expect(detail).toContainText('The text of zeta.');
   await expect(page.locator('main .rows')).toHaveCount(0);

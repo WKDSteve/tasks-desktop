@@ -5,6 +5,7 @@ import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { type Area, exportButton, goTo, goToArea, innerTabs, inViewOptions, menuTab, moreViews, openViewOptions, railItem, viewTab, viewTabs, statusField } from './menu';
 import { closeOptions, openOptions, setOption, toggleOption } from './options';
+import { CLOSE_TASK, OPEN_TASK, tasksFloat } from './open-task';
 
 // The areas Tasks, Plan and Review of the rail against the real hub and engine: their tabs, the rare views under "More",
 // the keys of the areas and of the views, the menu bar with actions only, the export, and the theme and the tiles in
@@ -332,6 +333,7 @@ test('Options: the kinds of options open the options on their tab', async ({ pag
 test('a message stands at the bottom right (in the float of a task at the left) and goes away after the time chosen in Options > Messages', async ({
   page,
 }) => {
+  await tasksFloat(page.context());
   const problems = await pair(page, '/#view=list');
   const width = page.viewportSize()!.width;
   const toast = page.locator('.toast');
@@ -347,12 +349,12 @@ test('a message stands at the bottom right (in the float of a task at the left) 
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create', exact: true }).click();
   // The new task opens in its float: there the message stands at the bottom left, the right holds its buttons (Done).
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   await expect(float).toBeVisible({ timeout: 15_000 });
   await expect(float.locator('.toast')).toBeVisible();
   const inFloat = (await float.locator('.toast').boundingBox())!;
   expect(inFloat.x).toBeLessThan(width / 3);
-  await float.locator('button[data-close]').click();
+  await page.locator(CLOSE_TASK).click();
   await expect(float).toHaveCount(0);
   // On the page it stands at the right edge (1rem from it).
   await expect(toast).toBeVisible();

@@ -117,6 +117,6 @@ test('timeline actual: a finished task from made to finished and an open one to 
   await expectAccessible(page, 'the timeline, actual from the day begun');
   await actual.locator('[data-timeline-actual-start]').selectOption('created');
   await actual.locator('[data-actual]', { hasText: OPEN }).click();
-  await expect(page.locator('aside.detail').getByLabel('Title', { exact: true })).toHaveValue(OPEN);
+  await expect(page.locator('[data-task-detail]').getByLabel('Title', { exact: true })).toHaveValue(OPEN);
   expect(problems).toEqual([]);
 });

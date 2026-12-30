@@ -50,7 +50,7 @@ test('a task is made, a field is set and the task is finished: the files on the 
   // 2. a field set in the detail
   await showList(page);
   await page.locator('button.row', { hasText: 'lib.nvim/web-write-e2e' }).first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/web-write-e2e');
   await detail.getByLabel(/Effort|Aufwand/).selectOption('M');
   await expect.poll(async () => (await disk(page))[file]).toMatch(/\neffort: M\n/);
@@ -106,7 +106,7 @@ test('a file that another program changed meanwhile is not overwritten: the page
   await editOnDisk(page, file, foreign);
 
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/beta');
   await detail.getByLabel(/Effort|Aufwand/).selectOption('L');
 
@@ -143,7 +143,7 @@ test('closing the page is asked about while a write is under way, and not when n
 
   await page.evaluate(() => ((window as unknown as { __slowClose: number }).__slowClose = 1500));
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
-  await page.locator('aside.detail').getByLabel(/Effort|Aufwand/).selectOption('L');
+  await page.locator('[data-task-detail]').getByLabel(/Effort|Aufwand/).selectOption('L');
   await expect.poll(asked, { timeout: 10_000 }).toBe(true);
 
   await page.evaluate(() => ((window as unknown as { __slowClose: number }).__slowClose = 0));
@@ -160,7 +160,7 @@ test('a task whose file was deleted meanwhile is not written back: nothing is cr
   await page.evaluate((path) => (window as unknown as { __disk: { remove(p: string): void } }).__disk.remove(path), file);
 
   await page.locator('button.row', { hasText: 'lib.nvim/beta' }).first().click();
-  await page.locator('aside.detail').getByLabel(/Effort|Aufwand/).selectOption('L');
+  await page.locator('[data-task-detail]').getByLabel(/Effort|Aufwand/).selectOption('L');
   await expect(page.getByRole('alert').getByText(/changed meanwhile|inzwischen geändert/)).toBeVisible({ timeout: 30_000 });
   const after = await disk(page);
   expect(after[file]).toBeUndefined();
@@ -205,7 +205,7 @@ test('a claim in a folder without git is taken and given back in .claims of the 
   await page.addInitScript(() => localStorage.setItem('tasks-desktop.claim-name', 'web-claimer@pc'));
   await openVault(page);
   await capture(page, 'Web claim e2e');
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/web-claim-e2e');
   await expect(detail.getByTestId('claims-note')).toHaveCount(0);
   const file = '.claims/lib.nvim/web-claim-e2e.json';
@@ -232,7 +232,7 @@ test('a git clone shows the claims of its git folder and says that they are read
   await openVault(page, { ...vaultFiles(), ...git });
   await showList(page);
   await page.getByText('Iota waits across areas').first().click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('cascade.nvim/iota');
   await expect(detail.getByTestId('detail-claim')).toContainText('cdx:somebody');
   await expect(detail.getByTestId('claims-note')).toBeVisible();

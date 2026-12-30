@@ -76,10 +76,10 @@
 
 {#if app.canMeetings}
   <section class="meetings" aria-labelledby="task-meetings-title">
-    <h3 id="task-meetings-title">
+    <h4 id="task-meetings-title">
       {t('detail.meetings')}
       {#if named.length > 0}<span class="muted">{named.length}</span>{/if}
-    </h3>
+    </h4>
     {#if named.length === 0}
       <p class="muted">{t('detail.meetings.none')}</p>
     {:else if failed}
@@ -89,7 +89,7 @@
     {:else}
       {#each [['coming', split.coming], ['past', split.past]] as const as [part, list] (part)}
         {#if list.length > 0}
-          <h4>{t(`detail.meetings.${part}` as Key)}</h4>
+          <h5>{t(`detail.meetings.${part}` as Key)}</h5>
           <ul>
             {#each list as m (m.id)}
               <li class:cancelled={m.status === 'cancelled'}>
@@ -116,7 +116,7 @@
 {/if}
 
 <style>
-  h4 {
+  h5 {
     font-size: 0.85rem;
     color: var(--muted);
     margin: 0.4rem 0 0.2rem;

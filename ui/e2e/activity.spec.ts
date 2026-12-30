@@ -4,6 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
+import { OPEN_TASK } from './open-task';
 
 // The section "Period and sessions" of the statistics (`StatsActivity`): the figures of a period are the engine's
 // (`tasks.activity`), asked of the real engine here. The sessions come from the git history of a vault; the vault of
@@ -105,7 +106,7 @@ test('the figures of a period, its sessions and a bar per day; a number opens th
   }
   await page.emulateMedia({ colorScheme: 'light' });
   await made.click();
-  await expect(page.getByRole('dialog').getByText('Activity e2e made today').first()).toBeVisible();
+  await expect(page.locator(OPEN_TASK).getByText('Activity e2e made today').first()).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(made).toBeFocused();

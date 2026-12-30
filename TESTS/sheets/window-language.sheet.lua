@@ -21,7 +21,7 @@
 
 local BAR =
   [==[[...document.querySelectorAll('[role=menubar] button.mb-trigger')].map((b) => b.textContent.trim()).join(' ')]==]
-local FLOAT = "dialog.peek[open]"
+local FLOAT = "aside[data-surface=aside]"
 local IMAGE = FLOAT .. ' details[data-choice="image"] summary'
 local SHOT = FLOAT .. ' button[data-choice-id="image-screenshot"]'
 
@@ -118,7 +118,7 @@ return {
           e.preventDefault();
           window.__file.push([e.target.hasAttribute('data-file-picker'), navigator.userActivation.isActive]);
         }, true);
-        return document.querySelector('dialog.peek[open] button[data-attach=file]').textContent.trim() === 'Datei anhängen';
+        return document.querySelector('aside[data-surface=aside] button[data-attach=file]').textContent.trim() === 'Datei anhängen';
       })()]==],
       note = "the file dialog is stopped just before it opens",
     },

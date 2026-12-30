@@ -348,7 +348,7 @@ test('the card of a task is fetched while idle after the start', async ({ page }
 });
 
 test('a task opened when its card cannot be loaded says so, and can be asked again', async ({ page }) => {
-  await page.route(/\/assets\/TaskDialog-[^/]+\.js$/, (route) => route.abort());
+  await page.route(/\/assets\/Detail-[^/]+\.js$/, (route) => route.abort());
   await page.addInitScript((token) => sessionStorage.setItem('tasks-desktop.session', token), state().token);
   await page.goto('/#view=list');
   const row = page.locator('button.row').first();

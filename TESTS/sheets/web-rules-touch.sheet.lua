@@ -47,7 +47,7 @@ local UNPROTECTED =
   "[...document.querySelectorAll('code, kbd, pre, .id')].filter((el) => !el.closest('[translate=no]')).length"
 local PROTECTED_SEEN = "document.querySelectorAll('code, kbd, pre, .id').length"
 
-local DETAIL = "dialog.peek[open] aside.detail"
+local DETAIL = "[data-task-detail]"
 
 return {
   id = "tasks.web-rules-touch",
@@ -101,8 +101,8 @@ return {
       unit = "elements",
       max = 0,
     },
-    { tap = "dialog.peek[open] button[data-close]", note = "the detail closes" },
-    { wait = "document.querySelector('dialog.peek[open]') === null" },
+    { tap = "[data-shell-close=aside]", note = "the detail closes" },
+    { wait = "document.querySelector('[data-task-detail]') === null" },
     { tap = { role = "menuitem", name = "Project" } },
     { tap = { role = "menuitem", name = "Manage vaults ..." } },
     {

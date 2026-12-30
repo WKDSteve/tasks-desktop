@@ -11,6 +11,7 @@ import { STATE } from './global';
 import { removeFile } from './hub';
 import { expectOrder, goTo, setOrder, viewTab, statusField } from './menu';
 import { setVaultPref } from './vault-prefs';
+import { tasksFloat } from './open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -43,8 +44,8 @@ const float = (page: Page): Locator => page.getByRole('dialog', { name: 'Task' }
 async function openTask(page: Page, id: string): Promise<Locator> {
   await page.locator('button.row', { hasText: id }).first().click();
   const f = float(page);
-  await expect(f.locator('aside.detail .id')).toHaveText(id);
-  await expect(f.locator('aside.detail .prose, aside.detail pre.body')).toBeVisible();
+  await expect(f.locator('[data-task-detail] .id')).toHaveText(id);
+  await expect(f.locator('[data-task-detail] .prose, [data-task-detail] pre.body')).toBeVisible();
   return f;
 }
 
@@ -66,13 +67,16 @@ async function dragBy(page: Page, from: { x: number; y: number }, dx: number, dy
 const kept = (page: Page): Promise<Record<string, { x: number; y: number; w?: number; h?: number }>> =>
   page.evaluate(() => JSON.parse(localStorage.getItem('tasks-desktop.floats') ?? '{}') as Record<string, { x: number; y: number; w?: number; h?: number }>);
 
+// This file is about the float: the person chose it.
+test.beforeEach(({ context }) => tasksFloat(context));
+
 for (const scheme of ['light', 'dark'] as const) {
   test(`the list opens a task in a float over it, not beside it (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
     const problems = await pair(page);
     await showList(page);
     // Only the list: no detail beside it, and the list takes the width of the page.
-    await expect(page.locator('aside.detail')).toHaveCount(0);
+    await expect(page.locator('[data-task-detail]')).toHaveCount(0);
     const list = await box(page.locator('section.list'));
     const main = await box(page.locator('main'));
     expect(list.width).toBeGreaterThan(main.width * 0.9);
@@ -103,9 +107,9 @@ for (const scheme of ['light', 'dark'] as const) {
     const next = (await page.locator('button.row[aria-current="true"] .id').innerText()).trim();
     expect(next).not.toBe('lib.nvim/alpha');
     await page.keyboard.press('o');
-    await expect(f.locator('aside.detail .id')).toHaveText(next);
+    await expect(f.locator('[data-task-detail] .id')).toHaveText(next);
     // A float scrolled down opens the next time at the top of its task.
-    await expect(f.locator('aside.detail .prose, aside.detail pre.body')).toBeVisible();
+    await expect(f.locator('[data-task-detail] .prose, [data-task-detail] pre.body')).toBeVisible();
     const body = f.locator('.detail-body');
     await page.setViewportSize({ width: 1000, height: 320 });
     await body.evaluate((el) => (el.scrollTop = 300));
@@ -135,12 +139,12 @@ test('a task is detached from its float into a window of its own, which shows th
   // The new window is paired (the tab's session came with it) and shows the task alone; the fragment stays in the
   // address while it does, so that a reload opens the task again.
   await expect(win.getByRole('menubar')).toBeVisible();
-  await expect(win.locator('main aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(win.locator('main [data-task-detail] .id')).toHaveText('lib.nvim/beta');
   await expect(win.locator('section.list')).toHaveCount(0);
   await expect(win.getByRole('dialog', { name: 'Task' })).toHaveCount(0);
   // Done stands at the lower edge of the card here too, whatever the card has scrolled to.
   await win.setViewportSize({ width: 900, height: 360 });
-  const card = win.locator('main aside.detail');
+  const card = win.locator('main [data-task-detail]');
   const body = card.locator('.detail-body');
   const done = card.getByRole('button', { name: 'Done', exact: true });
   await expect.poll(() => body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
@@ -156,12 +160,12 @@ test('a task is detached from its float into a window of its own, which shows th
   expect(cardBox.y + cardBox.height - (before.y + before.height)).toBeLessThan(40);
   expect(await win.evaluate(() => location.hash)).toBe('#task=lib.nvim%2Fbeta');
   await win.reload();
-  await expect(win.locator('main aside.detail .id')).toHaveText('lib.nvim/beta');
+  await expect(win.locator('main [data-task-detail] .id')).toHaveText('lib.nvim/beta');
   await expectAccessible(win, 'the window of one task');
   // A view chosen in that window makes it a page of views again.
   await goTo(win, 'List');
   await expect(win.locator('section.list')).toBeVisible();
-  await expect(win.locator('aside.detail')).toHaveCount(0);
+  await expect(win.locator('[data-task-detail]')).toHaveCount(0);
   // The address is the history's again: the view, and the task that stays chosen in it.
   await expect.poll(() => win.evaluate(() => location.hash)).toBe('#view=list&open=lib.nvim%2Fbeta');
   await win.close();
@@ -176,7 +180,7 @@ test('a task opens in a new tab like a link: middle click, Ctrl+click and the co
     const [tab] = await Promise.all([context.waitForEvent('page'), opening]);
     await tab.waitForLoadState();
     // The new tab is paired (a copy of this tab's session) and shows the task alone.
-    await expect(tab.locator('main aside.detail .id')).toHaveText('lib.nvim/beta');
+    await expect(tab.locator('main [data-task-detail] .id')).toHaveText('lib.nvim/beta');
     expect(new URL(tab.url()).hash).toBe('#task=lib.nvim%2Fbeta');
     await tab.close();
   };
@@ -404,7 +408,7 @@ test('a browser that cannot share the stream: the fifth window of one tab gets n
   for (const id of ['lib.nvim/alpha', 'lib.nvim/beta', 'lib.nvim/gamma', 'lib.nvim/delta']) {
     const f = await openTask(page, id);
     const [win] = await Promise.all([context.waitForEvent('page'), f.getByRole('button', { name: 'Open in a window of its own' }).click()]);
-    await expect(win.locator('main aside.detail .id')).toHaveText(id, { timeout: WRITE_BUDGET });
+    await expect(win.locator('main [data-task-detail] .id')).toHaveText(id, { timeout: WRITE_BUDGET });
     windows.push(win);
   }
   for (const win of windows.slice(0, 3)) await expect(conn(win)).toHaveText('live', { timeout: WRITE_BUDGET });
@@ -497,7 +501,7 @@ test('a task the address names that the list does not have is told, and the page
   });
   const problems = await pair(page, '/#task=lib.nvim%2Fno-such-task');
   await expect(page.getByText('The task lib.nvim/no-such-task is not in the list')).toBeVisible();
-  await expect(page.locator('main aside.detail')).toHaveCount(0);
+  await expect(page.locator('main [data-task-detail]')).toHaveCount(0);
   expect(asked).toEqual(['?id=lib.nvim/no-such-task&finished=1']);
   expect(problems).toEqual(['error: Failed to load resource: the server responded with a status of 404 (Not Found)']);
 });
@@ -596,7 +600,7 @@ test('board and views open a task in the float, the inbox keeps its panel for it
   await showList(page);
   await goTo(page, 'Board');
   await expect(page.locator('.board')).toBeVisible();
-  await expect(page.locator('main aside.detail')).toHaveCount(0);
+  await expect(page.locator('main [data-task-detail]')).toHaveCount(0);
   const card = page.locator('.card').first();
   await card.click();
   await expect(float(page)).toBeVisible();
@@ -612,7 +616,7 @@ test('board and views open a task in the float, the inbox keeps its panel for it
   await expect(float(page)).toHaveCount(0);
 
   await goTo(page, 'Inbox');
-  await expect(page.locator('main aside.detail')).toHaveCount(1);
+  await expect(page.locator('main [data-task-detail]')).toHaveCount(1);
 });
 
 test('the palette and the docs are floats too', async ({ page }) => {
@@ -681,7 +685,7 @@ test('the float speaks German too, and has no violation there', async ({ page })
   await goTo(page, 'Liste');
   await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
   const f = page.getByRole('dialog', { name: 'Task' });
-  await expect(f.locator('aside.detail .prose')).toBeVisible();
+  await expect(f.locator('[data-task-detail] .prose')).toBeVisible();
   await expect(f.getByRole('button', { name: 'Fenster verschieben oder Größe ändern' })).toBeVisible();
   await expect(f.getByRole('button', { name: 'In eigenem Fenster öffnen' })).toBeVisible();
   await expect(f.getByRole('button', { name: 'Schließen', exact: true })).toBeVisible();
@@ -882,7 +886,7 @@ test('after a write the focus is in the field the person is in: the one moved to
     await title.fill('Focus probe left');
     await write(
       () => title.press('Enter'),
-      () => f.locator('aside.detail .task-title').click(),
+      () => f.locator('[data-task-detail] .task-title').click(),
     );
     await expect.poll(() => readFileSync(file, 'utf8'), { timeout: WRITE_BUDGET }).toMatch(/^title: Focus probe left$/m);
     await page.waitForTimeout(300);

@@ -157,7 +157,7 @@ test.describe('in English', () => {
     // the vault is as usable as before
     await goTo(page, 'List');
     await page.locator('button.row', { hasText: 'Eta tests' }).first().click();
-    await expect(page.locator('aside.detail input[data-field="title"]')).toHaveValue('Eta tests');
+    await expect(page.locator('[data-task-detail] input[data-field="title"]')).toHaveValue('Eta tests');
     expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(await violations(page)).toEqual([]);
   });

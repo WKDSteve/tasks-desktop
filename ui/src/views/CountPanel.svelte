@@ -83,7 +83,8 @@
   }
 
   function onKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
+    // A task docked beside the page was opened last: Escape closes it first (App).
+    if (event.key === 'Escape' && !app.taskDocked) {
       event.preventDefault();
       event.stopPropagation();
       // The number is found while the panel is still there (its props are gone after it), and takes the focus

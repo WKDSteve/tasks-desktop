@@ -106,7 +106,7 @@ describe('Detail: the learning tree of a task', () => {
     const { m, root } = await show();
     await vi.waitFor(() => expect(root.querySelector('[data-task-tree] [data-point="meta"]')).not.toBeNull());
     expect(m.hub.taskTreeCalls).toEqual(['pub/a']);
-    expect(root.querySelector('[data-task-tree] h3')?.textContent).toBe('Lernpunkte');
+    expect(root.querySelector('[data-task-tree] h4')?.textContent).toBe('Lernpunkte');
     expect(root.querySelector('[data-task-tree] [data-progress]')?.textContent).toContain('1 gelernt');
     // a parent has no mark of its own; the leaves do, and a promoted point is its task's
     expect(point(root, 'tab').querySelector('button.mark')).toBeNull();

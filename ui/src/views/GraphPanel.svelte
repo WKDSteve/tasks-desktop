@@ -46,7 +46,8 @@
   });
 
   function onPanelKey(event: KeyboardEvent): void {
-    if (event.key === 'Escape') {
+    // A task docked beside the page was opened last: Escape closes it first (App).
+    if (event.key === 'Escape' && !app.taskDocked) {
       event.stopPropagation();
       app.closeGraph();
     }

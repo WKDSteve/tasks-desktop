@@ -172,7 +172,7 @@ describe('a ladder and a routine that waits for a finish', () => {
     const app = page(false, ['repeat', 'repeat_steps', 'paths']);
     app.tasks = [task('pub/a', { repeat: '1w,4w', repeat_after: 'pub/b' }), task('pub/b', { status: 'doing' })];
     let out = detail(app);
-    expect(out).toContain('<h3>Starts once this is finished</h3>');
+    expect(out).toContain('<h4>Starts once this is finished</h4>');
     expect(out).toMatch(/<p data-repeat-after[^>]*>\s*<button type="button" class="link[^"]*"><code[^>]*>pub\/b<\/code><\/button>/);
     expect(out).toContain('once this is finished, its first round is due 1w later.');
     // A point of a path: not a task of the list, so the link goes to the view of the paths.
@@ -215,7 +215,7 @@ describe('the history and the end of a routine', () => {
       }),
     };
     const out = detail(app);
-    expect(out).toContain('<h3>Earlier rounds</h3>');
+    expect(out).toContain('<h4>Earlier rounds</h4>');
     // Each part stands apart: a blank on both sides of the dot.
     expect(out).toMatch(/<li data-round="pub\/a-2026-02-01"[^>]*>\s*finished 2026-02-02 · due 2026-02-01 · done · <code[^>]*>repo@abc1234, other@def5678<\/code>/);
     expect(out).toMatch(/<li data-round="pub\/a"[^>]*>\s*finished \(no date\) · due 2026-01-04 · done · <code[^>]*>repo@0001111<\/code>/);
@@ -250,6 +250,7 @@ describe('the float of a task', () => {
     const app = page(false, null, more);
     app.view = view;
     app.peeking = true;
+    app.taskPlace = 'float';
     return app;
   }
 
@@ -346,7 +347,7 @@ describe('the test sheets of a task', () => {
       const app = page(web);
       app.detail = { state: 'ok', id: 'pub/a', doc: doc(BODY) };
       const out = detail(app);
-      expect(out).toContain('<h3>Test sheets</h3>');
+      expect(out).toContain('<h4>Test sheets</h4>');
       expect(out).toMatch(/<span class="sheet-title[^"]*">Web sheet<\/span>\s*<code[^>]*>web\.sheet<\/code>\s*<span class="muted[^"]*">green, waiting for your judgement<\/span>/);
       expect(out).toMatch(/<span class="sheet-title[^"]*">Red sheet<\/span>\s*<code[^>]*>red\.sheet<\/code>\s*<span class="muted[^"]*">red<\/span>/);
       expect(out).not.toContain('Run the test sheet');

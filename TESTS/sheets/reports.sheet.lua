@@ -170,10 +170,10 @@ return {
     { click = "[data-rule-close]", note = "Close" },
     { wait = q("dialog[data-rule-float][open]") .. " === null", timeout = 5000 },
 
-    -- the task in its float
+    -- the open task
     { click = '[data-report-reader] a[data-ref-kind="task"]', note = "the task lib.nvim/alpha" },
-    { wait = q("dialog[open]") .. " !== null", timeout = 10000, note = "the float of the task" },
-    { shot = "task-float", note = "the task over the list" },
+    { wait = q("[data-task-detail]") .. " !== null", timeout = 10000, note = "the task" },
+    { shot = "task-float", note = "the task beside the list" },
 
     -- the reference works
     {
@@ -211,7 +211,7 @@ return {
     "the list reads as a list of documents: title, area and day of each, the filters above it",
     "the report reads like the Markdown it is (headings, the table, code), at the width of a page",
     "a reference that is a link looks like a link and says what it leads to; the typo and the commit of other.nvim look like the text around them",
-    "Back says where it goes; the float of the task lies over the list as anywhere else",
+    "Back says where it goes; the task stands docked beside the list as anywhere else",
     "the file view: the CSV reads as a table, the JSON in colours that tell key, string, number and literal apart, the"
       .. " picture whole; the PDF and the HTML file say that they open in a new tab",
   },

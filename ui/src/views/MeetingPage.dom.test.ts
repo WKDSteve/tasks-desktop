@@ -108,7 +108,7 @@ describe('the meetings of a task', () => {
     const target = showTask(m.app, entry as TaskEntry);
     await vi.waitFor(() => expect(target.querySelectorAll('li')).toHaveLength(4));
     expect(m.hub.meetingQueries[0]).toMatchObject({ task: 'pub/a' });
-    const headings = [...target.querySelectorAll('h4')].map((h) => h.textContent);
+    const headings = [...target.querySelectorAll('h5')].map((h) => h.textContent);
     expect(headings).toHaveLength(2);
     const titles = [...target.querySelectorAll('li .link')].map((b) => b.textContent);
     expect(titles).toEqual(['Meeting pub/now', 'Meeting pub/next', 'Meeting pub/far', 'Meeting pub/old']);

@@ -123,7 +123,7 @@ Foreign: ![Tracker](https://tracker.example/pixel.png)
       )
       .toBe(true);
     const { problems, foreign } = await pair(page, `/#task=lib.nvim%2F${slug}`);
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     const prose = detail.locator('.prose');
     const evil = prose.getByRole('img', { name: 'Evil drawing' });
     await expect(evil).toBeVisible();
@@ -141,7 +141,7 @@ Foreign: ![Tracker](https://tracker.example/pixel.png)
     await expect(prose).toContainText('Image missing: Gone picture');
     await expect(prose).toContainText('Tracker');
     await expect(prose.locator('img[src*="tracker"]')).toHaveCount(0);
-    await expect(page.locator('aside.detail svg foreignObject, aside.detail iframe')).toHaveCount(0);
+    await expect(page.locator('[data-task-detail] svg foreignObject, [data-task-detail] iframe')).toHaveCount(0);
     // The icon and the cover in the head.
     await expect(detail.locator('.title-line [data-icon="own"] img')).toHaveAttribute('src', /^blob:/);
     await expect(detail.locator('.task-title')).toHaveText('Images e2e t01');
@@ -262,7 +262,7 @@ A meeting of one browser test.
   );
   try {
     const { problems, foreign } = await pair(page, '/#task=lib.nvim%2Falpha');
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     // The hub reads the new meeting once its watcher tells it.
     await expect(detail.getByRole('button', { name: 'Docimg e2e m01' })).toBeVisible({ timeout: 20_000 });
     await detail.getByRole('button', { name: 'Docimg e2e m01' }).click();

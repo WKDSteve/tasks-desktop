@@ -5,6 +5,7 @@ import { expect, test } from './fixtures';
 import { violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { menuTab } from './menu';
+import { tasksFloat } from './open-task';
 
 // APG modal dialog: the focus goes into the dialog when it opens, Tab stays in it, Escape closes it, and the focus is back on the page
 // afterwards (never lost on the body). One case per dialog that a menu, a key or a button opens without more set-up;
@@ -75,6 +76,7 @@ async function checkDialog(page: Page, name: string | RegExp, open: (page: Page)
 
 for (const [name, open, back] of OPENERS) {
   test(`the dialog "${name}": the focus goes in, Escape closes it, the focus is not lost`, async ({ page }) => {
+    if (name === 'Task') await tasksFloat(page.context());
     await checkDialog(page, name, open, back);
   });
 }
@@ -130,6 +132,7 @@ const SETUP: [string | RegExp, string, (page: Page) => Promise<void>, Back][] = 
 
 for (const [name, start, open, back] of SETUP) {
   test(`the dialog ${String(name)} (with set-up): the focus goes in, Escape closes it, the focus is not lost`, async ({ page }) => {
+    if (name === 'Task') await tasksFloat(page.context());
     await checkDialog(page, name, open, back, start);
   });
 }
@@ -137,7 +140,7 @@ for (const [name, start, open, back] of SETUP) {
 test('the dialogs that change a task have Cancel as their first button, and the focus is on it', async ({ page }) => {
   await pair(page);
   await page.locator('button.row').first().click();
-  const float = page.locator('aside.detail');
+  const float = page.locator('[data-task-detail]');
   await expect(float).toBeVisible();
   await float.getByRole('button', { name: 'Done', exact: true }).click();
   const done = page.getByRole('dialog', { name: 'Finish this task?' });

@@ -6,7 +6,7 @@
 -- own); on CI the sheet is a reported skip. What still needs a person: how Outlook, Teams and Jira paste the HTML,
 -- and Safari (tasks-desktop/abnahme-kopierformate-in-echte-ziele-einfuegen-und-in-safari).
 
-local FLOAT = "dialog.peek[open]"
+local FLOAT = "aside[data-surface=aside]"
 local GROUP = FLOAT .. ' [data-copy-as="body"]'
 
 return {

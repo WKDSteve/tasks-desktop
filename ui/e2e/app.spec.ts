@@ -13,6 +13,7 @@ import { expectOrder, exportAs, exportButton, exportEntries, goTo, inViewOptions
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
+import { CLOSE_TASK, OPEN_TASK, tasksFloat } from './open-task';
 
 test.use({ locale: 'en-US' });
 
@@ -101,7 +102,7 @@ async function capture(page: Page, title: string, { keep = false }: { keep?: boo
   // and a write may first wait for the engine behind another call: on a busy runner that is more than the 5 s of an
   // expect (CI, a8827db).
   await expect(dialog).toHaveCount(0, { timeout: WRITE_BUDGET });
-  await expect(taskFloat(page).locator('aside.detail .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
+  await expect(taskFloat(page).locator('[data-task-detail] .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
   if (!keep) await closeFloat(page);
 }
 
@@ -110,7 +111,7 @@ const WRITE_BUDGET = 15_000;
 
 /** The title field of the detail: it is held back only while a write is on its way. */
 function detailTitle(page: Page): Locator {
-  return page.locator('aside.detail').getByLabel('Title', { exact: true });
+  return page.locator('[data-task-detail]').getByLabel('Title', { exact: true });
 }
 
 /**
@@ -194,7 +195,7 @@ async function holdNextWrite(page: Page): Promise<() => void> {
 
 /** The float a task opens in, over the list (and the overview, the plan). */
 function taskFloat(page: Page): Locator {
-  return page.locator('dialog.peek[open]');
+  return page.locator(OPEN_TASK);
 }
 
 /** A click opens the card of the board in the float: closed again, the card stays selected for the keys. */
@@ -224,7 +225,7 @@ async function closeFloat(page: Page): Promise<void> {
   // Its Close button, in whatever language the page speaks. A float that closes by itself meanwhile (its task was
   // finished) is closed too.
   await expect(async () => {
-    if ((await float.count()) > 0) await float.locator('button[data-close]').click({ timeout: 1000 });
+    if ((await float.count()) > 0) await page.locator(CLOSE_TASK).click({ timeout: 1000 });
     await expect(float).toHaveCount(0, { timeout: 1000 });
   }).toPass({ timeout: 10_000 });
 }
@@ -234,9 +235,9 @@ async function open(page: Page, id: string): Promise<void> {
   await page.locator('button.row', { hasText: id }).first().click();
   await expect(taskFloat(page)).toBeVisible();
   // The detail of THIS task, read: the id is there and the reading is over.
-  await expect(page.locator('aside.detail .id')).toHaveText(id);
-  await expect(page.locator('aside.detail .muted', { hasText: /Reading the task/ })).toHaveCount(0);
-  await expect(page.locator('aside.detail .prose, aside.detail pre.body')).toBeVisible();
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(id);
+  await expect(page.locator('[data-task-detail] .muted', { hasText: /Reading the task/ })).toHaveCount(0);
+  await expect(page.locator('[data-task-detail] .prose, [data-task-detail] pre.body')).toBeVisible();
 }
 
 test('an unpaired page says how to pair, and has no violation', async ({ page }) => {
@@ -839,7 +840,7 @@ test('the ranges of the fields are asked of the hub once, and the property form 
   await pair(page);
   await showList(page);
   await open(page, 'lib.nvim/alpha');
-  const kind = page.locator('aside.detail').getByLabel('Kind');
+  const kind = page.locator('[data-task-detail]').getByLabel('Kind');
   await expect(kind).toBeVisible();
   // The engine names these five (its hello.enums); the page has no list of its own to disagree with.
   await expect(kind.locator('option')).toHaveText(['(none)', 'feature', 'task', 'bug', 'idea', 'research']);
@@ -864,7 +865,7 @@ test('hostile titles and bodies run nothing and become text', async ({ page }) =
 
   for (const id of ['xss-title-img', 'xss-title-svg', 'xss-body-html', 'xss-body-links']) {
     await open(page, `lib.nvim/${id}`);
-    await expect(page.locator('aside.detail pre, aside.detail .prose')).toBeVisible();
+    await expect(page.locator('[data-task-detail] pre, [data-task-detail] .prose')).toBeVisible();
     // No element of the attacker's making anywhere in the page.
     await expect(
       page.locator('main script, main img, main iframe, main object, main embed, main svg'),
@@ -873,7 +874,7 @@ test('hostile titles and bodies run nothing and become text', async ({ page }) =
 
   // The links of the body: only what is allowed, with a safe rel.
   const hrefs = await page
-    .locator('aside.detail .prose a')
+    .locator('[data-task-detail] .prose a')
     .evaluateAll((as) => as.map((a) => [a.getAttribute('href'), a.getAttribute('rel')]));
   expect(hrefs).toEqual([['https://example.org/page', 'noopener noreferrer nofollow']]);
 
@@ -887,11 +888,11 @@ test('characters that hide or reverse text are shown', async ({ page }) => {
   await pair(page);
   await showList(page);
   await open(page, 'lib.nvim/bidi-title');
-  await expect(page.locator('aside.detail .task-title')).toContainText('⟦U+202E⟧');
-  await expect(page.locator('aside.detail')).toContainText('⟦U+200B⟧');
-  await expect(page.locator('aside.detail .warn')).toBeVisible();
+  await expect(page.locator('[data-task-detail] .task-title')).toContainText('⟦U+202E⟧');
+  await expect(page.locator('[data-task-detail]')).toContainText('⟦U+200B⟧');
+  await expect(page.locator('[data-task-detail] .warn')).toBeVisible();
   // The ASCII id stays readable.
-  await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/bidi-title');
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/bidi-title');
 });
 
 test('the page writes nothing to the console, in any view', async ({ page }) => {
@@ -923,14 +924,14 @@ test('markup in titles, bodies and fields stays text, in every field', async ({ 
   }
   // The fields are text of the detail, not elements.
   await open(page, 'lib.nvim/xss-frontmatter');
-  await expect(page.locator('aside.detail')).toContainText('<img src=x onerror=window.__xss=19>');
+  await expect(page.locator('[data-task-detail]')).toContainText('<img src=x onerror=window.__xss=19>');
   const hrefs = await page
-    .locator('aside.detail a')
+    .locator('[data-task-detail] a')
     .evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   expect(hrefs).toEqual([]);
   await open(page, 'lib.nvim/xss-body-more');
   const links = await page
-    .locator('aside.detail .prose a')
+    .locator('[data-task-detail] .prose a')
     .evaluateAll((as) => as.map((a) => a.getAttribute('href')));
   expect(links).toEqual(['https://example.org/auto']);
   expect(await page.evaluate(() => (window as unknown as { __xss?: unknown }).__xss)).toBeUndefined();
@@ -983,7 +984,7 @@ test('a word that is only in the text of a task finds the task, with the place',
   expect(block!.y).toBeGreaterThan(table!.y + 20);
   // The hit opens the task, in the float over the list.
   await hit.click();
-  await expect(taskFloat(page).locator('aside.detail .id')).toHaveText('lib.nvim/xss-body-links');
+  await expect(taskFloat(page).locator('[data-task-detail] .id')).toHaveText('lib.nvim/xss-body-links');
   await closeFloat(page);
   // The area that was chosen holds for the text as well.
   await page.getByPlaceholder('Search id and title').fill('tracker.invalid');
@@ -1141,7 +1142,7 @@ test('the export: the button of a view, the View menu and the palette take what 
     // A task is selected (its float closed again): the Escape that closes the popup is the popup's, and the selection
     // stays.
     await page.locator('button.row', { hasText: `export-e2e-${tag}-one` }).click();
-    await expect(page.locator('aside.detail .id')).toHaveText(lib[0]!);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(lib[0]!);
     await closeFloat(page);
     const chosen = page.locator('button.row[aria-current="true"] .id');
     await expect(chosen).toHaveText(lib[0]!);
@@ -1346,7 +1347,7 @@ for (const scheme of ['light', 'dark'] as const) {
     const table = graph.locator('details.edges table');
     await expect(table.locator('tr', { hasText: 'Beta waits for alpha' }).first()).toContainText('hard (blocked_by)');
     await node('lib.nvim/beta').click();
-    await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/beta');
+    await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/beta');
     await expectAccessible(page, `the plan as a graph (${scheme})`);
 
     // The choice stays over a reload.
@@ -2104,7 +2105,7 @@ test('a change in the vault arrives and the selection stays', async ({ page }) =
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'beta.md');
   const text = readFileSync(file, 'utf8');
   writeFileSync(file, text.replace(/^title: (.*)$/m, 'title: $1 CHANGED'));
-  await expect(page.locator('aside.detail .task-title')).toContainText('CHANGED', {
+  await expect(page.locator('[data-task-detail] .task-title')).toContainText('CHANGED', {
     timeout: 8000,
   });
   await expect(page.locator('button.row[aria-current="true"]')).toContainText('lib.nvim/beta');
@@ -2178,11 +2179,11 @@ test('the list comes from the cache before the hub answers', async ({ page }) =>
 test('the detail in the inbox ends above the status bar', async ({ page }) => {
   await pair(page);
   await chooseView(page, 'Inbox');
-  await expect(page.locator('aside.detail')).toBeVisible();
+  await expect(page.locator('[data-task-detail]')).toBeVisible();
   const room = await page.evaluate(() => {
     const main = document.querySelector('.kit-shell-main')!;
     const height = main.clientHeight - parseFloat(getComputedStyle(main).paddingTop);
-    return height - document.querySelector('aside.detail')!.getBoundingClientRect().height;
+    return height - document.querySelector('[data-task-detail]')!.getBoundingClientRect().height;
   });
   expect(room).toBeGreaterThanOrEqual(0);
 });
@@ -2223,13 +2224,13 @@ for (const scheme of ['light', 'dark'] as const) {
 
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    await expect(page.locator('aside.detail .prose')).toBeVisible();
+    await expect(page.locator('[data-task-detail] .prose')).toBeVisible();
     const list = await new AxeBuilder({ page }).analyze();
     expect(list.violations, JSON.stringify(list.violations, null, 1)).toEqual([]);
 
     // Content that scrolls: a long code line and a wide table.
     await open(page, 'lib.nvim/wide-content');
-    await expect(page.locator('aside.detail .prose table')).toBeVisible();
+    await expect(page.locator('[data-task-detail] .prose table')).toBeVisible();
     const wide = await new AxeBuilder({ page }).analyze();
     expect(wide.violations, JSON.stringify(wide.violations, null, 1)).toEqual([]);
 
@@ -2466,7 +2467,7 @@ test('Tasks, Next task opens the task that the tile Next task shows, not the pic
   expect(id).not.toBe('');
   await page.getByRole('menuitem', { name: 'Work', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Next task', exact: true }).click();
-  await expect(page.locator('aside.detail')).toContainText(id);
+  await expect(page.locator('[data-task-detail]')).toContainText(id);
   await expect(page.locator('button.row[aria-current="true"], button.row.selected').first()).toBeVisible();
 });
 
@@ -2526,7 +2527,7 @@ test('the start page has a small summary of today: tasks finished, made and chan
   // ... and finished today when it is finished (the engine counts the Backlog).
   await showList(page);
   await page.locator('button.row', { hasText: title }).first().click();
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   const done = page.getByRole('dialog', { name: 'Finish this task?' });
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(done).toHaveCount(0);
@@ -2713,7 +2714,7 @@ test('the capture dialog writes after, plan, phase, due and start into the file'
   await expect(dialog.locator('button[data-field="phase"]')).toHaveText(/build/);
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: WRITE_BUDGET });
-  await expect(taskFloat(page).locator('aside.detail .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
+  await expect(taskFloat(page).locator('[data-task-detail] .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks');
   const file = readdirSync(dir).find((name) => readFileSync(join(dir, name), 'utf8').includes(`title: ${title}`));
   expect(file, 'the task file was written').toBeDefined();
@@ -2739,7 +2740,7 @@ test('a routine: the detail sets its interval and rhythm, finishing it names the
   await showList(page);
   const title = `Routine e2e ${Date.now()}`;
   await capture(page, title, { keep: true });
-  const detail = taskFloat(page).locator('aside.detail');
+  const detail = taskFloat(page).locator('[data-task-detail]');
   const day = (d: Date): string =>
     `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const now = new Date();
@@ -2805,7 +2806,7 @@ test('a date typed into the detail digit by digit is written once, when the fiel
   page.on('request', (r) => {
     if (r.method() === 'POST' && new URL(r.url()).pathname === '/api/tasks/ops') writes.push(r.postData() ?? '');
   });
-  const due = taskFloat(page).locator('aside.detail input[data-field="due"]');
+  const due = taskFloat(page).locator('[data-task-detail] input[data-field="due"]');
   // Chrome orders the parts of the field by the language of the system, not of the page: the 11th of November is the
   // same in either order of day and month. On the way to 2027 it holds 0002, 0020 and 0202, each a valid date and a
   // `change`.
@@ -2855,7 +2856,7 @@ test('a routine: its detail lists the finished rounds, and discarding it asks fi
   try {
     await expect(page.locator('button.row', { hasText: id })).toHaveCount(1, { timeout: WRITE_BUDGET });
     await open(page, id);
-    const detail = taskFloat(page).locator('aside.detail');
+    const detail = taskFloat(page).locator('[data-task-detail]');
     // The history: the engine found the earlier round by the routine's stem, with its day, due date, end and commits.
     await expect(detail.getByRole('heading', { name: 'Earlier rounds' })).toBeVisible();
     await expect(detail.locator('li[data-round]')).toHaveCount(1);
@@ -2916,7 +2917,7 @@ test('a ladder that waits for a finish: the detail names it and its round, the f
   try {
     await expect(page.locator('button.row', { hasText: ladderId })).toHaveCount(1, { timeout: WRITE_BUDGET });
     await open(page, ladderId);
-    const detail = taskFloat(page).locator('aside.detail');
+    const detail = taskFloat(page).locator('[data-task-detail]');
     // The ladder in the field Repeats, at its first round; it waits for the other task, which is a link to it.
     await expect(detail.locator('[data-field="repeat"]')).toHaveValue('1w,4w,12w');
     await expect(detail.locator('[data-repeat-round]')).toHaveText('(round 1 of 3)');
@@ -2934,7 +2935,7 @@ test('a ladder that waits for a finish: the detail names it and its round, the f
 
     // Finishing what it waits for starts it: the toast says when its first round is due, the file has that due date.
     await detail.locator('[data-repeat-after] button', { hasText: causeId }).click();
-    const causeDetail = taskFloat(page).locator('aside.detail');
+    const causeDetail = taskFloat(page).locator('[data-task-detail]');
     await expect(causeDetail.locator('p.id code')).toHaveText(causeId);
     await causeDetail.getByRole('button', { name: 'Done', exact: true }).click();
     const done = page.getByRole('dialog', { name: 'Finish this task?' });
@@ -2947,7 +2948,7 @@ test('a ladder that waits for a finish: the detail names it and its round, the f
     // Its last round: the finish dialog says the routine ends, and names no next round.
     writeFileSync(ladder, readFileSync(ladder, 'utf8').replace(/^repeat: .*$/m, 'repeat: 1w,4w,12w\nrepeat_step: 3'));
     await open(page, ladderId);
-    const last = taskFloat(page).locator('aside.detail');
+    const last = taskFloat(page).locator('[data-task-detail]');
     await expect(last.locator('[data-repeat-round]')).toHaveText('(round 3 of 3)');
     await expect(last.locator('[data-repeat-after]')).toHaveCount(0);
     await last.getByRole('button', { name: 'Done', exact: true }).click();
@@ -2989,7 +2990,7 @@ test('the capture dialog offers the acceptance lines of the choice and writes th
   await lines.getByRole('checkbox', { name: 'README and docs updated' }).uncheck();
   await dialog.getByRole('button', { name: 'Create', exact: true }).click();
   await expect(dialog).toHaveCount(0, { timeout: WRITE_BUDGET });
-  await expect(taskFloat(page).locator('aside.detail .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
+  await expect(taskFloat(page).locator('[data-task-detail] .task-title')).toHaveText(title, { timeout: WRITE_BUDGET });
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks');
   const file = readdirSync(dir).find((name) => readFileSync(join(dir, name), 'utf8').includes(`title: ${title}`));
   expect(file, 'the task file was written').toBeDefined();
@@ -3310,20 +3311,20 @@ test('a task is created, changed, taken back and finished through the engine', a
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(capture).toHaveCount(0);
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  await expect(page.locator('aside.detail .task-title')).toHaveText('Written by the browser test');
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  await expect(page.locator('[data-task-detail] .task-title')).toHaveText('Written by the browser test');
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
   expect(id).toMatch(/^lib\.nvim\//);
 
   // A change with the version that was shown, and the way back.
-  await page.locator('aside.detail').getByLabel('Status').selectOption('doing');
+  await page.locator('[data-task-detail]').getByLabel('Status').selectOption('doing');
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  await expect(page.locator('aside.detail').getByLabel('Status')).toHaveValue('doing');
+  await expect(page.locator('[data-task-detail]').getByLabel('Status')).toHaveValue('doing');
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByRole('status').getByText('Undone.')).toBeVisible();
-  await expect(page.locator('aside.detail').getByLabel('Status')).toHaveValue('open');
+  await expect(page.locator('[data-task-detail]').getByLabel('Status')).toHaveValue('open');
 
   // Kind, effort, value and tags: the engine takes them, and a reload reads them back from the files.
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await detail.getByLabel('Effort').selectOption('M');
   await detail.getByLabel('Value').selectOption('4');
   await detail.getByLabel('Kind').selectOption('bug');
@@ -3358,7 +3359,7 @@ test('a task is created, changed, taken back and finished through the engine', a
   await expect(detail.getByLabel('Value')).toHaveValue('4');
 
   // Finishing shows what it does and asks.
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   const done = page.getByRole('dialog', { name: 'Finish this task?' });
   await expect(done).toBeVisible();
   await expect(done.getByText(id)).toBeVisible();
@@ -3381,10 +3382,10 @@ test('without the question before finishing, Done finishes at once and the messa
   await capture.getByLabel('Title').fill('Finished at once e2e f01');
   await capture.locator('select').first().selectOption('lib.nvim');
   await write(page, () => capture.getByRole('button', { name: 'Create' }).click());
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
 
   // The detail goes with the task: nothing is left for `write` to wait on; the row and the message say it.
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByRole('dialog', { name: 'Finish this task?' })).toHaveCount(0);
   await expect(page.locator('button.row', { hasText: id })).toHaveCount(0);
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
@@ -3566,7 +3567,7 @@ test('a list that typing it back would clean up is not edited as one line', asyn
 tags: [dup, dup]`));
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Dup tags e2e');
   await open(page, 'lib.nvim/dup-tags-e2e');
-  const tags = page.locator('aside.detail').getByLabel('Tags');
+  const tags = page.locator('[data-task-detail]').getByLabel('Tags');
   await expect(tags).toBeDisabled();
   await expect(tags).toHaveAttribute('title', /change it in the file/);
   expect(consoleProblems.get(page)).toEqual([]);
@@ -3594,7 +3595,7 @@ test('the inbox sorts tasks with single keys and nothing else', async ({ page })
   for (const n of [1, 2, 3]) {
     const row = inbox.locator('.row', { hasText: `lib.nvim/${slug}-${n}` });
     await row.click();
-    await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slug}-${n}`);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slug}-${n}`);
     // Priority, effort and who, each with one key; the row loses a chip after each, and leaves with the last. The hub's
     // event can show a change before the answer of its write is there: the next key waits until no write is on its way
     // (a key pressed meanwhile is refused with "Still saving", and the "Saved" of the step before would still be seen).
@@ -3644,17 +3645,17 @@ test('ten tasks are sorted in the inbox with the keyboard alone, from the search
   await expectAccessible(page, 'the inbox narrowed by the search');
   // The inbox selects its first row; j and k move. Its first read of a task may wait behind the engine on a busy
   // machine (seen locally under load: more than the 5 s of an expect).
-  await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slugs[0]}`, { timeout: WRITE_BUDGET });
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slugs[0]}`, { timeout: WRITE_BUDGET });
   await page.keyboard.press('j');
-  await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slugs[1]}`);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slugs[1]}`);
   await page.keyboard.press('k');
-  await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slugs[0]}`);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slugs[0]}`);
   // Each task: a priority, an effort and a who, one key each; with the last it leaves and the next takes its place.
   const prio = ['1', '2', '3'];
   const effort = ['a', 's', 'd', 'f'];
   const who = ['m', 'p', 'i'];
   for (const [n, slug] of slugs.entries()) {
-    await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slug}`);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slug}`);
     const keys = [prio[n % 3], effort[n % 4], who[n % 3]] as string[];
     for (const [k, key] of keys.entries()) {
       if (n === slugs.length - 1 && k === keys.length - 1) {
@@ -3737,7 +3738,7 @@ test('the graph of a task lists what it needs and what waits for it, as a list',
   page.on('request', (r) => {
     if (r.url().includes('/api/tasks/plan_for')) asked.push(r.url());
   });
-  await page.locator('aside.detail').getByRole('button', { name: 'What do I need for this?' }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'What do I need for this?' }).click();
   const graph = page.locator('section.graph');
   await expect(graph).toBeVisible();
   // The panel takes the focus when it opens (the button that opened it is gone from the page).
@@ -3828,9 +3829,9 @@ test('the check runs as a job in the background and its findings reach the list 
   // The jump goes to the task in the list, and the detail names the findings.
   await findings.filter({ hasText: 'lib.nvim/broken' }).first().getByRole('button', { name: 'lib.nvim/broken' }).click();
   await expect(dialog).toHaveCount(0);
-  await expect(page.locator('aside.detail .id')).toHaveText('lib.nvim/broken');
-  await expect(page.locator('aside.detail').getByRole('heading', { name: 'Findings of the check' })).toBeVisible();
-  await expect(page.locator('aside.detail ul.findings')).toContainText('bad-');
+  await expect(page.locator('[data-task-detail] .id')).toHaveText('lib.nvim/broken');
+  await expect(page.locator('[data-task-detail]').getByRole('heading', { name: 'Findings of the check' })).toBeVisible();
+  await expect(page.locator('[data-task-detail] ul.findings')).toContainText('bad-');
   // The row carries a flag with the number of findings.
   await expect(page.locator('button.row', { hasText: 'lib.nvim/broken' }).locator('.tag.bad', { hasText: '⚑' })).toBeVisible();
   expect(consoleProblems.get(page)).toEqual([]);
@@ -3853,9 +3854,9 @@ test('the keys of the inbox stay out of fields and dialogs, ignore a held key an
   });
   const row = inbox.locator('.row', { hasText: `lib.nvim/inbox-keys-${tag}-1` });
   await row.click();
-  await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/inbox-keys-${tag}-1`);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/inbox-keys-${tag}-1`);
   // Typing in a field of the detail writes nothing to the task: m, s and 1 are letters there.
-  const tags = page.locator('aside.detail').getByLabel('Tags');
+  const tags = page.locator('[data-task-detail]').getByLabel('Tags');
   await tags.focus();
   await page.keyboard.type('ms1');
   await page.keyboard.press('Control+a');
@@ -3963,7 +3964,7 @@ test('a tag that was refused does not travel to the next task', async ({ page })
   }
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Travel e2e');
   await open(page, 'lib.nvim/travel-e2e-1');
-  const tags = page.locator('aside.detail').getByLabel('Tags');
+  const tags = page.locator('[data-task-detail]').getByLabel('Tags');
   await tags.fill('keep, bad#tag');
   await tags.blur();
   await expect(page.getByRole('alert').getByText(/bad#tag/)).toBeVisible();
@@ -4060,7 +4061,7 @@ test('the board: cards move by key and by drag, the engine keeps the order, a pr
   const other = (await titles('open'))[0] as string;
   await column('open').locator('.card', { hasText: other }).click();
   await write(page, () => taskFloat(page).getByLabel('Priority').selectOption('1'));
-  await expect(taskFloat(page).getByRole('status').getByText('Saved.')).toBeVisible();
+  await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
   await closeFloat(page);
   const rest = column('open').locator('.card').filter({ hasNotText: other });
   await expect(rest).toHaveCount(1);
@@ -4981,7 +4982,7 @@ test('a reminder set on a task comes back on the Today page when it is due', asy
   await open(page, 'lib.nvim/alpha');
 
   // "Today" is a reminder that is due at once: the card lists the task.
-  await page.locator('aside.detail').getByLabel('Remind me').selectOption('+0d');
+  await page.locator('[data-task-detail]').getByLabel('Remind me').selectOption('+0d');
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
   await expect(page.locator('button.row', { hasText: 'lib.nvim/alpha' }).locator('.tag.due')).toBeVisible();
 
@@ -4995,7 +4996,7 @@ test('a reminder set on a task comes back on the Today page when it is due', asy
   await card.getByRole('button').first().click();
   await showList(page);
   await open(page, 'lib.nvim/alpha');
-  await page.locator('aside.detail').getByLabel('Remind me').selectOption('');
+  await page.locator('[data-task-detail]').getByLabel('Remind me').selectOption('');
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
   await chooseView(page, 'Today');
   await expect(page.getByRole('region', { name: 'To look at again' })).toHaveCount(0);
@@ -5009,7 +5010,7 @@ test('a reminder takes a time of day in the detail, and taking the day away take
   await capture(page, 'Remind at e2e');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'remind-at-e2e.md');
   await page.locator('button.row', { hasText: 'Remind at e2e' }).click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const time = detail.getByLabel('Remind at');
 
   // No day, no time: the engine refuses a time alone.
@@ -5041,10 +5042,10 @@ test('a finished task with a reminder comes back on Today and the reminder can b
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
 
   // Finish it and ask to be reminded: the task leaves the list, the reminder does not.
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   const done = page.getByRole('dialog', { name: 'Finish this task?' });
   await done.getByLabel('Remind me about the result').selectOption('+0d');
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
@@ -5140,9 +5141,9 @@ test('the plan view shows the stages and the critical path, and opens a task', a
   const first = page.getByRole('region', { name: 'Stages' }).locator('.stage li').getByRole('button').first();
   const title = (await first.innerText()).trim();
   await first.click();
-  const popup = page.getByRole('dialog', { name: 'Task' });
+  const popup = page.locator(OPEN_TASK);
   await expect(popup).toBeVisible();
-  await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
+  await expect(popup.locator('[data-task-detail] .task-title')).toHaveText(title);
   await expectAccessible(page, 'the plan with a task in a popup');
   await expect(page.getByRole('region', { name: 'Stages' })).toBeAttached();
   // Escape closes it and the plan is still there; "Show in the list" is the way to the list.
@@ -5155,9 +5156,9 @@ test('the plan view shows the stages and the critical path, and opens a task', a
   // context menu of that name does): the list has no detail beside it. The focus stays in the float.
   await expect(page.locator('section.list')).toBeAttached();
   await expect(page.locator('button.row[aria-current="true"] .title')).toHaveText(title);
-  await expect(popup.locator('aside.detail .task-title')).toHaveText(title);
+  await expect(popup.locator('[data-task-detail] .task-title')).toHaveText(title);
   await expect(popup.getByRole('button', { name: 'Show in the list' })).toHaveCount(0);
-  await expect(popup.locator('button[data-close]')).toBeFocused();
+  await expect(page.locator(CLOSE_TASK)).toBeFocused();
   // Closed, the row stays chosen.
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
@@ -5368,7 +5369,7 @@ test('the bulk bar sets effort, a reminder and tags, takes a tag off, and the fi
   await expect(page.locator('.rows .line')).toHaveCount(3);
   // The page holds the new version of the file when its tags show in the form (the version is what is checked on writing).
   await page.locator('button.row', { hasText: 'Bulk more e2e 2' }).click();
-  await expect(page.locator('aside.detail').getByLabel(/Tags/)).toHaveValue('old, shared');
+  await expect(page.locator('[data-task-detail]').getByLabel(/Tags/)).toHaveValue('old, shared');
   await closeFloat(page);
   await page.getByRole('button', { name: 'Mark all shown' }).click();
   const bar = page.getByRole('group', { name: 'Change the marked tasks' });
@@ -5463,7 +5464,7 @@ test('the command palette: Ctrl+K, an action by a few letters, a task by its wor
   await box.fill('palette e2e 2');
   await expect(palette.getByRole('option').first()).toContainText('Palette e2e 2');
   await page.keyboard.press('Enter');
-  await expect(page.locator('aside.detail')).toContainText('Palette e2e 2');
+  await expect(page.locator('[data-task-detail]')).toContainText('Palette e2e 2');
   await expect(page.getByRole('searchbox', { name: /search/i }).first()).toBeVisible();
 
   // An action on the selected task: its status, written through the engine.
@@ -5500,6 +5501,7 @@ test('the conflict center keeps a refused change, shows wanted and now, and trie
 }) => {
   // About 20 s alone, and it holds writes back on purpose: in a full run on a busy machine it hit the 30 s of a test.
   test.slow();
+  await tasksFloat(page.context());
   await watchViolations(page);
   await pair(page);
   await showList(page);
@@ -5507,7 +5509,7 @@ test('the conflict center keeps a refused change, shows wanted and now, and trie
   await page.getByRole('searchbox', { name: /search/i }).first().fill('Conflict e2e');
   await expect(page.locator('.rows .line')).toHaveCount(1);
   await page.locator('button.row', { hasText: 'Conflict e2e 1' }).click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail).toContainText('Conflict e2e 1');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'conflict-e2e-1.md');
 
@@ -5582,7 +5584,7 @@ test('the detail sets scope, category and severity, and a severity only fits a b
   await pair(page);
   await showList(page);
   await open(page, 'lib.nvim/alpha');
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'alpha.md');
   const scope = detail.locator('fieldset[data-field="scope"]');
   const category = detail.locator('fieldset[data-field="category"]');
@@ -5619,7 +5621,7 @@ test('a step is added to the plan of a task, and a step or a note becomes a task
   await pair(page);
   await showList(page);
   await open(page, `lib.nvim/${slug}`);
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const box = detail.getByRole('textbox', { name: /Add a step/ });
   const add = detail.getByRole('button', { name: 'Add step' });
   // Not locked for an empty field: that is said at the field (form-errors-rest.spec.ts).
@@ -5657,7 +5659,7 @@ test('with the save button a category stays what it is: taken away with no crash
   await pair(page);
   await showList(page);
   await open(page, `lib.nvim/${slug}`);
-  const category = page.locator('aside.detail fieldset[data-field="category"]');
+  const category = page.locator('[data-task-detail] fieldset[data-field="category"]');
   const security = category.getByRole('checkbox', { name: 'security' });
   await security.check();
   await expect(category.getByRole('checkbox', { name: 'docs' })).toBeChecked();
@@ -5676,7 +5678,7 @@ test('a category that comes from a tag is locked, and ticking another does not w
   await pair(page);
   await showList(page);
   await open(page, `lib.nvim/${slug}`);
-  const category = page.locator('aside.detail fieldset[data-field="category"]');
+  const category = page.locator('[data-task-detail] fieldset[data-field="category"]');
   const docs = category.getByRole('checkbox', { name: 'docs' });
   await expect(docs).toBeChecked();
   await expect(docs).toBeDisabled();
@@ -6133,7 +6135,7 @@ test('a step is ticked in the detail, the file changes when the engine wrote it,
   await pair(page);
   await showList(page);
   await open(page, 'lib.nvim/alpha');
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', 'alpha.md');
 
   // Steps 1 and 2 have a box; step 3 is dropped and has none.
@@ -6166,8 +6168,8 @@ test('a note is added to a task, dated, below its notes; the box empties only wh
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
-  const detail = page.locator('aside.detail');
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
 
   const box = detail.getByRole('textbox', { name: /Add a note/ });
@@ -6198,8 +6200,8 @@ test('a task is discarded with a reason: it is parked and the reason is noted, n
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
-  const detail = page.locator('aside.detail');
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
 
   const box = detail.getByRole('textbox', { name: /Discard this task/ });
@@ -6230,9 +6232,9 @@ test('a task is moved to another area: the id changes, the file follows, the sel
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
   const slug = id.split('/')[1];
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const from = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
   const to = join(state().vault, 'cascade.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
 
@@ -6244,12 +6246,12 @@ test('a task is moved to another area: the id changes, the file follows, the sel
   expect(existsSync(to)).toBe(false);
   await detail.getByRole('button', { name: `Move (becomes cascade.nvim/${slug})` }).click();
   await expect(page.getByRole('status').getByText('Saved.').last()).toBeVisible();
-  await expect(page.locator('aside.detail .id')).toHaveText(`cascade.nvim/${slug}`);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`cascade.nvim/${slug}`);
   expect(existsSync(from)).toBe(false);
   expect(existsSync(to)).toBe(true);
 
   await page.getByRole('status').getByRole('button', { name: 'Undo' }).click();
-  await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/${slug}`);
+  await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/${slug}`);
   expect(existsSync(from)).toBe(true);
   expect(existsSync(to)).toBe(false);
   expect(await violations(page)).toEqual([]);
@@ -6286,7 +6288,7 @@ test('the marked tasks are moved to another area in one batch: a dry run first, 
     await expect(page.locator('.rows .line')).toHaveCount(4);
     // The page holds the new version of the first file when its relation shows (the version is what is checked on writing).
     await page.locator('button.row', { hasText: `${title} 1` }).click();
-    await expect(page.locator('aside.detail').getByLabel('After')).toHaveValue(new RegExp(`${slug}-2`));
+    await expect(page.locator('[data-task-detail]').getByLabel('After')).toHaveValue(new RegExp(`${slug}-2`));
     await closeFloat(page);
     // Marked in the order 2, 1, 3: the second's move rewrites the first, so the page has to move the first before it.
     for (const n of [2, 1, 3]) await page.getByRole('checkbox', { name: `Mark lib.nvim/${slug}-${n}` }).check();
@@ -6380,8 +6382,8 @@ test('the title, the summary and the relations are changed in the detail, and th
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
-  const detail = page.locator('aside.detail');
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
 
   await detail.getByLabel('Title', { exact: true }).fill('Task that was renamed');
@@ -6674,8 +6676,8 @@ test('a number of the overview opens its tasks, in views that can be switched, w
   const first = doing.locator('li').first();
   const id = (await first.locator('code').innerText()).trim();
   await first.locator('button.link').click();
-  const popup = page.getByRole('dialog', { name: 'Task' });
-  await expect(popup.locator('aside.detail .id')).toHaveText(id);
+  const popup = page.locator(OPEN_TASK);
+  await expect(popup.locator('[data-task-detail] .id')).toHaveText(id);
   await expectAccessible(page, 'the overview with a task in a popup');
   await page.keyboard.press('Escape');
   await expect(popup).toHaveCount(0);
@@ -6698,7 +6700,7 @@ test('a task is made with its sections: the file holds them as written, and the 
   await expectAccessible(page, 'the capture dialog with its sections');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
   const text = readFileSync(file, 'utf8');
   // The three sections as `:Tasks new` writes them: the typed ones as typed (an acceptance line gets its checkbox),
@@ -6708,8 +6710,8 @@ test('a task is made with its sections: the file holds them as written, and the 
   expect(text).toMatch(/\n## Notes\n\s*$/);
   expect(text).not.toContain('<!--');
   expect(text).not.toContain('## Kontext');
-  await expect(page.locator('aside.detail .prose, aside.detail pre.body')).toContainText('The first line of the note.');
-  await expect(page.locator('aside.detail').getByText('Task from a note').first()).toBeVisible();
+  await expect(page.locator('[data-task-detail] .prose, [data-task-detail] pre.body')).toContainText('The first line of the note.');
+  await expect(page.locator('[data-task-detail]').getByText('Task from a note').first()).toBeVisible();
   expect(await violations(page)).toEqual([]);
   expect(consoleProblems.get(page)).toEqual([]);
 });
@@ -6726,8 +6728,8 @@ test('the text of a task is edited in the detail: written whole, taken back by u
   await capture.getByLabel(/^Context/).fill('The old text.');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByRole('status').getByText('Saved.')).toBeVisible();
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
-  const detail = page.locator('aside.detail');
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
+  const detail = page.locator('[data-task-detail]');
   const file = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${id.split('/')[1]}.md`);
 
   await detail.getByRole('button', { name: 'Edit text' }).click();
@@ -6782,14 +6784,14 @@ test('a finished task is brought back by the undo of the finish and from the rem
   await showList(page);
 
   await capture(page, 'Finished and back again', { keep: true });
-  const id = (await page.locator('aside.detail .id').innerText()).trim();
+  const id = (await page.locator('[data-task-detail] .id').innerText()).trim();
   const slug = id.split('/')[1] ?? '';
   const open = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks', `${slug}.md`);
   const readme = join(state().vault, 'lib.nvim', 'Backlog', 'README.md');
   expect(existsSync(open)).toBe(true);
 
   // Finish: the file leaves ROADMAP, the README gets a row.
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   const done = page.getByRole('dialog', { name: 'Finish this task?' });
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(done).toHaveCount(0);
@@ -6807,7 +6809,7 @@ test('a finished task is brought back by the undo of the finish and from the rem
 
   // Finish again with a reminder: the reminder of a finished task has a button to bring it back.
   await page.locator('button.row', { hasText: id }).click();
-  await page.locator('aside.detail').getByRole('button', { name: 'Done', exact: true }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Done', exact: true }).click();
   await done.getByLabel('Remind me about the result').selectOption('+0d');
   await done.getByRole('button', { name: 'Finish', exact: true }).click();
   await expect(done).toHaveCount(0);
@@ -6831,7 +6833,7 @@ test('a task is opened in Neovim by the hub: the page names the task, the hub th
   const log = join(state().config, '..', 'editor.log');
   removeFile(log);
 
-  await page.locator('aside.detail').getByRole('button', { name: 'Open in Neovim' }).click();
+  await page.locator('[data-task-detail]').getByRole('button', { name: 'Open in Neovim' }).click();
   await expect(page.getByRole('status').getByText('Opened in Neovim.')).toBeVisible();
   await expect.poll(() => logLines(log).join('\n')).toContain('alpha.md');
   const opened = logLines(log);
@@ -6882,7 +6884,7 @@ test('"Open in DocMap" at a task starts docmap-desktop with the repo and the lin
   removeFile(log);
 
   // One button: the unknown repo and the path that leaves the repo are no places the hub can open.
-  const button = page.locator('aside.detail').getByRole('button', { name: 'Open in DocMap' });
+  const button = page.locator('[data-task-detail]').getByRole('button', { name: 'Open in DocMap' });
   await expect(button).toHaveCount(1);
   await button.click();
   await expect.poll(() => logLines(log).join('\n')).toContain('lua/a.lua:3-9');
@@ -6920,7 +6922,7 @@ test('the commits of a task are shown with their CI state in testing-desktop, on
   const log = join(state().config, '..', 'testing.log');
   removeFile(log);
 
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const button = detail.getByRole('button', { name: 'Show CI state in testing-desktop' });
   await button.click();
   await expect(detail.getByText('testing-desktop opens.', { exact: true })).toBeVisible();
@@ -6934,7 +6936,7 @@ test('a note that is being typed survives a change of the vault that arrives mea
   await pair(page);
   await showList(page);
   await open(page, 'lib.nvim/beta');
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const box = detail.getByRole('textbox', { name: /Add a note/ });
   await box.fill('half a thought');
 
@@ -6988,7 +6990,7 @@ test('a filter that is emptied leaves the page where it was: the selected row fa
     await box.fill(`Jump e2e ${tag} 300`);
     await expect(page.locator('.rows .line')).toHaveCount(1);
     await page.locator('button.row', { hasText: `jump-e2e-${tag}-300` }).click();
-    await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-300`);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-300`);
     await closeFloat(page);
     await toTop(page);
     await box.focus();
@@ -7016,7 +7018,7 @@ test('a filter that is emptied leaves the page where it was: the selected row fa
       await expect(page.locator('button.hit', { hasText: `jump-e2e-${tag}-250` })).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: WRITE_BUDGET });
     await page.locator('button.hit', { hasText: `jump-e2e-${tag}-250` }).click();
-    await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-250`);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-250`);
     await closeFloat(page);
     await toTop(page);
     await box.focus();
@@ -7035,7 +7037,7 @@ test('a filter that is emptied leaves the page where it was: the selected row fa
     const inbox = page.locator('section.inbox');
     await expect(inbox.locator('.row')).toHaveCount(1);
     await inbox.locator('.row', { hasText: `jump-e2e-${tag}-310` }).click();
-    await expect(page.locator('aside.detail .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-310`);
+    await expect(page.locator('[data-task-detail] .id')).toHaveText(`lib.nvim/jump-e2e-${tag}-310`);
     // The inbox has no search box: the search is switched off with its chip, by the keyboard, and the focus stays on
     // the chips.
     await toTop(page);
@@ -7489,7 +7491,7 @@ test('the open questions of a task are shown with their options and answered wit
   // The row says that two questions wait.
   await expect(page.locator('button.row', { hasText: 'Questions r001' })).toContainText('?2');
   await page.locator('button.row', { hasText: 'Questions r001' }).click();
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   const first = detail.getByRole('region', { name: 'Which format?' });
   await expect(first).toBeVisible();
   await expect(first.getByText('Some words of explanation.')).toBeVisible();
@@ -8154,7 +8156,7 @@ test.describe('a finger', () => {
 
     // A tap on the title still opens the task (a drag did not begin).
     await row.locator('button.link').tap();
-    await expect(page.getByRole('dialog', { name: 'Task' })).toBeVisible();
+    await expect(page.locator(OPEN_TASK)).toBeVisible();
     expect(await violations(page)).toEqual([]);
     removeFile(from);
   });
@@ -8454,7 +8456,7 @@ test.describe('a finger', () => {
 
     // A tap on the card still selects it (a drag did not begin).
     await column('doing').locator('.card', { hasText: 'Board finger e2e' }).locator('.title').tap();
-    await expect(page.locator('aside.detail')).toBeVisible();
+    await expect(page.locator('[data-task-detail]')).toBeVisible();
     expect(await violations(page)).toEqual([]);
     removeFile(file);
   });
@@ -8657,6 +8659,7 @@ test('the actions of a row: only on the row under the pointer or with the focus,
 });
 
 test('a context menu opened in the task float lies in the float and takes the mouse (appkit v0.71.0)', async ({ page }) => {
+  await tasksFloat(page.context());
   // The float is a modal dialog: it lies in the top layer and makes the rest of the page inert. A menu drawn in the body
   // was behind it and could not be clicked; the kit now puts the menu into the dialog of its target while it is open.
   const dir = join(state().vault, 'lib.nvim', 'ROADMAP', 'tasks');
@@ -8863,7 +8866,7 @@ test('with the option to save with a button, the fields of a task are held until
   await capture.locator('select').first().selectOption('lib.nvim');
   await capture.getByRole('button', { name: 'Create' }).click();
   await expect(capture).toHaveCount(0);
-  const detail = page.locator('aside.detail');
+  const detail = page.locator('[data-task-detail]');
   await expect(detail.locator('.task-title')).toHaveText('Saved with the button e2e');
   const id = (await detail.locator('.id').innerText()).trim();
 
@@ -9666,7 +9669,7 @@ test('without ai-desktop the real hub offers no AI: the switch is greyed out wit
   await expect(options.getByRole('checkbox', { name: 'Show AI functions', exact: true })).toHaveCount(0);
   await closeOptions(page);
   await open(page, 'lib.nvim/alpha');
-  await expect(page.locator('aside.detail [data-testid="ai-actions"]')).toHaveCount(0);
+  await expect(page.locator('[data-task-detail] [data-testid="ai-actions"]')).toHaveCount(0);
   expect(consoleProblems.get(page)).toEqual([]);
 });
 
@@ -9738,7 +9741,7 @@ test('a task goes to ai-desktop: the hub sends its file with the secret, the pag
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    const button = page.locator('aside.detail').getByRole('button', { name: 'Hand to an agent ...' });
+    const button = page.locator('[data-task-detail]').getByRole('button', { name: 'Hand to an agent ...' });
     await button.click();
     const dialog = page.getByRole('dialog', { name: 'Hand to an agent' });
     await expect(dialog).toBeVisible();
@@ -10073,7 +10076,7 @@ test('a hand-over ends with a summary: it comes back as a proposal and is writte
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    await page.locator('aside.detail').getByRole('button', { name: 'Hand to an agent ...' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Hand to an agent ...' }).click();
     const dialog = page.getByRole('dialog', { name: 'Hand to an agent' });
     await dialog.getByRole('radio', { name: 'Run at once' }).check();
     await dialog.getByRole('button', { name: 'Hand over', exact: true }).click();
@@ -10222,7 +10225,7 @@ test('a task that waits for a decision is prepared by an agent: proposal and que
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/gamma');
-    await page.locator('aside.detail').getByRole('button', { name: 'Prepare the decision ...' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Prepare the decision ...' }).click();
     const answer = page.getByRole('dialog', { name: 'Prepared decision' });
     await expect(answer.getByTestId('answer-body')).toContainText('Keep gamma?', { timeout: 15_000 });
     expect(await violations(page)).toEqual([]);
@@ -10240,7 +10243,7 @@ test('a task that waits for a decision is prepared by an agent: proposal and que
     await answer.getByRole('button', { name: 'Close', exact: true }).click();
     await expect(answer).toBeHidden();
     // The questions of the task offer its options now; the person decides there.
-    const question = page.locator('aside.detail').getByRole('region', { name: /Keep gamma\?/ });
+    const question = page.locator('[data-task-detail]').getByRole('region', { name: /Keep gamma\?/ });
     await expect(question).toContainText('Keep it', { timeout: 15_000 });
     await expect(question).toContainText('Drop it');
   } finally {
@@ -10257,7 +10260,7 @@ test('the switch "Show AI functions" off: no AI place in the task, kept over a r
   await showList(page);
   try {
     await open(page, 'lib.nvim/alpha');
-    const place = page.locator('aside.detail [data-testid="ai-actions"]');
+    const place = page.locator('[data-task-detail] [data-testid="ai-actions"]');
     await expect(place).toHaveCount(1);
     // The float of the task holds the page: the menu bar is reached after it is closed.
     await closeFloat(page);
@@ -10270,7 +10273,7 @@ test('the switch "Show AI functions" off: no AI place in the task, kept over a r
     await page.reload();
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    await expect(page.locator('aside.detail [data-testid="ai-actions"]')).toHaveCount(0);
+    await expect(page.locator('[data-task-detail] [data-testid="ai-actions"]')).toHaveCount(0);
     await closeFloat(page);
     await expect(await optionSwitch(page, 'Show AI functions')).not.toBeChecked();
     await closeOptions(page);
@@ -10353,11 +10356,11 @@ test('a file from this computer is attached to a task: a plain task becomes a fo
     data.items.add(new File(['second'], 'My Report (1).pdf', { type: 'application/pdf' }));
     return data;
   });
-  await float.locator('aside.detail').dispatchEvent('dragover', { dataTransfer: transfer });
-  await expect(float.locator('aside.detail')).toHaveClass(/dropping/);
-  await float.locator('aside.detail').dispatchEvent('drop', { dataTransfer: transfer });
+  await float.locator('[data-task-detail]').dispatchEvent('dragover', { dataTransfer: transfer });
+  await expect(float.locator('[data-task-detail]')).toHaveClass(/dropping/);
+  await float.locator('[data-task-detail]').dispatchEvent('drop', { dataTransfer: transfer });
   await expect(float.locator('.attached input')).toHaveValue(/My-Report--1--2\.pdf/, { timeout: WRITE_BUDGET });
-  await expect(float.locator('aside.detail')).not.toHaveClass(/dropping/);
+  await expect(float.locator('[data-task-detail]')).not.toHaveClass(/dropping/);
   expect(statSync(asset).size).toBe(body.length);
   await expectAccessible(page, 'the detail with an attached file');
   expect(consoleProblems.get(page)).toEqual([]);
@@ -12228,8 +12231,8 @@ test('a meeting: made from the detail of a task, opened on its page, and seen in
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    const detail = page.locator('aside.detail');
-    await expect(detail.getByRole('heading', { name: 'Meetings', level: 3 })).toBeVisible();
+    const detail = page.locator('[data-task-detail]');
+    await expect(detail.getByRole('heading', { name: 'Meetings', level: 4 })).toBeVisible();
 
     // The form opens with the task filled in; the engine names the meeting before anything is written.
     await detail.getByRole('button', { name: 'New meeting', exact: true }).click();
@@ -12318,7 +12321,7 @@ test('the minutes of a meeting: every kind of entry, a line turned into a decisi
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    const detail = page.locator('aside.detail');
+    const detail = page.locator('[data-task-detail]');
     await detail.getByRole('button', { name: 'Minutes e2e m003' }).click();
     const meetingPage = page.getByRole('dialog', { name: /Minutes e2e m003/ });
     await expect(meetingPage.getByRole('tab', { name: 'In the meeting' })).toHaveAttribute('aria-selected', 'true');
@@ -12399,7 +12402,7 @@ test('the minutes of a meeting: every kind of entry, a line turned into a decisi
     await closeFloat(page);
     await expect(page.locator('button.row', { hasText: made })).toBeVisible({ timeout: 15_000 });
     await open(page, 'lib.nvim/alpha');
-    await expect(page.locator('aside.detail').getByRole('button', { name: 'Minutes e2e m003' })).toBeVisible();
+    await expect(page.locator('[data-task-detail]').getByRole('button', { name: 'Minutes e2e m003' })).toBeVisible();
 
     expect(await violations(page)).toEqual([]);
     expect(consoleProblems.get(page)).toEqual([]);
@@ -12444,7 +12447,7 @@ test('the whiteboard of a meeting: drawn with a pen, a finger ignored, saved as 
     await pair(page);
     await showList(page);
     await open(page, 'lib.nvim/alpha');
-    await page.locator('aside.detail').getByRole('button', { name: 'Board e2e m004' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Board e2e m004' }).click();
     const meetingPage = page.getByRole('dialog', { name: /Board e2e m004/ });
     await expect(meetingPage.getByRole('tab', { name: 'In the meeting' })).toHaveAttribute('aria-selected', 'true');
 

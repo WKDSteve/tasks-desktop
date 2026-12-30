@@ -61,7 +61,7 @@ test('the detail of a task lists its test sheets as the last report wrote them, 
   await fakePicker(page, { ...vaultFiles(), 'lib.nvim/ROADMAP/tasks/abnahme-web.md': TASK });
   await page.goto(`${pageUrl()}#task=lib.nvim%2Fabnahme-web`);
   await page.getByRole('button', { name: /Choose folder/ }).click();
-  const detail = page.locator('main aside.detail');
+  const detail = page.locator('main [data-task-detail]');
   await expect(detail.locator('.id')).toHaveText('lib.nvim/abnahme-web', { timeout: 30_000 });
 
   const sheets = detail.getByTestId('detail-sheets');

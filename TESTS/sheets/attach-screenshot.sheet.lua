@@ -7,7 +7,7 @@
 -- (tasks-desktop/bildschirmfoto-nimmt-den-auswahldialog-von-chrome-mit, attach-hardware-live).
 --   testing sheets step attach-screenshot --headed
 
-local FLOAT = "dialog.peek[open]"
+local FLOAT = "aside[data-surface=aside]"
 
 return {
   id = "tasks.attach-screenshot",

@@ -107,7 +107,7 @@ test('A meeting: a document sent without text says so at the field, with the foc
   try {
     await pair(page);
     await page.locator('button.row', { hasText: 'lib.nvim/alpha' }).first().click();
-    await page.locator('aside.detail').getByRole('button', { name: 'Form errors m006' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Form errors m006' }).click();
     const meeting = page.getByRole('dialog', { name: /Form errors m006/ });
     await expect(meeting).toBeVisible();
     await meeting.getByRole('tab', { name: 'Preparation' }).click();

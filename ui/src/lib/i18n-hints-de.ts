@@ -376,8 +376,10 @@ const hintsDe: Record<HintKey, string> = {
   'hint.list.col_edge':
     'Ziehen stellt die Breite der Spalte ein, die Pfeiltasten auch. Doppelklick oder Enter gibt ihr die Standardbreite zurück. Ein Text, der nicht passt, wird abgeschnitten; der Mauszeiger darauf zeigt ihn ganz.',
   'hint.ui.peek.pin': 'Stellt diesen Task als Reiter neben die Ansichten dieses Gebiets, über die ganze Breite. Er bleibt auch nach einem Neustart, bis du ihn schließt.',
+  'hint.ui.peek.float': 'Löst diesen Task vom Rand und zeigt ihn als Fenster über der Ansicht, das sich verschieben und in der Größe ändern lässt. Auch der nächste Task öffnet so, bis du einen andockst.',
+  'hint.ui.peek.dock': 'Stellt diesen Task neben die Ansicht. Sie bleibt bedienbar, und was dort gewählt ist (auch mit j und k), steht daneben. Auch der nächste Task öffnet so.',
   'hint.ui.peek.detach':
-    'Öffnet diesen Task in einem neuen, eigenen Fenster neben diesem (dieselbe Seite, bei diesem Task); das Float hier schließt sich.',
+    'Öffnet diesen Task in einem neuen, eigenen Fenster neben diesem (dieselbe Seite, bei diesem Task); hier wird er geschlossen.',
   'hint.about.build': 'Der Commit, aus dem dieses Programm gebaut wurde: gesetzt vom Rolling-Build, fehlt in einem Release und in einem Build auf dem eigenen Rechner.',
   'hint.about.pinned':
     'Der Commit, gegen den die Tests dieses Builds liefen (engine.lock). Ein anderer Commit in der Engine-Zeile heißt: hier antwortet eine andere Engine; zwei Installationen desselben Monats können sich genau darin unterscheiden.',

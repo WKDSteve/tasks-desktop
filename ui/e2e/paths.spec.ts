@@ -9,6 +9,7 @@ import { removeFile } from './hub';
 import { logLines } from './lines';
 import { removeTree } from '../web/tmp.mjs';
 import { closeOptions, openOptions } from './options';
+import { OPEN_TASK } from './open-task';
 
 // The view of the learning paths (`PathsView`) against the real hub and the real engine: the tree with its folding by
 // keyboard, a point ticked by a finger, seen with its reason from the menu, a note, and a point promoted to a task the
@@ -138,7 +139,7 @@ test('a learning path: fold by keyboard, tick by finger, seen with a reason, a n
     answer = nextAnswer(page);
     await point('cc').locator('[data-choice-id="promote"]').tap();
     await answer;
-    const float = page.getByRole('dialog', { name: 'Task' });
+    const float = page.locator(OPEN_TASK);
     await expect(float).toBeVisible({ timeout: WRITE_BUDGET });
     const text = readFileSync(file, 'utf8');
     const arrow = /Compiler e2e paths-e2e-p01 → (\S+)/.exec(text);

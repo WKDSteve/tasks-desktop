@@ -81,7 +81,7 @@ test('files a task names go to a local model only, and the job is deleted with i
   try {
     const problems = await pair(page, '/#view=list');
     await page.locator('button.row', { hasText: 'E2e agent code task' }).first().click({ timeout: 15_000 });
-    await page.locator('aside.detail').getByRole('button', { name: 'Hand to an agent ...' }).click();
+    await page.locator('[data-task-detail]').getByRole('button', { name: 'Hand to an agent ...' }).click();
     const dialog = page.getByRole('dialog', { name: 'Hand to an agent' });
     await dialog.getByRole('button', { name: /With files of repositories/ }).click();
     const reader = dialog.getByRole('checkbox', { name: new RegExp(`${REPO}/src/reader.ts`) });

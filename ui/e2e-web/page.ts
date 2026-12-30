@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import type { Page } from '@playwright/test';
 import { idbWrites, spyOnIndexedDb, violations, watchPage as watchKitPage, type IdbWrite, type Watch } from 'appkit-web/e2e';
+import { CLOSE_TASK, OPEN_TASK } from '../e2e/open-task';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const FILE = resolve(here, '..', 'dist-web', 'tasks.html');
@@ -316,11 +317,11 @@ export async function editOnDisk(page: Page, path: string, text: string): Promis
  * it is not reached while it is.
  */
 export async function closeFloat(page: Page): Promise<void> {
-  const float = page.locator('dialog.peek[open]');
+  const float = page.locator(OPEN_TASK);
   // A float that closes by itself meanwhile (its task was finished) is closed too.
   for (let tries = 0; tries < 10 && (await float.count()) > 0; tries += 1) {
-    await float
-      .locator('button[data-close]')
+    await page
+      .locator(CLOSE_TASK)
       .click({ timeout: 1000 })
       .catch(() => undefined);
     await float.waitFor({ state: 'detached', timeout: 1000 }).catch(() => undefined);

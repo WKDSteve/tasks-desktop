@@ -195,12 +195,12 @@ local rest = {
     note = "the line of the point names the task",
   },
   {
-    wait = "document.querySelector('dialog[open]') !== null",
+    wait = "document.querySelector('[data-task-detail]') !== null",
     timeout = 15000,
-    note = "the task is opened in its float",
+    note = "the task is opened",
   },
-  { press = "Escape", note = "the float closed" },
-  { wait = "document.querySelector('dialog[open]') === null", timeout = 5000 },
+  { press = "Escape", note = "the task closed" },
+  { wait = "document.querySelector('[data-task-detail]') === null", timeout = 5000 },
 
   -- the promotion taken back from the menu of the point (the task holds no work yet), and made again
   { expect = BACK, note = "Back of the browser: the view of the learning paths" },
@@ -237,12 +237,12 @@ local rest = {
     note = "the line of the point names a task again",
   },
   {
-    wait = "document.querySelector('dialog[open]') !== null",
+    wait = "document.querySelector('[data-task-detail]') !== null",
     timeout = 15000,
-    note = "its float opened",
+    note = "the task opened",
   },
-  { press = "Escape", note = "the float closed" },
-  { wait = "document.querySelector('dialog[open]') === null", timeout = 5000 },
+  { press = "Escape", note = "the task closed" },
+  { wait = "document.querySelector('[data-task-detail]') === null", timeout = 5000 },
   {
     expect = read(
       "path",

@@ -7,6 +7,7 @@ import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { goToArea, viewTab, viewTabs } from './menu';
 import { removeFile, rulesVault } from './hub';
+import { OPEN_TASK } from './open-task';
 
 // The tab Documents against the real hub and engine: the reports of the vault and its reference works in their views,
 // a document read with the references the engine names as links (a typo stays text), a plain click that opens a task
@@ -102,7 +103,7 @@ test('Reports: a report read with the references the engine names; a click opens
 
   // the task in its float
   await reader.locator('a[data-ref-kind="task"]').click();
-  const float = page.getByRole('dialog', { name: 'Task' });
+  const float = page.locator(OPEN_TASK);
   await expect(float).toBeVisible();
   await expect(float.getByRole('textbox').first()).toHaveValue(/^Alpha /);
   expect(problems).toEqual([]);
@@ -542,7 +543,7 @@ test('Reports: under a document stand the reports and the open tasks that name i
     await expect(reader.locator('[data-report-text]')).toContainText('The task');
     await reader.locator('[data-report-back]').click();
     await named.locator(`a[data-named-by="lib.nvim/${slug}"]`).click();
-    await expect(page.getByRole('dialog', { name: 'Task' }).getByRole('textbox').first()).toHaveValue('E2e rep names');
+    await expect(page.locator(OPEN_TASK).getByRole('textbox').first()).toHaveValue('E2e rep names');
     expect(problems).toEqual([]);
   } finally {
     removeFile(task);

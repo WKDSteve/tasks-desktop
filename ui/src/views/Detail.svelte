@@ -56,8 +56,9 @@
   import ImageViewer from './ImageViewer.svelte';
   import ItemIcon from './ItemIcon.svelte';
   import CopyAs from './CopyAs.svelte';
+  import DetailSection from './DetailSection.svelte';
 
-  let { app }: { app: App } = $props();
+  let { app, docked = false }: { app: App; docked?: boolean } = $props();
   // The detail can stand twice at once (the float and the side): each has its own list of the reasons.
   const uid = $props.id();
   const waitsList = `waits-keys-${uid}`;
@@ -253,16 +254,23 @@
   // The text the draft started from: Escape gives up a draft that is as it was, never one that holds typing.
   let draftStart = '';
   $effect(() => {
-    void taskId;
-    note = '';
-    newStep = '';
-    reason = '';
+    const id = taskId;
+    const kept = untrack(() => app.takeDetailTexts(id));
+    note = kept?.note ?? '';
+    newStep = kept?.newStep ?? '';
+    reason = kept?.reason ?? '';
     incomplete.reset();
     endingRoutine = false;
     moveTo = '';
     movePreview = null;
-    editing = false;
-    draft = '';
+    editing = kept !== null && kept.edit !== null;
+    draft = kept?.edit?.draft ?? '';
+    draftStart = kept?.edit?.start ?? '';
+    draftEtag = kept?.edit?.etag;
+    // Another task, or another place (docked, float): what is typed and not written is kept for this one.
+    return app.offerDetailTexts(() =>
+      id === undefined ? null : { id, note, newStep, reason, edit: editing ? { draft, start: draftStart, etag: draftEtag } : null },
+    );
   });
   function editBody(): void {
     if (detail.state !== 'ok') return;
@@ -273,7 +281,10 @@
   }
   async function saveBody(): Promise<void> {
     if (!task || detail.state !== 'ok') return;
-    if (await app.setBody(task.id, draft, draftEtag)) editing = false;
+    const id = task.id;
+    if (!(await app.setBody(id, draft, draftEtag))) return;
+    if (id === taskId) editing = false;
+    else app.dropDetailText(id, 'edit');
   }
   // The data class of an area is what decides where its tasks may be kept: a move across classes is told.
   const classChange = $derived.by(() => {
@@ -305,7 +316,9 @@
       return;
     }
     endingRoutine = false;
-    if (await app.discard(task.id, reason, detail.doc.task.etag, { endRoutine })) {
+    const id = task.id;
+    if (await app.discard(id, reason, detail.doc.task.etag, { endRoutine })) {
+      if (id !== taskId) return app.dropDetailText(id, 'reason');
       reason = '';
       incomplete.reset('reason');
     }
@@ -314,7 +327,10 @@
   async function addStep(root: Element | null): Promise<void> {
     if (!task || detail.state !== 'ok') return;
     if (newStep.trim() === '') return incomplete.show(root, 'step');
-    if (await app.addSteps(task.id, [newStep.trim()], detail.doc.task.etag)) {
+    const id = task.id;
+    if (await app.addSteps(id, [newStep.trim()], detail.doc.task.etag)) {
+      // Another task was chosen meanwhile: its line is not this one's.
+      if (id !== taskId) return app.dropDetailText(id, 'newStep');
       newStep = '';
       incomplete.reset('step');
     }
@@ -323,7 +339,9 @@
   async function addNote(root: Element | null): Promise<void> {
     if (!task || detail.state !== 'ok') return;
     if (note.trim() === '') return incomplete.show(root, 'note');
-    if (await app.addNote(task.id, note, detail.doc.task.etag)) {
+    const id = task.id;
+    if (await app.addNote(id, note, detail.doc.task.etag)) {
+      if (id !== taskId) return app.dropDetailText(id, 'note');
       note = '';
       incomplete.reset('note');
     }
@@ -479,10 +497,15 @@
   }
 </script>
 
-<aside
+<!-- Docked it stands in the panel of the frame, which is the landmark with its name. -->
+<svelte:element
+  this={docked ? 'div' : 'aside'}
   class="detail"
+  data-task-detail
+  class:docked
+  role={docked ? 'group' : 'complementary'}
   class:dropping
-  aria-label={t('detail.label')}
+  aria-label={docked ? undefined : t('detail.label')}
   bind:this={root}
   onfocusin={focusIn}
   onfocusout={focusOut}
@@ -550,6 +573,7 @@
         >
       </div>
     {/if}
+    <DetailSection {app} id="fields" label={t('detail.sec.fields')}>
     <!-- The fields with a text of their own each take a whole line (a title, a summary is seldom short); the choices
          from a few values share the lines between them, each at a width its values fit in. -->
     <div class="edit" role="group" aria-label={t('detail.edit')}>
@@ -1088,13 +1112,7 @@
     {#if (task.cloud_refs?.length ?? 0) > 0}
       <Lazy {app} load={() => import('./CloudRefs.svelte')} words={false} extra={{ task }} />
     {/if}
-    <!-- The learning tree of the file, only for a task whose text has the section: the engine reads it and judges every
-         write, and the section stays away when it finds no tree. -->
-    {#if app.can('task_tree') && hasLearnSection(body)}
-      <Lazy {app} load={() => import('./TaskLearnTree.svelte')} extra={{ task }} />
-    {/if}
-
-    <h3>{t('detail.props')}</h3>
+    <h4>{t('detail.props')}</h4>
     <dl>
       <dt>{t('prop.status')}</dt>
       <!-- What it shows (a valid claim makes it doing) and, when the file says another, that too: a form writes the file's. -->
@@ -1191,57 +1209,65 @@
       {/each}
     </dl>
 
-    {#if task.blocked_by.length > 0}
-      <h3>{t('detail.waits_on')}</h3>
-      <ul class="plain">
-        {#each task.blocked_by as id, i (`${id}:${i}`)}
-          <li>
-            {#if byId.has(id)}
-              <button type="button" class="link" onclick={() => app.reveal(id)}><code translate="no">{id}</code></button>
-            {:else}
-              <!-- Not in the list (finished, or a task the page may not show): nothing to reveal, so no button. -->
-              <code translate="no">{id}</code>
-            {/if}
-            <span class="muted">{statusOf(id)}</span>
-          </li>
+    {#if app.findingsFor(task.id).length > 0}
+      <h4>{t('check.section')}</h4>
+      <ul class="findings">
+        {#each app.findingsFor(task.id) as f, i (i)}
+          <li><code translate="no">{f.code}</code> {markHidden(f.message)}</li>
         {/each}
       </ul>
     {/if}
-    {#if waitsFor(task)}
-      {@const after = waitsFor(task) ?? ''}
-      <!-- A routine that waits for a finish (`repeat_after`, no due date yet): a task of the list is revealed; anything
-           else it can wait for is a learning path or a point of one (an open task is always in the list), shown in the
-           view of the paths. -->
-      <h3>{t('detail.repeat_after')}</h3>
-      <p data-repeat-after>
-        {#if byId.has(after)}
-          <button type="button" class="link" onclick={() => app.reveal(after)}><code translate="no">{after}</code></button>
-          <span class="muted">{statusOf(after)}</span>
-        {:else if app.can('paths')}
-          <button type="button" class="link" onclick={() => app.openPath(pathOfRef(after))}><code translate="no">{after}</code></button>
-        {:else}
-          <code translate="no">{after}</code>
-        {/if}
-        <br /><span class="muted">{t('detail.repeat_after_hint', { every: intervalsOf(task.repeat)[0] ?? '' })}</span>
-      </p>
-    {/if}
-    {#if task.after.length > 0}
-      <h3>{t('detail.after')}</h3>
-      <ul class="plain">
-        {#each task.after as id, i (`${id}:${i}`)}
-          <li><code translate="no">{id}</code> <span class="muted">{statusOf(id)}</span></li>
-        {/each}
-      </ul>
-    {/if}
+    </DetailSection>
 
     {#if detail.state === 'loading'}
       <p class="muted">{t('detail.loading')}</p>
     {:else if detail.state === 'failed'}
       <p class="bad" role="alert">{t('detail.failed')}</p>
     {:else if detail.state === 'ok'}
+      {#if questions.length > 0}
+    <DetailSection {app} id="questions" label={t('detail.sec.questions')}>
+        <div class="questions">
+          {#each questions as q (q.n)}
+            <section class="question" class:answered={q.answered} aria-label={q.title}>
+              <h4>{markHidden(q.title)}</h4>
+              {#if q.text}<p class="muted">{markHidden(q.text)}</p>{/if}
+              <ul class="plain options">
+                {#each q.options as option (option.n)}
+                  <li>
+                    {#if app.can('answer')}
+                      <!-- The button shows what the file says: a click asks the engine and the task is read again. -->
+                      <button
+                        type="button"
+                        class="option"
+                        class:chosen={option.chosen}
+                        class:recommended={option.recommended}
+                        aria-pressed={option.chosen}
+                        disabled={app.locked || app.detailBehind(task.id)}
+                        onclick={() => void app.answerQuestion(task.id, q.key ?? `#${q.n}`, option.chosen ? null : option.n, detail.doc.task.etag)}
+                      >
+                        <span aria-hidden="true">{option.chosen ? '◉' : '○'}</span>
+                        {markHidden(option.text)}
+                        {#if option.recommended}<span class="badge">{t('question.recommended')}</span>{/if}
+                      </button>
+                    {:else}
+                      <span class="option" class:chosen={option.chosen}>
+                        <span aria-hidden="true">{option.chosen ? '◉' : '○'}</span>
+                        {markHidden(option.text)}
+                        {#if option.recommended}<span class="badge">{t('question.recommended')}</span>{/if}
+                      </span>
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </section>
+          {/each}
+        </div>
+    </DetailSection>
+      {/if}
+      {#if steps.length > 0 || app.can('add_steps') || rounds || (task.repeat && app.can('rounds')) || (app.can('task_tree') && hasLearnSection(body))}
+    <DetailSection {app} id="steps" label={t('detail.sec.steps')} count={steps.length > 0 ? `${steps.filter((x) => x.ticked && !x.dropped).length}/${steps.filter((x) => !x.dropped).length}` : undefined}>
       {#if steps.length > 0}
         <!-- The steps of the task are its subtasks (concept of the project level, D4): "3/5" as on its row. -->
-        <h3>{t('detail.steps')} <span class="muted">{steps.filter((x) => x.ticked && !x.dropped).length}/{steps.filter((x) => !x.dropped).length}</span></h3>
         <ul class="plain">
           {#each steps as step, i (i)}
             <li class:dropped={step.dropped}>
@@ -1307,7 +1333,7 @@
       {/if}
       {#if rounds || (task.repeat && app.can('rounds'))}
         <!-- The history of a routine: one line per finished round (when, which round, how it ended, with what). -->
-        <h3>{t('detail.rounds')}</h3>
+        <h4>{t('detail.rounds')}</h4>
         {#if !rounds || rounds.length === 0}
           <p class="muted">{t('rounds.none')}</p>
         {:else}
@@ -1325,59 +1351,15 @@
           {#if detail.doc.rounds_truncated}<p class="muted">{t('rounds.more')}</p>{/if}
         {/if}
       {/if}
-      {#if questions.length > 0}
-        <h3>{t('detail.questions')}</h3>
-        <div class="questions">
-          {#each questions as q (q.n)}
-            <section class="question" class:answered={q.answered} aria-label={q.title}>
-              <h4>{markHidden(q.title)}</h4>
-              {#if q.text}<p class="muted">{markHidden(q.text)}</p>{/if}
-              <ul class="plain options">
-                {#each q.options as option (option.n)}
-                  <li>
-                    {#if app.can('answer')}
-                      <!-- The button shows what the file says: a click asks the engine and the task is read again. -->
-                      <button
-                        type="button"
-                        class="option"
-                        class:chosen={option.chosen}
-                        class:recommended={option.recommended}
-                        aria-pressed={option.chosen}
-                        disabled={app.locked || app.detailBehind(task.id)}
-                        onclick={() => void app.answerQuestion(task.id, q.key ?? `#${q.n}`, option.chosen ? null : option.n, detail.doc.task.etag)}
-                      >
-                        <span aria-hidden="true">{option.chosen ? '◉' : '○'}</span>
-                        {markHidden(option.text)}
-                        {#if option.recommended}<span class="badge">{t('question.recommended')}</span>{/if}
-                      </button>
-                    {:else}
-                      <span class="option" class:chosen={option.chosen}>
-                        <span aria-hidden="true">{option.chosen ? '◉' : '○'}</span>
-                        {markHidden(option.text)}
-                        {#if option.recommended}<span class="badge">{t('question.recommended')}</span>{/if}
-                      </span>
-                    {/if}
-                  </li>
-                {/each}
-              </ul>
-            </section>
-          {/each}
-        </div>
+    <!-- The learning tree of the file, only for a task whose text has the section: the engine reads it and judges every
+         write, and the section stays away when it finds no tree. -->
+    {#if app.can('task_tree') && hasLearnSection(body)}
+      <Lazy {app} load={() => import('./TaskLearnTree.svelte')} extra={{ task }} />
+    {/if}
+    </DetailSection>
       {/if}
-      {#if sheets.length > 0}
-        <h3>{t('detail.sheets')}</h3>
-        <ul class="sheets" data-testid="detail-sheets">
-          {#each sheets as sheet, i (i)}
-            <li>
-              <span class="sheet-title">{markHidden(sheet.title)}</span>
-              {#if sheet.id}<code translate="no">{sheet.id}</code>{/if}
-              <span class="muted">{sheetState(sheet.state)}</span>
-            </li>
-          {/each}
-        </ul>
-        {#if app.mode === 'web'}<p class="muted">{t('detail.sheets_run')}</p>{/if}
-      {/if}
-      <h3>
+    <DetailSection {app} id="notes" label={t('detail.sec.notes')}>
+      <h4>
         {t('detail.body')}
         <!-- The label names what the button will do, so it is a plain button, not a pressed one (both at once contradict). -->
         <button type="button" class="switch" data-hint={t('hint.ui.detail.view_raw')} onclick={() => (raw = !raw)}
@@ -1386,7 +1368,7 @@
         {#if app.can('set_body') && editableBody(detail.doc.body, detail.doc.body_truncated) && !editing}
           <button type="button" class="switch" data-hint={t('hint.ui.detail.edit_body')} disabled={app.locked} onclick={editBody}>{t('detail.edit_body')}</button>
         {/if}
-      </h3>
+      </h4>
       {#if body.trim() !== '' && !editing}
         <!-- The body as the file holds it (without the blank lines around it), in the format chosen (rich text, the links written out, as it is). -->
         <p class="copy-body"><CopyAs {app} name="body" text={() => body.trim()} /></p>
@@ -1463,7 +1445,10 @@
           >
         </div>
       {/if}
-      {#if app.can('move_area') && task.status !== 'done'}
+    </DetailSection>
+      {#if task.status !== 'done' && (app.can('move_area') || (app.can('append_note') && app.can('ops') && task.status !== 'parked'))}
+    <DetailSection {app} id="actions" label={t('detail.sec.actions')}>
+      {#if app.can('move_area')}
         <div class="note" role="group" aria-label={t('move.label')}>
           <label data-hint={t('hint.form.move_area')}>
             <span>{t('move.label')}</span>
@@ -1508,7 +1493,7 @@
           <p class="bad" role="alert">{t('move.unknown')}</p>
         {/if}
       {/if}
-      {#if app.can('append_note') && app.can('ops') && task.status !== 'done' && task.status !== 'parked'}
+      {#if app.can('append_note') && app.can('ops') && task.status !== 'parked'}
         <div class="note" role="group" aria-label={t('discard.label')}>
           <label data-hint={t('hint.form.detail.discard')}>
             <span
@@ -1544,18 +1529,12 @@
           {/if}
         </div>
       {/if}
+    </DetailSection>
+      {/if}
     {/if}
 
-    {#if app.findingsFor(task.id).length > 0}
-      <h3>{t('check.section')}</h3>
-      <ul class="findings">
-        {#each app.findingsFor(task.id) as f, i (i)}
-          <li><code translate="no">{f.code}</code> {markHidden(f.message)}</li>
-        {/each}
-      </ul>
-    {/if}
-
-    <h3>{t('detail.file')}</h3>
+    <DetailSection {app} id="attachments" label={t('detail.sec.attachments')}>
+    <h4>{t('detail.file')}</h4>
     <p><code class="file" translate="no">{task.file}</code></p>
     <p>
       {#if app.machineActions}
@@ -1616,9 +1595,70 @@
       </p>
     {/if}
 
+    </DetailSection>
+
+    {#if task.blocked_by.length > 0 || waitsFor(task) || task.after.length > 0 || sheets.length > 0 || app.canMeetings}
+    <DetailSection {app} id="connections" label={t('detail.sec.connections')}>
+    {#if task.blocked_by.length > 0}
+      <h4>{t('detail.waits_on')}</h4>
+      <ul class="plain">
+        {#each task.blocked_by as id, i (`${id}:${i}`)}
+          <li>
+            {#if byId.has(id)}
+              <button type="button" class="link" onclick={() => app.reveal(id)}><code translate="no">{id}</code></button>
+            {:else}
+              <!-- Not in the list (finished, or a task the page may not show): nothing to reveal, so no button. -->
+              <code translate="no">{id}</code>
+            {/if}
+            <span class="muted">{statusOf(id)}</span>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if waitsFor(task)}
+      {@const after = waitsFor(task) ?? ''}
+      <!-- A routine that waits for a finish (`repeat_after`, no due date yet): a task of the list is revealed; anything
+           else it can wait for is a learning path or a point of one (an open task is always in the list), shown in the
+           view of the paths. -->
+      <h4>{t('detail.repeat_after')}</h4>
+      <p data-repeat-after>
+        {#if byId.has(after)}
+          <button type="button" class="link" onclick={() => app.reveal(after)}><code translate="no">{after}</code></button>
+          <span class="muted">{statusOf(after)}</span>
+        {:else if app.can('paths')}
+          <button type="button" class="link" onclick={() => app.openPath(pathOfRef(after))}><code translate="no">{after}</code></button>
+        {:else}
+          <code translate="no">{after}</code>
+        {/if}
+        <br /><span class="muted">{t('detail.repeat_after_hint', { every: intervalsOf(task.repeat)[0] ?? '' })}</span>
+      </p>
+    {/if}
+    {#if task.after.length > 0}
+      <h4>{t('detail.after')}</h4>
+      <ul class="plain">
+        {#each task.after as id, i (`${id}:${i}`)}
+          <li><code translate="no">{id}</code> <span class="muted">{statusOf(id)}</span></li>
+        {/each}
+      </ul>
+    {/if}
+      {#if sheets.length > 0}
+        <h4>{t('detail.sheets')}</h4>
+        <ul class="sheets" data-testid="detail-sheets">
+          {#each sheets as sheet, i (i)}
+            <li>
+              <span class="sheet-title">{markHidden(sheet.title)}</span>
+              {#if sheet.id}<code translate="no">{sheet.id}</code>{/if}
+              <span class="muted">{sheetState(sheet.state)}</span>
+            </li>
+          {/each}
+        </ul>
+        {#if app.mode === 'web'}<p class="muted">{t('detail.sheets_run')}</p>{/if}
+      {/if}
     <!-- The meetings of the task: loaded once an engine that has meetings is there (most vaults have none yet). Below the
          buttons of the file, since the chunk and the list come late: above them they would push the buttons down. -->
     {#if app.canMeetings}<Lazy {app} load={() => import('./TaskMeetings.svelte')} extra={{ task }} />{/if}
+    </DetailSection>
+    {/if}
   {/if}
   </div>
   {#if task}
@@ -1639,7 +1679,7 @@
     />
   {/if}
   <ImageViewer image={viewing} close={() => (viewing = null)} label={{ close: t('image.close'), view: t('image.view') }} />
-</aside>
+</svelte:element>
 
 <style>
   /* The tags of the task as chips under their field: a press shows every task with that tag. */
@@ -1836,6 +1876,17 @@
     /* Less the bar, the tabs, the padding of the page and the status bar: the whole detail is in sight where it stands
        in the page (the inbox, a window of its own). */
     max-height: calc(100vh - 8.5rem);
+  }
+  /* The panel of the frame has the border and the height. */
+  .detail.docked {
+    block-size: 100%;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .detail :global(h4) {
+    margin: 0.75rem 0 0.3rem;
+    font-size: 0.95rem;
   }
   .detail-body {
     flex: 1 1 auto;
