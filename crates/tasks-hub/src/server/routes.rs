@@ -97,6 +97,40 @@ pub(super) fn valid_task_id(id: &str) -> bool {
         && plain(slug)
 }
 
+/// A date as the day files name it: `YYYY-MM-DD`, ten characters, digits but for the two dashes.
+fn valid_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b.iter().enumerate().all(|(i, &c)| {
+            if i == 4 || i == 7 {
+                c == b'-'
+            } else {
+                c.is_ascii_digit()
+            }
+        })
+}
+
+/// `<area>/<YYYY-MM-DD>#<n>` (a calendar entry) or `<area>/STUDY/<YYYY-MM-DD>#<n>` (a private study entry): the place
+/// `#<n>` of an entry in its day file. The engine says whether the entry is there and binds the attachment to the
+/// entry's stable key (`aid`), not to `#<n>`; this only keeps anything else from ever reaching it.
+pub(super) fn valid_time_entry_id(id: &str) -> bool {
+    let Some((head, n)) = id.rsplit_once('#') else {
+        return false;
+    };
+    if n.is_empty() || n.len() > 6 || !n.bytes().all(|b| b.is_ascii_digit()) {
+        return false;
+    }
+    let Some((area, rest)) = head.split_once('/') else {
+        return false;
+    };
+    let date = rest.strip_prefix("STUDY/").unwrap_or(rest);
+    let plain = |t: &str| {
+        t.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'-'))
+    };
+    crate::config::valid_area_name(area).is_ok() && plain(area) && valid_iso_date(date)
+}
+
 pub(super) async fn task(
     State(st): State<Arc<Shared>>,
     caller: Option<axum::Extension<Caller>>,
@@ -629,7 +663,7 @@ pub(super) async fn search_route(
 /// the path below the task and its link, never the image. `project_new`, `plan_set` and `project_set` make a project file
 /// and change the frontmatter of an open plan or project file (the project level); the engine judges the relation.
 /// `plan_close` and `project_close` finish a plan or a project by hand; the engine refuses while something holds it open.
-pub(super) const OPS_ALLOWED: [&str; 68] = [
+pub(super) const OPS_ALLOWED: [&str; 69] = [
     "set",
     "new",
     "reorder",
@@ -674,6 +708,9 @@ pub(super) const OPS_ALLOWED: [&str; 68] = [
     "time_remove",
     "time_log",
     "time_import",
+    // a file taken off a calendar or study entry (capability `time_detach`); attaching one goes through `upload`
+    // (`server/upload.rs`), which supplies the file, as a task's attachment does.
+    "time_detach",
     // their types and categories of the vault itself (`time-types.json`, capability `time_types_edit`); a dry run says which
     // entries count otherwise afterwards. Not for devices.
     "time_type_set",

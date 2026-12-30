@@ -319,6 +319,12 @@ export type Op =
   | { op: 'time_set'; id: string; patch: Partial<Record<keyof TimeEntryInput, unknown>>; if_match?: string }
   | { op: 'time_remove'; id: string; previous?: { n: number; patch: Record<string, unknown> }; if_match?: string }
   /**
+   * A file taken off a calendar or study entry (capability `time_detach`): by `name` in the folder of its `kind`
+   * (default `screenshot`). The day file stays; the entry keeps its stable key. Attaching one goes the other way,
+   * through the upload route (`api.upload`), which carries the file. No inverse.
+   */
+  | { op: 'time_detach'; id: string; name: string; kind?: 'video' | 'image' | 'screenshot' | 'audio' | 'board' | 'transcript' | 'badge'; if_match?: string }
+  /**
    * A line of the log (capability `time_log`): begins an entry at a time of the day and ends the one that runs there; the
    * time stands at the start of `text` or in `at`. With `time_log_entry` it takes `end`, and the answer says in `logged`
    * what was begun and ended, a dry run what would be.

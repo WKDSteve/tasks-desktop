@@ -81,8 +81,11 @@ fn is_chapters_name(name: &str) -> bool {
         .ends_with(".chapters.vtt")
 }
 
-/// The `attach` of an upload; `exact` and `kind` only when asked (an engine before them would not know the keys).
+/// The attach op of an upload (`attach` for a task, `time_attach` for a calendar or study entry); `exact` and `kind`
+/// only when asked (an engine before them would not know the keys). Both take the same keys (`from: upload`, the file
+/// in the hub's folder); the engine binds a time entry's file to its stable key (`aid`), not to its place `#<n>`.
 fn attach_op(
+    op_name: &str,
     id: &str,
     upload: &str,
     name: &str,
@@ -90,7 +93,7 @@ fn attach_op(
     kind: Option<&str>,
 ) -> serde_json::Value {
     let mut op =
-        json!({ "op": "attach", "id": id, "from": "upload", "upload": upload, "name": name });
+        json!({ "op": op_name, "id": id, "from": "upload", "upload": upload, "name": name });
     if exact {
         op["exact"] = json!(true);
     }
@@ -193,17 +196,26 @@ pub(super) async fn attach(
     };
     let Some(id) = params
         .get("id")
-        .filter(|id| valid_task_id(id) || valid_entry_id(id))
+        .filter(|id| valid_task_id(id) || valid_entry_id(id) || valid_time_entry_id(id))
         .cloned()
     else {
         return error_body(
             StatusCode::BAD_REQUEST,
             "bad_id",
-            "id must be <area>/<slug>",
+            "id must be <area>/<slug> or a calendar entry <area>/<date>#<n>",
         );
     };
+    // A calendar or study entry (`<area>/<date>#<n>`) is attached to with the engine's `time_attach`, a task with
+    // `attach`; both carry the file the same way (`from: upload`).
+    let is_time = valid_time_entry_id(&id);
+    let op_name = if is_time { "time_attach" } else { "attach" };
     let rt = st.rt();
     let device = is_device(caller.as_deref());
+    // A calendar or study entry is attached to from the PC only; a phone has no editor for it (the mobile side is its
+    // own task). Refuse before any byte is taken.
+    if device && is_time {
+        return not_found();
+    }
     // A phone attaches only to a task of a released area (MOB-02); another is not there for it.
     if device
         && !device_cut::released_id(&rt.classes, &id)
@@ -258,7 +270,7 @@ pub(super) async fn attach(
     // in a dry run, so the file need not be there yet.
     let look = json!({
         "dry_run": true,
-        "ops": [attach_op(&id, "pending", &name, exact, kind)],
+        "ops": [attach_op(op_name, &id, "pending", &name, exact, kind)],
         "upload_dir": dir.to_string_lossy(),
     });
     let refused = match ask_as(&st, device, Calls::Ops, Some(&look)).await {
@@ -311,7 +323,7 @@ pub(super) async fn attach(
         }
     }
     let request = json!({
-        "ops": [attach_op(&id, incoming.file_name(), &name, exact, kind)],
+        "ops": [attach_op(op_name, &id, incoming.file_name(), &name, exact, kind)],
         "upload_dir": dir.to_string_lossy(),
     });
     // A large file takes its time to copy, longer than the engine of the page may take for a question, and the page must
@@ -469,10 +481,41 @@ mod tests {
 
     #[test]
     fn the_op_names_a_kind_only_when_one_was_asked() {
-        let plain = attach_op("a/b", "u1", "x.bin", false, None);
+        let plain = attach_op("attach", "a/b", "u1", "x.bin", false, None);
         assert!(plain.get("kind").is_none() && plain.get("exact").is_none());
-        let video = attach_op("a/b", "u1", "x.webm", true, Some("video"));
+        let video = attach_op("attach", "a/b", "u1", "x.webm", true, Some("video"));
         assert_eq!(video["kind"], "video");
         assert_eq!(video["exact"], true);
+    }
+
+    #[test]
+    fn a_calendar_entry_id_builds_a_time_attach_op() {
+        use super::valid_time_entry_id;
+        assert!(valid_time_entry_id("area/2026-12-28#1"));
+        assert!(valid_time_entry_id("area/STUDY/2026-12-28#12"));
+        for bad in [
+            "area/2026-12-28",   // no place
+            "area/2026-12-28#",  // empty place
+            "area/2026-12-28#x", // place not a number
+            "area/2026-13-99",   // no place, date-looking only
+            "area/28-12-2026#1", // not YYYY-MM-DD
+            "area/x#1",          // not a date
+            "area/slug",         // a task id
+            "../2026-12-28#1",   // not an area
+            "",
+        ] {
+            assert!(!valid_time_entry_id(bad), "{bad:?}");
+        }
+        let op = attach_op(
+            "time_attach",
+            "area/2026-12-28#1",
+            "u1",
+            "shot.png",
+            false,
+            None,
+        );
+        assert_eq!(op["op"], "time_attach");
+        assert_eq!(op["from"], "upload");
+        assert_eq!(op["id"], "area/2026-12-28#1");
     }
 }
