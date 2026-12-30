@@ -136,16 +136,23 @@ describe('StatsView, the cards', () => {
   }
   const cards = (page: HTMLElement): string[] => [...page.querySelectorAll('[data-card]')].map((el) => el.getAttribute('data-card') ?? '');
 
-  it('stand below the filter in their order, and "Cut up by" stands in the card of the bars, over them', async () => {
-    const { page } = await shown();
+  it('stand below the filter in their order; "Cut up by" stands in the side bar, and in a window of the one card over its bars', async () => {
+    const { m, page } = await shown();
     expect(cards(page)).toEqual(['chart', 'figures', 'history', 'table']);
-    const chart = page.querySelector('[data-card="chart"]');
-    const dims = chart?.querySelector('[role="group"][aria-label="Cut up by"]');
-    expect(dims).not.toBeNull();
-    // the choice of the field comes before the bars it cuts up
-    const bars = chart?.querySelector('.chart');
-    expect(dims && bars && dims.compareDocumentPosition(bars) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(page.querySelector('[data-card="figures"] [role="group"][aria-label="Cut up by"]')).toBeNull();
+    const dims = () => page.querySelector('[data-card="chart"] [role="group"][aria-label="Cut up by"]');
+    expect(page.querySelector('[role="group"][aria-label="Cut up by"]')).toBeNull();
+    expect(page.querySelector('[data-history-period]')).toBeNull();
+    // The side bar may be folded away: the card says the field.
+    m.app.setStats('kind', m.app.statsSort);
+    await settle();
+    expect(page.querySelector('[data-card="chart"] [data-cut-shown]')?.textContent).toBe('Cut up by: Kind');
+    m.app.statsCard = 'chart';
+    await settle();
+    const bars = page.querySelector('[data-card="chart"] .chart');
+    expect(dims() && bars && dims()!.compareDocumentPosition(bars) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    m.app.statsCard = 'history';
+    await settle();
+    expect(page.querySelector('[data-card="history"] [data-history-period]')).not.toBeNull();
   });
 
   it('fold by their head, remembered per card and part of the layout of the view', async () => {

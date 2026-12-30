@@ -1735,6 +1735,8 @@ async function openExport(page: Page): Promise<void> {
   await page.mouse.move(0, 0);
   await expect(page.locator('#hint-tip')).toBeHidden();
   await expect(exportEntries(page)).toBeVisible();
+  // The box stands before its entries do on a busy machine.
+  await expect(exportEntries(page).getByRole('button').first()).toBeVisible();
 }
 
 test('the popup of Export stays whole: in a list sized small and in a narrow window', async ({ page }) => {

@@ -102,7 +102,7 @@ test('the pointer over the history names the figures of the nearest day, and a c
   const section = await openHistory(page);
   // what the files say about every day needs no series
   await section.locator('[data-history-metric]').selectOption('created');
-  await section.locator('[data-history-period]').selectOption('7d');
+  await page.locator('[data-history-period]').selectOption('7d');
   await expect(section.getByRole('img')).toHaveAccessibleName(/^Created per day from /);
   const today = await page.evaluate(() => {
     const d = new Date();

@@ -21,7 +21,6 @@
     DAY_CHOICE,
     emptyReason,
     HISTORY_METRICS,
-    HISTORY_PERIODS,
     isFlow,
     isSplitDim,
     coverageOf,
@@ -32,7 +31,6 @@
     sumHistories,
     windowOf,
     type HistoryMetric,
-    type HistoryPeriod,
     type SeriesPoint,
   } from '../lib/statsHistory';
   import { svgFileOf } from '../lib/statsSvg';
@@ -43,6 +41,7 @@
   import { historyGaps, historyGapsText } from '../lib/historyGaps';
   import type { ProbePoint } from '../lib/dayProbe';
   import DayProbe from './DayProbe.svelte';
+  import HistoryPeriod from './HistoryPeriod.svelte';
 
   let {
     app,
@@ -281,22 +280,7 @@
             {/each}
           </select>
         </label>
-        <label class="field" data-hint={t('hint.form.stats.history.period')}
-          >{t('done.period')}
-          <select value={prefs.period} data-history-period onchange={(e) => choose({ period: e.currentTarget.value as HistoryPeriod })}>
-            {#each HISTORY_PERIODS as period (period)}
-              <option value={period}>{t(`stats.history.period.${period}` as Key)}</option>
-            {/each}
-          </select>
-        </label>
-        {#if prefs.period === 'custom'}
-          <label class="field" data-hint={t('hint.form.period.from')}
-            >{t('done.from')} <input type="date" value={prefs.since} oninput={(e) => choose({ since: e.currentTarget.value })} /></label
-          >
-          <label class="field" data-hint={t('hint.form.period.to')}
-            >{t('done.to')} <input type="date" value={prefs.until} oninput={(e) => choose({ until: e.currentTarget.value })} /></label
-          >
-        {/if}
+        {#if app.statsCard !== null}<HistoryPeriod {app} />{/if}
         <span class="muted">{frame.since} – {frame.until}</span>
       </div>
       <div class="muted" role="status">{loading ? t('state.loading') : ''}</div>

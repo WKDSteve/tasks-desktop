@@ -407,7 +407,7 @@ test('the finished view dims the old figures and says "Loading" until the answer
   const view = page.locator('.done');
   await expect(view).toHaveAttribute('aria-busy', 'false');
   held = true;
-  await view.locator('section.head select').first().selectOption('all');
+  await page.locator('[data-done-period]').selectOption('all');
   await expect(view).toHaveAttribute('aria-busy', 'true');
   await expect(view.getByRole('status').filter({ hasText: 'Loading' })).toBeVisible();
   release();

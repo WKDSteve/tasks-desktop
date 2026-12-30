@@ -576,6 +576,7 @@ const de: Record<MainKey, string> = {
   'shell.area.learning': 'Lernen',
   'shell.in_area': 'In {area}',
   'shell.side.warnings': 'Warnungen',
+  'shell.side.cut': 'Aufteilen nach',
   'shell.tabs_of': 'Ansichten von {area}',
   'shell.more_views': 'Weitere Ansichten',
   'shell.contacts_files': 'Kontakte importieren und exportieren',

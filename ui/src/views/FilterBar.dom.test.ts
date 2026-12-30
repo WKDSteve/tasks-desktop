@@ -180,8 +180,13 @@ describe('FilterBar', () => {
     expect(page.querySelector('details.more summary')?.textContent).toBe('More filters (1)');
     // What is on is still named, whatever holds its control.
     expect(page.querySelector('ul.active')?.textContent).toContain('ui');
-    // Another area has no such side bar: there the bar has them all.
+    // The side bar of the area Review holds the areas, and neither the tags nor the saved filters.
     m.app.setView('stats');
+    await settle();
+    expect(texts()).not.toContain('Area');
+    expect(page.querySelector('[data-saved-filters]')).not.toBeNull();
+    // Another area has no such side bar: there the bar has them all.
+    m.app.setView('calendar');
     await settle();
     expect(page.querySelector('[data-saved-filters]')).not.toBeNull();
     expect(texts()).toContain('Area');

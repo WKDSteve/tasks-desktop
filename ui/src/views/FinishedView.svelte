@@ -6,7 +6,7 @@
   import type { App } from '../lib/app.svelte';
   import type { Finished } from '../lib/contract';
   import { ApiError } from '../lib/api';
-  import { CI_OPEN, PRESETS, intersect, monthRange, percent, rangeOf, weekRange, type Preset, type Range } from '../lib/finished';
+  import { CI_OPEN, intersect, monthRange, percent, rangeOf, weekRange, type Range } from '../lib/finished';
   import type { FinishedQuery } from '../lib/api';
   import { areaLabel } from '../lib/filter';
   import { formatNumber, labelOf, translate, type Key } from '../lib/i18n';
@@ -20,11 +20,15 @@
   const preset = $derived(app.finishedPrefs.preset);
   const custom = $derived({ from: app.finishedPrefs.from, to: app.finishedPrefs.to });
   const step = $derived(app.finishedPrefs.step);
+  const area = $derived(app.doneArea);
   const remember = (change: Partial<typeof app.finishedPrefs>): void =>
     app.setFinishedPrefs({ ...app.finishedPrefs, ...change });
   /** A month or a week clicked in the table: it replaces the period until it is taken off. */
-  let drill = $state<{ range: Range; label: string } | null>(null);
-  let area = $state<string | undefined>(untrack(() => app.takeFinishedStartArea()));
+  let drilled = $state<{ range: Range; label: string; of: string } | null>(null);
+  // Another period chosen (in the side bar) takes it off as well, days of one's own included.
+  const chosen = $derived(preset === 'custom' ? `${custom.from}|${custom.to}` : preset);
+  const drill = $derived(drilled?.of === chosen ? drilled : null);
+  untrack(() => (app.doneArea = app.takeFinishedStartArea()));
   /** Only the tasks whose CI is open or red (from the overview), until it is taken off. */
   let ciOpen = $state<boolean>(untrack(() => app.takeFinishedStartCi()));
 
@@ -83,8 +87,8 @@
     void load(query, doc.next_offset);
   }
   function takeOff(): void {
-    drill = null;
-    area = undefined;
+    drilled = null;
+    app.doneArea = undefined;
     ciOpen = false;
   }
   const narrowed = $derived(drill !== null || area !== undefined || ciOpen);
@@ -110,24 +114,8 @@
       <Info hint={t('hint.done')} label={t('hint.about', { what: t('nav.done') })} />
     </div>
     <div class="bar">
-      <label class="field" data-hint={t('hint.form.period')}
-        >{t('done.period')}
-        <select
-          value={preset}
-          onchange={(e) => {
-            remember({ preset: e.currentTarget.value as Preset });
-            drill = null;
-          }}
-        >
-          {#each PRESETS as p (p)}
-            <option value={p}>{t(`done.preset.${p}` as Key)}</option>
-          {/each}
-        </select>
-      </label>
-      {#if preset === 'custom' && !drill}
-        <label class="field" data-hint={t('hint.form.period.from')}>{t('done.from')} <input type="date" value={custom.from} oninput={(e) => remember({ from: e.currentTarget.value })} /></label>
-        <label class="field" data-hint={t('hint.form.period.to')}>{t('done.to')} <input type="date" value={custom.to} oninput={(e) => remember({ to: e.currentTarget.value })} /></label>
-      {/if}
+      <!-- The period and the area are chosen in the side bar, which may be folded away: so it is said here. -->
+      <span data-done-shown>{t(`done.preset.${preset}` as Key)}</span>
       {#if narrowed}
         <span class="muted">{t('done.showing', { what: narrowedText })}</span>
         <button type="button" class="linkish" onclick={takeOff}>{t('done.take_off')}</button>
@@ -171,7 +159,7 @@
           {#each stats.by_area as row (row.area)}
             <tr>
               <th scope="row">
-                <button type="button" class="link" onclick={() => (area = row.area)}
+                <button type="button" class="link" onclick={() => (app.doneArea = row.area)}
                   >{markHidden(nameOf(row.area))}</button
                 >
               </th>
@@ -215,7 +203,8 @@
                     type="button"
                     class="link"
                     onclick={() =>
-                      (drill = {
+                      (drilled = {
+                        of: chosen,
                         range: step === 'month' ? monthRange(key) : weekRange(key),
                         label: step === 'month' ? key : t('done.week_of', { day: key }),
                       })}>{key}</button

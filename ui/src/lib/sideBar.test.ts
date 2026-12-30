@@ -10,6 +10,10 @@ describe('the sections of the side bar', () => {
     expect(sideOf('plan', () => true)).toEqual([{ id: 'plans' }, { id: 'projects' }, { id: 'warnings', folded: true }]);
   });
 
+  it('of the review: the period, the cut and the areas', () => {
+    expect(sideOf('review', () => true).map((s) => s.id)).toEqual(['period', 'cut', 'areas']);
+  });
+
   it('leaves out a section without anything to show', () => {
     expect(sideOf('tasks', (id) => id !== 'views').map((s) => s.id)).toEqual(['filters', 'areas', 'tags']);
   });

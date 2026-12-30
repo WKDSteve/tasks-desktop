@@ -21,15 +21,13 @@
     finishedPerArea,
     isMultiDim,
     OTHER,
-    STAT_DIMS,
-    STAT_SORTS,
     statsOf,
     toggledBucket,
     TOP,
     withoutDim,
   } from '../lib/stats';
   import { markHidden } from '../lib/text';
-  import { bucketClass as classOf, bucketLabel as labelOfBucket, bucketName, dimHint as hintOfDim } from '../lib/statsWords';
+  import { bucketClass as classOf, bucketLabel as labelOfBucket, bucketName } from '../lib/statsWords';
   import type { StatDim } from '../lib/stats';
   import { tileShown } from '../lib/statsTiles';
   import { cardsOf } from '../lib/statsViews';
@@ -40,6 +38,7 @@
   import FilterNote from './FilterNote.svelte';
   import StatsCard from './StatsCard.svelte';
   import AreaSums from './AreaSums.svelte';
+  import StatsCut from './StatsCut.svelte';
   import ViewFilter from './ViewFilter.svelte';
   import StatsActivity from './StatsActivity.svelte';
   import Lazy from './Lazy.svelte';
@@ -64,7 +63,6 @@
 
   const bucketLabel = (dim: StatDim, bucket: string): string => labelOfBucket(app.lang, dim, bucket);
   const bucketClass = (bucket: string): string => classOf(cut, bucket);
-  const dimHint = (dim: StatDim): string => hintOfDim(app.lang, dim);
   const nameOf = (area: string) => areaLabel(area, app.allAreaNames);
 
   // The effort of the tasks the filter keeps is the engine's figure (WEB-13): asked again when they or the vault change.
@@ -233,32 +231,13 @@
 
   {#if shows('chart')}
     <StatsCard {app} card="chart" title={t('stats.chart')} tables={(released) => areaTable(false, released)} areas={cardAreas} svg={legend.rows.length > 0 ? chartSvg : undefined} bind:section={chartCard}>
-      <div class="bar">
-        <div class="dims" role="group" aria-label={t('stats.by')}>
-          <span class="muted">{t('stats.by')}</span>
-          {#each STAT_DIMS as dim (dim)}
-            <button
-              type="button"
-              class="dim"
-              aria-pressed={app.statsDim === dim}
-              data-dim={dim}
-              data-hint={dimHint(dim)}
-              onclick={() => app.setStats(dim, app.statsSort)}>{t(`stats.dim.${dim}` as Key)}</button
-            >
-          {/each}
-        </div>
-        <label class="sort" data-hint={t('hint.form.stats.sort')}>
-          <span class="muted">{t('stats.sort')}</span>
-          <select
-            value={app.statsSort}
-            onchange={(e) => app.setStats(app.statsDim, e.currentTarget.value as (typeof STAT_SORTS)[number])}
-          >
-            {#each STAT_SORTS as sort (sort)}
-              <option value={sort}>{t(`stats.sort.${sort}` as Key)}</option>
-            {/each}
-          </select>
-        </label>
-      </div>
+      <!-- Beside the views it stands in the side bar; a window of one card has none. -->
+      {#if app.statsCard !== null}
+        <div class="bar"><StatsCut {app} /></div>
+      {:else}
+        <!-- The side bar may be folded away: what they are cut up by is said here. -->
+        <p class="muted cut-by" data-cut-shown>{t('stats.by')}: {t(`stats.dim.${app.statsDim}` as Key)}</p>
+      {/if}
       {#if legend.rows.length === 0}
         <p class="muted" role="status">{t('stats.empty')}</p>
       {:else}
@@ -457,36 +436,9 @@
   .link:hover {
     text-decoration: underline;
   }
-  .bar {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 0.6rem;
-    margin-bottom: 0.4rem;
-  }
-  .dims {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 0.3rem;
-  }
-  .dim {
-    padding: 0.15rem 0.6rem;
-    border: 1px solid var(--line);
-    border-radius: var(--radius);
-    background: var(--surface-2);
-    color: var(--text);
-    cursor: pointer;
-  }
-  .dim[aria-pressed='true'] {
-    border-color: var(--accent);
-    font-weight: 600;
-  }
-  .sort {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
+  .bar,
+  .cut-by {
+    margin: 0 0 0.4rem;
   }
   .legend {
     list-style: none;

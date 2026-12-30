@@ -112,10 +112,14 @@ describe('DecisionsView', () => {
   it('says how many older ones a period leaves out', async () => {
     const { m, page } = await show([decision('a')]);
     m.hub.decisionsDoc = (query: { since?: string }) => doc(query.since ? [] : [decision('a')], 1);
-    const select = page.querySelector('select')!;
-    select.value = '8h';
-    select.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(() => expect(page.querySelector('.older')?.textContent).toContain('1'));
+    m.app.decisionsPeriod = '8h';
+    flushSync();
+    // The side bar holds the choice and may be folded away: the view says what narrows it, and takes it off.
+    expect(page.querySelector('[data-decisions-shown]')).not.toBeNull();
+    await vi.waitFor(() => expect(page.querySelector('.older[role="status"]')?.textContent).toContain('1'));
     expect(m.hub.decisionsAsked.at(-1)).toEqual({ since: '8h' });
+    page.querySelector<HTMLButtonElement>('[data-decisions-shown] button')!.click();
+    await vi.waitFor(() => expect(m.hub.decisionsAsked.at(-1)).toEqual({}));
+    expect(m.app.decisionsPeriod).toBe('');
   });
 });

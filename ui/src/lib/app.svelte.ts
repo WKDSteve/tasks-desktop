@@ -143,6 +143,7 @@ import { cleanClaimName, agentNews, asClaimant, claimClass, claimStep, shownStat
 
 /** How the plan view draws: the stages or the graph of a plan, or the plans compared. */
 export type PlanDisplay = 'stages' | 'graph' | 'compare';
+import type { Period as DecisionPeriod } from './decisions';
 import { CI_OPEN, parsePrefs, type Prefs as FinishedPrefs } from './finished';
 import { machineQuery, parseMachineChoice } from './machineChoice';
 import { labelFor, parseLabels, serializeLabels, withLabel, type MachineLabels } from './machineLabels';
@@ -839,6 +840,12 @@ export class App {
   showFinished = $state(false);
   /** The period and the step the view of the finished tasks was left on. */
   finishedPrefs = $state<FinishedPrefs>(parsePrefs(null));
+  /** The one area the view of the finished tasks is narrowed to (its side bar, a row of its table), none for all. */
+  doneArea = $state<string | undefined>(undefined);
+  /** The period and the area the view of the decisions asks for ('' for all), and the open ones per area it was told. */
+  decisionsPeriod = $state<DecisionPeriod>('');
+  decisionsArea = $state('');
+  decisionsOpen = $state.raw<Readonly<Record<string, number>>>({});
   /** The machine the finished tasks are narrowed to (machineChoice.ts), '' for all. */
   machine = $state('');
   /** The tile of that choice is unfolded; folded is how it comes. */

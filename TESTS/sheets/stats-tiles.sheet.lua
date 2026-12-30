@@ -10,8 +10,8 @@
 
 local FOLD = ".stats .filter .fold"
 local BAR = "document.querySelector('#stats-filter-body')"
--- The second choice of the bar is the status (areas, status, who); its boxes come in the order of `STATUSES`.
-local STATUS = "document.querySelectorAll('#stats-filter-body .filters .multi')[1]"
+-- The first choice of the bar is the status (status, who; the areas are in the side bar); its boxes come in the order of `STATUSES`.
+local STATUS = "document.querySelectorAll('#stats-filter-body .filters .multi')[0]"
 local TILE = '[data-tile="d:status"]'
 local HIDDEN = "document.querySelector('[data-testid=tiles-hidden]')"
 

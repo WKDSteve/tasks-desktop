@@ -93,16 +93,15 @@ test('the choice of the areas: Down opens it on the first option, the arrows and
   page,
 }) => {
   await pair(page);
-  // In the area Tasks the areas are rows of the side bar; the statistics have the choice.
   await goTo(page, 'Overview');
-  const button = page.locator('button.trigger', { hasText: 'Areas' }).first();
+  const button = page.locator('button.trigger', { hasText: 'Status' }).first();
   await expect(button).toBeVisible();
   // A group of checkboxes, not a menu: no menu semantics on the button.
   await expect(button).not.toHaveAttribute('aria-haspopup', 'menu');
   await button.focus();
   await page.keyboard.press('ArrowDown');
   await expect(button).toHaveAttribute('aria-expanded', 'true');
-  const popup = page.getByRole('group', { name: 'Areas' });
+  const popup = page.getByRole('group', { name: 'Status' });
   const options = popup.locator('ul input[type=checkbox]');
   const count = await options.count();
   expect(count).toBeGreaterThanOrEqual(2);
@@ -139,8 +138,8 @@ test('the hint popup stays while the pointer is on it, and Escape closes it with
   // An element with a hint and the focus somewhere else: the search of the statistics keeps the focus all the way.
   const search = page.getByRole('searchbox', { name: /search/i }).first();
   await search.focus();
-  // The choice of the areas carries its hint as the kit's tooltip (an info button shows its text on focus and click).
-  const hinted = page.locator('button.trigger', { hasText: 'Areas' }).first();
+  // The choice of the status carries its hint as the kit's tooltip (an info button shows its text on focus and click).
+  const hinted = page.locator('button.trigger', { hasText: 'Status' }).first();
   await expect(hinted).toBeVisible();
   await hinted.hover();
   const tip = page.locator('#hint-tip');

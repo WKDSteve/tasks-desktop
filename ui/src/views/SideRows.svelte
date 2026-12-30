@@ -5,6 +5,8 @@
   export interface SideRow {
     id: string;
     title: string;
+    /** A number beside the name. */
+    suffix?: string;
     /** What the row is for the context menu. */
     target?: ContextTarget | undefined;
   }
@@ -53,7 +55,7 @@
           data-side-row={row.id}
           aria-current={current === row.id ? 'true' : undefined}
           use:contextTarget={row.target}
-          onclick={() => onpick(row.id)}>{row.title}</button
+          onclick={() => onpick(row.id)}>{row.title}{#if row.suffix !== undefined}{' '}<span class="kept">({row.suffix})</span>{/if}</button
         >
       </li>
     {/each}
@@ -82,6 +84,12 @@
     text-align: start;
     overflow-wrap: anywhere;
     cursor: pointer;
+  }
+  .kept {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
   }
   button:hover {
     background: var(--surface-2);

@@ -4,20 +4,26 @@
   // version read; "Later", Esc, another view and closing the page write nothing, so nothing is ever answered by putting
   // it away. A started answer is kept per decision while the page is open. Every text is foreign and drawn as text.
   // Keys: see `decisions.keys`.
-  import { tick as settle, untrack } from 'svelte';
+  import { onDestroy, tick as settle, untrack } from 'svelte';
   import type { App } from '../lib/app.svelte';
   import type { Decision, Decisions } from '../lib/contract';
   import type { Key } from '../lib/i18n';
   import Info from 'appkit-ui/Info.svelte';
-  import { PERIODS, after, changeChoice, olderOpen, queueOf, split, type Choice, type Period } from '../lib/decisions';
+  import { after, changeChoice, olderOpen, queueOf, split, type Choice } from '../lib/decisions';
   import { decisionTexts, type DecisionKey } from '../lib/decisionTexts';
   import { markHidden } from '../lib/text';
 
   let { app }: { app: App } = $props();
   const t = (key: DecisionKey | Key, params: Record<string, string | number> = {}) => decisionTexts.t(app.lang, key, params);
 
-  let period = $state<Period>('');
-  let area = $state('');
+  // Chosen in the side bar (SideReview), for as long as this view is open.
+  const period = $derived(app.decisionsPeriod);
+  const area = $derived(app.decisionsArea);
+  function all(): void {
+    app.decisionsPeriod = '';
+    app.decisionsArea = '';
+  }
+  onDestroy(all);
   let withAnswered = $state(false);
   let doc = $state.raw<Decisions | null>(null);
   let problem = $state(false);
@@ -29,6 +35,7 @@
       const answer = await app.decisions({ ...(area ? { area } : {}), ...(period ? { since: period } : {}) });
       if (mine !== asked) return;
       doc = answer;
+      app.decisionsOpen = answer.open_by_area;
       problem = false;
     } catch {
       if (mine === asked) problem = true;
@@ -90,8 +97,16 @@
     changing = false;
   }
 
+  // Another period or area: the first of what it leaves, as if the person had asked for it.
+  let asks = untrack(() => `${period}|${area}`);
+  $effect(() => {
+    const now = `${period}|${area}`;
+    if (now === asks) return;
+    asks = now;
+    untrack(() => show(null));
+  });
+
   const older = $derived(doc && period ? olderOpen(doc, area) : 0);
-  const areas = $derived([...new Set([...Object.keys(doc?.open_by_area ?? {}), ...(area ? [area] : [])])].toSorted());
   const parts = $derived(current ? split(current) : null);
 
   type Draft = { option: number | null; text: string; follow: string };
@@ -245,23 +260,17 @@
     <p class="never">{t('decisions.never')}</p>
     <p class="keys">{t('decisions.keys')}</p>
     <div class="filters">
-      <label data-hint={t('decisions.hint.period')}
-        >{t('decisions.period')}
-        <select bind:value={period} onchange={() => show(null)}>
-          {#each PERIODS as p (p)}<option value={p}>{t(`decisions.period.${p || 'all'}`)}</option>{/each}
-        </select></label
-      >
-      <label data-hint={t('decisions.hint.area')}
-        >{t('decisions.area')}
-        <select bind:value={area} onchange={() => show(null)}>
-          <option value="">{t('decisions.area.all')}</option>
-          {#each areas as a (a)}<option value={a}>{a} ({doc?.open_by_area[a] ?? 0})</option>{/each}
-        </select></label
-      >
       <label class="check" data-hint={t('decisions.hint.answered')}><input type="checkbox" bind:checked={withAnswered} />{t('decisions.answered_too')}</label>
     </div>
+    {#if period || area}
+      <!-- The side bar may be folded away: what narrows them is said here too. -->
+      <p class="older" data-decisions-shown>
+        {t('done.showing', { what: [period ? t(`decisions.period.${period}`) : '', area].filter((s) => s !== '').join(' · ') })}
+        <button type="button" onclick={all}>{t('done.take_off')}</button>
+      </p>
+    {/if}
     {#if older > 0}
-      <p class="older" role="status">{t('decisions.older', { n: older })} <button type="button" onclick={() => { period = ''; show(null); }}>{t('decisions.show_all')}</button></p>
+      <p class="older" role="status">{t('decisions.older', { n: older })} <button type="button" onclick={() => (app.decisionsPeriod = '')}>{t('decisions.show_all')}</button></p>
     {/if}
     {#if (doc?.incomplete.length ?? 0) > 0}
       <p class="older" role="alert">{t('decisions.incomplete', { files: markHidden(doc?.incomplete.join(', ') ?? '') })}</p>
@@ -457,7 +466,6 @@
   /* The look of the page's buttons, not the browser's: in dark the browser's own face under the page's text is below
      4.5 (as in AbnahmeView). */
   button:not(.link),
-  select,
   textarea,
   input[type='text'] {
     background: var(--surface-2);
@@ -478,7 +486,6 @@
   }
   @media (pointer: coarse) {
     .actions button,
-    .filters select,
     fieldset label,
     .check {
       min-height: 2.75rem;

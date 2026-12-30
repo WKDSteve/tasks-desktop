@@ -5,6 +5,7 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
+import { openSide, sideSection } from './menu';
 import { vaultPref } from './vault-prefs';
 
 // The statistics view (`StatsView`): what the pointer and the keyboard do in it. The counting itself and the way from a
@@ -146,13 +147,17 @@ Counted in both of its tags.
   const problems = await pair(page, '/#view=stats');
   const table = page.getByRole('table', { name: 'The numbers per area' });
   await expect(table).toBeVisible();
-  const dims = page.getByRole('group', { name: 'Cut up by' });
+  // The side bar is a drawer here.
+  const dims = (await openSide(page, 'cut')).getByRole('group', { name: 'Cut up by' });
   // Fourteen fields wrap: the page does not scroll sideways for them.
   const overflow = () => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBeLessThanOrEqual(0);
 
   await dims.getByRole('button', { name: 'Tag' }).click();
   await expect(dims.getByRole('button', { name: 'Tag' })).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.press('Escape');
+  await expect(dims).toBeHidden();
+  await expect(page.locator('[data-cut-shown]')).toHaveText('Cut up by: Tag');
   await expect(page.locator('[data-note="multi"]')).toContainText('counts in each of them');
   // The total of the table stays the number of tasks, whatever the stacks add up to.
   const open = page.locator('button.figure[data-figure="open"] .n');
@@ -520,7 +525,7 @@ test('the effort tile keeps its figure readable while the next one is asked: mar
   expect(problems).toEqual([]);
 });
 
-test('the cards of the statistics: their order, "Cut up by" over the bars, a fold that holds, and buttons that come with the pointer', async ({
+test('the cards of the statistics: their order, "Cut up by" in the side bar, a fold that holds, and buttons that come with the pointer', async ({
   page,
 }) => {
   const problems = await pair(page, '/#view=stats');
@@ -536,15 +541,9 @@ test('the cards of the statistics: their order, "Cut up by" over the bars, a fol
     // the engine's sums per area (capability `list_query`)
     'sums',
   ]);
-  // The choice of the field stands in the card of the bars, above them.
-  const chart = page.getByRole('region', { name: 'Open tasks per area' });
-  await expect(chart.getByRole('group', { name: 'Cut up by' })).toBeVisible();
-  const above = await chart.evaluate((card) => {
-    const dims = card.querySelector('[role="group"][aria-label="Cut up by"]');
-    const bars = card.querySelector('.chart');
-    return dims !== null && bars !== null && dims.getBoundingClientRect().bottom <= bars.getBoundingClientRect().top;
-  });
-  expect(above).toBe(true);
+  // The choice of the field stands in the side bar, once.
+  await expect(page.getByRole('group', { name: 'Cut up by' })).toHaveCount(1);
+  await expect(sideSection(page, 'cut').getByRole('group', { name: 'Cut up by' })).toBeVisible();
 
   // The buttons of a card are there for the pointer over it and the focus in it, not otherwise.
   const table = page.getByRole('region', { name: 'The numbers per area' });

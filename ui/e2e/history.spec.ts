@@ -84,7 +84,7 @@ test('a number of the overview opens the history of its figure; the period is re
 
   // another figure and another period: asked of the engine, and remembered
   const asked = page.waitForRequest((r) => r.url().includes('/api/tasks/history') && r.url().includes('resolution=day'));
-  await section.locator('[data-history-period]').selectOption('7d');
+  await page.locator('[data-history-period]').selectOption('7d');
   await asked;
   await figure.selectOption('ready');
   await expect(chart).toHaveAccessibleName(/^Ready from /);
@@ -99,7 +99,7 @@ test('a number of the overview opens the history of its figure; the period is re
   // reload can come while the page still starts, and a slow start (CI run 46141689290) then left it on its last view.
   await page.goto('/#view=stats');
   await page.reload();
-  await expect(section.locator('[data-history-period]')).toHaveValue('7d');
+  await expect(page.locator('[data-history-period]')).toHaveValue('7d');
   await expect(section.locator('[data-history-metric]')).toHaveValue('ready');
   // opened by the address, not from a number: there is no way back to offer
   await expect(section.getByRole('button', { name: 'Back to the overview' })).toHaveCount(0);
@@ -122,9 +122,9 @@ test('the key h on a number of the overview opens its history; a custom period a
   await expect(section).toBeVisible();
   await expect(section.locator('[data-history-metric]')).toHaveValue('blocked');
 
-  await section.locator('[data-history-period]').selectOption('custom');
-  const from = section.getByLabel('From', { exact: true });
-  const to = section.getByLabel('To', { exact: true });
+  await page.locator('[data-history-period]').selectOption('custom');
+  const from = page.locator('[data-section="period"]').getByLabel('From', { exact: true });
+  const to = page.locator('[data-section="period"]').getByLabel('To', { exact: true });
   const asked = page.waitForRequest((r) => r.url().includes('since=2026-01-05') && r.url().includes('until=2026-01-20'));
   await from.fill('2026-01-05');
   await to.fill('2026-01-20');
@@ -272,7 +272,7 @@ test('the pointer anywhere over the history names the figures of the nearest day
   // what the files say about every day needs no series: the same line in every vault
   await section.locator('[data-history-metric]').selectOption('created');
   await lateHistory(page);
-  await section.locator('[data-history-period]').selectOption('7d');
+  await page.locator('[data-history-period]').selectOption('7d');
   const chart = section.getByRole('img');
   await expect(chart).toHaveAccessibleName(/^Created per day from /);
   await sevenDaysDrawn(section);
@@ -346,7 +346,7 @@ test('a finger shows the figures of a day with the first tap and chooses with th
   const section = page.getByRole('region', { name: 'History' });
   await section.locator('[data-history-metric]').selectOption('created');
   await lateHistory(page);
-  await section.locator('[data-history-period]').selectOption('7d');
+  await page.locator('[data-history-period]').selectOption('7d');
   await expect(section.getByRole('img')).toHaveAccessibleName(/^Created per day from /);
   await sevenDaysDrawn(section);
   const today = await localDay(page);
