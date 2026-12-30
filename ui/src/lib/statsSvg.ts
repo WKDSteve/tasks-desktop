@@ -131,3 +131,25 @@ export function barsSvgOf(chart: HTMLElement, background: string, title: string,
     `<title>${xmlText(title)}</title><rect width="100%" height="100%" fill="${xmlText(background)}"/>${parts.join('')}</svg>\n`
   );
 }
+
+/** A table whose cells are tinted (effort by value) as an SVG file: every cell where it stands, in its tint, with its text. */
+export function gridSvgOf(table: HTMLElement, background: string, title: string): string {
+  const frame = table.getBoundingClientRect();
+  const [width, height] = [Math.ceil(frame.width), Math.ceil(frame.height)];
+  const parts = [...table.querySelectorAll<HTMLElement>('th, .cell')].map((el) => {
+    const r = el.getBoundingClientRect();
+    const style = getComputedStyle(el);
+    const [x, y] = [r.left - frame.left, r.top - frame.top];
+    const box = el.matches('button')
+      ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${r.width.toFixed(1)}" height="${r.height.toFixed(1)}" fill="${xmlText(style.backgroundColor)}"/>`
+      : '';
+    return (
+      box +
+      `<text x="${(x + r.width / 2).toFixed(1)}" y="${(y + r.height / 2).toFixed(1)}" text-anchor="middle" dominant-baseline="middle" fill="${xmlText(style.color)}" font-size="${xmlText(style.fontSize)}" font-family="${xmlText(style.fontFamily)}">${xmlText(el.textContent?.trim() ?? '')}</text>`
+    );
+  });
+  return (
+    `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="${SVG_NS}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+    `<title>${xmlText(title)}</title><rect width="100%" height="100%" fill="${xmlText(background)}"/>${parts.join('')}</svg>\n`
+  );
+}

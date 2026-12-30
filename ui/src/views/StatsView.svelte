@@ -2,7 +2,7 @@
   // The statistics of the vault, one card under the other below the filter (the overview has every card, the
   // other views of the statistics some of them, statsViews.ts): the headline numbers, a bar per area cut
   // up by one field (the choice of the field stands over the bars), the history of a figure (cut up by the same field
-  // where the series of the engine counts it), and the numbers of the bars as a table. A card folds, opens alone in
+  // where the series of the engine counts it), the open tasks by effort and value and by their age, and the numbers of the bars as a table. A card folds, opens alone in
   // a window and is printed or exported (StatsCard). A window of one card (`app.statsCard`) shows that card alone.
   // Only the tasks the filter keeps are counted; every number and every part of a bar opens its tasks in the
   // list, an entry of the legend narrows the filter and stays here. The counting is `lib/stats.ts`; the bars are drawn for the eye and the table is what the keyboard and a
@@ -41,6 +41,8 @@
   import StatsCut from './StatsCut.svelte';
   import ViewFilter from './ViewFilter.svelte';
   import StatsActivity from './StatsActivity.svelte';
+  import StatsAge from './StatsAge.svelte';
+  import StatsWorth from './StatsWorth.svelte';
   import Lazy from './Lazy.svelte';
   import { followingCards } from '../lib/machineNarrows';
   import StatsHistory from './StatsHistory.svelte';
@@ -304,6 +306,9 @@
       <StatsTiles {app} {tasks} {figures} {finished} {effort} onfinished={openFinished} />
     </StatsCard>
   {/if}
+
+  {#if shows('worth')}<StatsWorth {app} />{/if}
+  {#if shows('age')}<StatsAge {app} />{/if}
 
   {#if shows('history')}
     <StatsHistory {app} classOf={bucketClass} />

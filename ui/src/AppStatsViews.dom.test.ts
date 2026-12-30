@@ -85,10 +85,10 @@ it('opens a view of the statistics with its cards, keeps their tab chosen and na
   // Another view of the family keeps the same part: the filter stays, the cards change.
   app.setView('statsfigures');
   flushSync();
-  expect(cards()).toEqual(['figures']);
+  expect(cards()).toEqual(['figures', 'worth', 'age']);
   app.setView('stats');
   flushSync();
-  expect(cards()).toEqual(['chart', 'figures', 'history', 'table']);
+  expect(cards()).toEqual(['chart', 'figures', 'worth', 'age', 'history', 'table']);
 });
 
 it('names the keys that go to a view in the hint of its tab, and none while the single keys are off', async () => {

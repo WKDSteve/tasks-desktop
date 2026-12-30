@@ -138,7 +138,7 @@ describe('StatsView, the cards', () => {
 
   it('stand below the filter in their order; "Cut up by" stands in the side bar, and in a window of the one card over its bars', async () => {
     const { m, page } = await shown();
-    expect(cards(page)).toEqual(['chart', 'figures', 'history', 'table']);
+    expect(cards(page)).toEqual(['chart', 'figures', 'worth', 'age', 'history', 'table']);
     const dims = () => page.querySelector('[data-card="chart"] [role="group"][aria-label="Cut up by"]');
     expect(page.querySelector('[role="group"][aria-label="Cut up by"]')).toBeNull();
     expect(page.querySelector('[data-history-period]')).toBeNull();
@@ -189,7 +189,7 @@ describe('StatsView, the cards', () => {
     expect(page.querySelector('#stats-table')?.tagName).toBe('SPAN');
     [...page.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent === 'Show all statistics')?.click();
     await settle();
-    expect(cards(page)).toEqual(['chart', 'figures', 'history', 'table']);
+    expect(cards(page)).toEqual(['chart', 'figures', 'worth', 'age', 'history', 'table']);
   });
 
   it('have no window button where the page cannot open a window', async () => {

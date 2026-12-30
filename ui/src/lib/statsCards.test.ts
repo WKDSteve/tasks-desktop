@@ -3,8 +3,8 @@ import { cardRoute, parseCardFolds, routedCard, STATS_CARDS, withCardFolded } fr
 import { cardFileName, cardText } from './statsExport';
 
 describe('the cards of the statistics', () => {
-  it('stand in the order: the headline numbers, bars per area, history, the table', () => {
-    expect(STATS_CARDS).toEqual(['chart', 'figures', 'history', 'activity', 'table', 'sums']);
+  it('stand in the order: the bars per area, the headline numbers, effort and value, the age, the history, the table', () => {
+    expect(STATS_CARDS).toEqual(['chart', 'figures', 'worth', 'age', 'history', 'activity', 'table', 'sums']);
   });
 
   it('remember the folded ones as a list of names; anything else is none folded', () => {

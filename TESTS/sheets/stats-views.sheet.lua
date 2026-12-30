@@ -78,7 +78,11 @@ return {
       note = "the areas, marked as the one shown",
     },
     { click = INNER .. '[href*="view=statsfigures"]', note = "the figures chosen" },
-    { wait = CARDS .. " === 'figures'", timeout = 5000, note = "the figures alone" },
+    {
+      wait = CARDS .. " === 'figures,worth,age'",
+      timeout = 5000,
+      note = "the figures with effort by value and the age",
+    },
     { shot = "figures" },
     { click = INNER .. '[href$="view=stats"]', note = "the overview chosen" },
     {

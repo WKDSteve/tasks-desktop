@@ -225,12 +225,12 @@ test('Review: the statistics are one tab, their views inner tabs, each with its 
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/#view=statsfigures/);
   await expect(strip.getByRole('link', { name: 'Figures' })).toBeFocused();
-  await expect(cards).toHaveCount(1);
+  await expect(cards).toHaveCount(3);
   await expect(page.locator('.stats [data-card="figures"]')).toBeVisible();
   // The overview has every card, as the statistics had before.
   await page.goto('/#view=stats');
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('Statistics: Overview');
-  await expect(cards).toHaveCount(6);
+  await expect(cards).toHaveCount(8);
   expect(problems).toEqual([]);
 });
 
