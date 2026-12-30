@@ -90,8 +90,11 @@ export async function openSide(page: Page, id: SideSection): Promise<Locator> {
   const section = sideSection(page, id);
   await expect(section).toBeAttached();
   const open = page.locator('[data-shell-open="side"]');
-  if (await open.isVisible()) await open.click();
-  await expect(section).toBeVisible();
+  // A window that just got wide may still have the button of the narrow page: it can go away before it is pressed.
+  await expect(async () => {
+    if (await open.isVisible()) await open.click({ timeout: 1000 });
+    await expect(section).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
   if ((await section.getAttribute('open')) === null) await section.locator('summary').first().click();
   await expect(section).toHaveAttribute('open', '');
   return section;
