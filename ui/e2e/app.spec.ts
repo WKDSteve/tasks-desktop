@@ -2329,6 +2329,8 @@ async function showListDe(page: Page): Promise<void> {
 
 test('a key that is not part of the chord is left alone', async ({ page }) => {
   await pair(page);
+  // Before the vault is read the page holds nothing below the click that Tab could go to.
+  await expect(page.getByText('Next task')).toBeVisible();
   await page.locator('body').click();
   await page.keyboard.press('g');
   await page.keyboard.press('Tab');
