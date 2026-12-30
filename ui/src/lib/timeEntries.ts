@@ -36,6 +36,12 @@ export interface TimeEntryInput {
   sum?: string;
   /** The learning path it was spent on, or a point of it (`<area>/<slug>#<key>`, capability `time_path`). */
   path?: string;
+  /** The project the entry belongs to (capability `time_projects`): a free token, checked against no list. */
+  project?: string;
+  /** The kind of case (capability `time_cases`). */
+  case_kind?: 'sap' | 'cs';
+  /** The flow of a case entry (capability `time_cases`); only with a `case_kind`. */
+  case_flow?: 'handover' | 'fts';
 }
 
 /**
@@ -352,6 +358,12 @@ export interface TimeEntryForm {
   study?: boolean;
   /** The learning path, or a point of it (`<area>/<slug>#<key>`, `time_path`); empty or absent: none. */
   path?: string;
+  /** The project the time belongs to (capability `time_projects`); a free token, empty or absent: none. */
+  project?: string;
+  /** The kind of case (capability `time_cases`). */
+  caseKind?: 'sap' | 'cs';
+  /** The flow of a case entry (capability `time_cases`); only with a `caseKind`. */
+  caseFlow?: 'handover' | 'fts';
 }
 
 /** The event of another calendar a new entry is made from: the engine keeps both, so that it is known again. */
@@ -391,6 +403,9 @@ export function formOf(e: TimeEntryItem): TimeEntryForm {
     note: e.note ?? '',
     ...(isStudy(e) ? { study: true } : {}),
     ...(e.path === undefined ? {} : { path: e.path }),
+    ...(e.project === undefined ? {} : { project: e.project }),
+    ...(e.case_kind === undefined ? {} : { caseKind: e.case_kind }),
+    ...(e.case_flow === undefined ? {} : { caseFlow: e.case_flow }),
   };
 }
 
@@ -430,6 +445,9 @@ export function entryOf(form: TimeEntryForm): TimeEntryInput {
   if (tags.length > 0) entry.tags = tags;
   if (form.note.trim() !== '') entry.note = form.note.replace(/\s+$/, '');
   if (form.path) entry.path = form.path;
+  if (form.project && form.project.trim() !== '') entry.project = form.project.trim();
+  if (form.caseKind) entry.case_kind = form.caseKind;
+  if (form.caseKind && form.caseFlow) entry.case_flow = form.caseFlow;
   return entry;
 }
 
@@ -465,6 +483,9 @@ export function patchOf(e: TimeEntryItem, form: TimeEntryForm): Record<string, u
   if (tags.join('\n') !== e.tags.join('\n')) patch['tags'] = tags.length > 0 ? tags : null;
   if ((next.note ?? '') !== (e.note ?? '')) patch['note'] = next.note ?? null;
   if ((next.path ?? '') !== (e.path ?? '')) patch['path'] = next.path ?? null;
+  if ((next.project ?? '') !== (e.project ?? '')) patch['project'] = next.project ?? null;
+  if ((next.case_kind ?? '') !== (e.case_kind ?? '')) patch['case_kind'] = next.case_kind ?? null;
+  if ((next.case_flow ?? '') !== (e.case_flow ?? '')) patch['case_flow'] = next.case_flow ?? null;
   return Object.keys(patch).length > 0 ? patch : null;
 }
 

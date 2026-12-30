@@ -603,6 +603,13 @@ when such a page is open and answers the calendar's question, the bar of the lay
 (casedesk)*: a day, its week or a span of up to 62 days, summed up or exact, time away, breaks and notes only when ticked;
 the other page asks there first, and the entries are written after *Import* to the dry run.
 
+**Project and case on an entry.** With an engine that keeps them, the form of a calendar entry offers two more fields. *Project*
+(capability `time_projects`) is a free token (letters, digits, `.`, `_`, `-`, up to 60) the engine checks against no list; the
+projects of the day's entries are offered as suggestions, and a new one is typed, a bad one says so and holds the save. *Case* and
+*Flow* (capability `time_cases`) mark a support entry: a SAP or a Customer Support case, worked as a handover or Follow the Sun (the
+flow shows only once a case is chosen, and goes when the case is cleared). The figures of Worktime then add, beside the hours per
+tag, **hours per project** and **hours per case** over the window shown.
+
 **Private study time in the calendar.** With an engine that keeps it (capability `time_study`, one file per day in
 `<area>/STUDY/`) the calendar has a second layer, **Study time**: off until you switch it on or enter some, and remembered
 per vault. Its entries stand beside meetings, work time and other calendars in a colour of their own with the mark `ST`

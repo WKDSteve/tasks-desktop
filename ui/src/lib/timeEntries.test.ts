@@ -457,3 +457,30 @@ describe('the words of what does not count (coverWords)', () => {
     expect(coverWords(e, [e], say, nameOf)).toBe('time.counted.part{"counted":"1:00","minutes":"2:00"}');
   });
 });
+
+describe('the worklog fields project and case', () => {
+  const item = (over: Partial<TimeEntryItem> = {}): TimeEntryItem =>
+    ({ id: 'Zeit/2026-12-30#1', area: 'Zeit', date: '2026-12-30', all_day: false, start: '09:00', end: '10:00', minutes: 60, type: 'work', title: '', tags: [], edited: false, etag: 'sha256:x', ...over }) as TimeEntryItem;
+
+  it('sends project (trimmed) and the case fields, case_flow only with a case_kind', () => {
+    const base = emptyForm('Zeit', '2026-12-30');
+    expect(entryOf({ ...base, project: ' XDU ', caseKind: 'sap', caseFlow: 'handover' })).toMatchObject({ project: 'XDU', case_kind: 'sap', case_flow: 'handover' });
+    expect(entryOf({ ...base, caseFlow: 'fts' }).case_flow).toBeUndefined();
+    expect(entryOf(base).project).toBeUndefined();
+  });
+
+  it('reads the fields back into the form, absent ones as undefined', () => {
+    const f = formOf(item({ project: 'XDU', case_kind: 'cs', case_flow: 'fts' }));
+    expect([f.project, f.caseKind, f.caseFlow]).toEqual(['XDU', 'cs', 'fts']);
+    const g = formOf(item());
+    expect([g.project, g.caseKind, g.caseFlow]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('patches a changed field and clears one taken away', () => {
+    const e = item({ project: 'XDU', case_kind: 'sap' });
+    expect(patchOf(e, formOf(e))).toBeNull();
+    expect(patchOf(e, { ...formOf(e), project: 'ABC' })).toEqual({ project: 'ABC' });
+    expect(patchOf(e, { ...formOf(e), project: undefined })).toEqual({ project: null });
+    expect(patchOf(e, { ...formOf(e), caseKind: undefined })).toEqual({ case_kind: null });
+  });
+});

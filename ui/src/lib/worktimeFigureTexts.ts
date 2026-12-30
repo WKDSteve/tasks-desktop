@@ -41,6 +41,10 @@ const EN = {
   'figures.tags.all': 'Show all ({n})',
   'figures.tags.less': 'Show fewer',
   'figures.tags.truncated': 'More tags than the engine lists: those with the least time are left out.',
+  'figures.projects': 'Hours per project',
+  'figures.projects.project': 'Project',
+  'figures.cases': 'Hours per case',
+  'figures.cases.case': 'Case',
 };
 
 const DE: typeof EN = {
@@ -82,6 +86,10 @@ const DE: typeof EN = {
   'figures.tags.all': 'Alle zeigen ({n})',
   'figures.tags.less': 'Weniger zeigen',
   'figures.tags.truncated': 'Mehr Tags, als die Engine aufzählt: die mit der wenigsten Zeit fehlen.',
+  'figures.projects': 'Stunden je Projekt',
+  'figures.projects.project': 'Projekt',
+  'figures.cases': 'Stunden je Fall',
+  'figures.cases.case': 'Fall',
 };
 
 export type WorktimeFigureKey = keyof typeof EN;

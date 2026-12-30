@@ -82,7 +82,8 @@
   const badTime = $derived(
     form !== null && !form.allDay && form.open !== true && form.openStart !== true && ((minutesOf(form.start) ?? 0) >= (minutesOf(form.end === '00:00' ? '24:00' : form.end) ?? 0)),
   );
-  const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !busy && !app.saving);
+  const projectBad = $derived((form?.project ?? '') !== '' && !/^[0-9A-Za-z_.-]{1,60}$/.test(form?.project ?? ''));
+  const canSave = $derived(editable && form !== null && form.area !== '' && form.date !== '' && !badTime && !projectBad && !busy && !app.saving);
 
   // "End open": with the capability `time_open_entries` (way B, Stefan's decision of 2026-12-16) the entry keeps its
   // beginning and no end, the engine counts it up to now; a second press gives it an end again. Without it (way A) the
@@ -161,6 +162,8 @@
     return () => abort.abort();
   });
   const dayItems = $derived(handed ?? (asked !== null && asked.place === place ? asked.items : null));
+  // The projects to suggest, from the entries the form already has of its day; the token is free, the engine checks no list.
+  const projectChoices = $derived([...new Set((dayItems ?? []).map((e) => e.project).filter((p): p is string => p !== undefined && p !== ''))].sort());
   const placed = $derived(form !== null && dayItems !== null ? (layoutEntries(dayItems, [form.date]).timed.get(form.date) ?? []) : null);
   type Reason = 'none' | 'open' | 'open_start' | 'start' | 'wait' | 'failed';
   /** The beginning the neighbours are looked for from; an open one is none. */
@@ -501,6 +504,65 @@
             {/if}
           </div>
           {#if pathsFailed}<p class="note" role="status">{t('time.form.path.failed')}</p>{/if}
+        {/if}
+        {#if app.can('time_projects')}
+          <label data-hint={t('hint.form.time.project')}>
+            <span>{t('time.form.project')}</span>
+            <input
+              type="text"
+              list="time-entry-projects"
+              autocomplete="off"
+              spellcheck="false"
+              value={form.project ?? ''}
+              oninput={(e) => {
+                if (form) form.project = e.currentTarget.value;
+              }}
+              aria-invalid={projectBad ? 'true' : undefined}
+              aria-describedby="time-entry-project-bad"
+              data-time-project
+            />
+            <datalist id="time-entry-projects">
+              {#each projectChoices as p (p)}<option value={p}></option>{/each}
+            </datalist>
+          </label>
+          <p id="time-entry-project-bad" class="bad" class:hidden={!projectBad} role="status">{t('time.form.project.bad')}</p>
+        {/if}
+        {#if app.can('time_cases')}
+          <div class="row">
+            <label data-hint={t('hint.form.time.case_kind')}>
+              <span>{t('time.form.case_kind')}</span>
+              <select
+                value={form.caseKind ?? ''}
+                onchange={(e) => {
+                  if (!form) return;
+                  const v = e.currentTarget.value;
+                  form.caseKind = v === '' ? undefined : (v as 'sap' | 'cs');
+                  if (form.caseKind === undefined) form.caseFlow = undefined;
+                }}
+                data-time-case-kind
+              >
+                <option value="">{t('time.form.case.none')}</option>
+                <option value="sap">SAP</option>
+                <option value="cs">CS</option>
+              </select>
+            </label>
+            {#if (form.caseKind ?? '') !== ''}
+              <label data-hint={t('hint.form.time.case_flow')}>
+                <span>{t('time.form.case_flow')}</span>
+                <select
+                  value={form.caseFlow ?? ''}
+                  onchange={(e) => {
+                    if (form) form.caseFlow = e.currentTarget.value === '' ? undefined : (e.currentTarget.value as 'handover' | 'fts');
+                  }}
+                  data-time-case-flow
+                >
+                  <option value="">{t('time.form.case.none')}</option>
+                  <option value="handover">{t('time.case_flow.handover')}</option>
+                  <option value="fts">{t('time.case_flow.fts')}</option>
+                </select>
+              </label>
+            {/if}
+          </div>
         {/if}
         <label data-hint={t('hint.form.time.title')}>
           <span>{t('time.form.title')}</span>

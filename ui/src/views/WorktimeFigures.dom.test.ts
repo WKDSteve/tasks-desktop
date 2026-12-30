@@ -163,3 +163,34 @@ describe('the statistics of Worktime', () => {
     expect(root.querySelector('[data-time-bars]')).toBeNull();
   });
 });
+
+describe('the hours per project and per case', () => {
+  it('lists them from the engine, the case with its flow, behind the gates', async () => {
+    const { root } = await show((m) => {
+      m.hub.capabilities = [...(m.hub.capabilities ?? []), 'time_projects', 'time_cases'];
+      m.hub.statsRest = {
+        ...m.hub.statsRest,
+        projects: [
+          { project: 'XDU', minutes: 120, days: 0, count: 2, by_type: [] },
+          { project: 'ACME', minutes: 45, days: 0, count: 1, by_type: [] },
+        ],
+        cases: [
+          { case_kind: 'sap', case_flow: 'handover', minutes: 90, days: 0, count: 1 },
+          { case_kind: 'cs', minutes: 30, days: 0, count: 1 },
+        ],
+      };
+    });
+    expect([...root.querySelectorAll('[data-figures-projects] tbody tr')].map((r) => r.getAttribute('data-figures-project'))).toEqual(['XDU', 'ACME']);
+    expect(root.querySelector('[data-figures-project="XDU"] th')?.textContent?.trim()).toBe('XDU');
+    expect([...root.querySelectorAll('[data-figures-cases] tbody tr')].map((r) => r.getAttribute('data-figures-case'))).toEqual(['sap-handover', 'cs']);
+    expect(root.querySelector('[data-figures-case="sap-handover"] th')?.textContent).toContain('SAP');
+  });
+
+  it('shows no project or case table without the gates, even with the figures there', async () => {
+    const { root } = await show((m) => {
+      m.hub.statsRest = { ...m.hub.statsRest, projects: [{ project: 'XDU', minutes: 60, days: 0, count: 1, by_type: [] }], cases: [{ case_kind: 'sap', minutes: 60, days: 0, count: 1 }] };
+    });
+    expect(root.querySelector('[data-figures-projects]')).toBeNull();
+    expect(root.querySelector('[data-figures-cases]')).toBeNull();
+  });
+});

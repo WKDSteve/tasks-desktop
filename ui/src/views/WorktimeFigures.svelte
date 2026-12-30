@@ -123,6 +123,11 @@
   const tags = $derived(stats?.tags ?? []);
   const listed = $derived(all ? tags : tags.slice(0, SOME));
   const most = $derived(Math.max(1, ...tags.map((x) => x.minutes)));
+  /** The time per project and per case over the window (capabilities `time_projects`/`time_cases`), as the engine sorted it. */
+  const projects = $derived(stats?.projects ?? []);
+  const mostProject = $derived(Math.max(1, ...projects.map((x) => x.minutes)));
+  const cases = $derived(stats?.cases ?? []);
+  const mostCase = $derived(Math.max(1, ...cases.map((x) => x.minutes)));
   const empty = $derived(stats !== null && stats.totals.every((x) => x.count === 0));
   const said = $derived.by(() => {
     if (free && !valid) return t('figures.wrong', { n: MAX_DAYS });
@@ -188,6 +193,56 @@
       {/if}
       {#if stats.tags_truncated}<p class="note">{t('figures.tags.truncated')}</p>{/if}
     </section>
+    {#if app.can('time_projects') && projects.length > 0}
+      <section class="tags" aria-labelledby="figures-projects">
+        <h4 id="figures-projects">{t('figures.projects')}</h4>
+        <table data-figures-projects>
+          <thead>
+            <tr>
+              <th scope="col">{t('figures.projects.project')}</th>
+              <th scope="col" class="n">{t('figures.tags.hours')}</th>
+              <th scope="col" class="n">{t('figures.tags.count')}</th>
+              <td></td>
+            </tr>
+          </thead>
+          <tbody>
+            {#each projects as row (row.project)}
+              <tr data-figures-project={row.project}>
+                <th scope="row">{row.project}</th>
+                <td class="n">{hoursText(row.minutes)}{row.days > 0 ? ` + ${t('figures.days_n', { n: row.days })}` : ''}</td>
+                <td class="n">{row.count}</td>
+                <td class="share" aria-hidden="true"><span style:inline-size="{(row.minutes / mostProject) * 100}%"></span></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </section>
+    {/if}
+    {#if app.can('time_cases') && cases.length > 0}
+      <section class="tags" aria-labelledby="figures-cases">
+        <h4 id="figures-cases">{t('figures.cases')}</h4>
+        <table data-figures-cases>
+          <thead>
+            <tr>
+              <th scope="col">{t('figures.cases.case')}</th>
+              <th scope="col" class="n">{t('figures.tags.hours')}</th>
+              <th scope="col" class="n">{t('figures.tags.count')}</th>
+              <td></td>
+            </tr>
+          </thead>
+          <tbody>
+            {#each cases as row (row.case_kind + (row.case_flow ?? ''))}
+              <tr data-figures-case={row.case_kind + (row.case_flow ? '-' + row.case_flow : '')}>
+                <th scope="row">{row.case_kind === 'sap' ? 'SAP' : 'CS'}{row.case_flow ? ` · ${t(`time.case_flow.${row.case_flow}` as Key)}` : ''}</th>
+                <td class="n">{hoursText(row.minutes)}{row.days > 0 ? ` + ${t('figures.days_n', { n: row.days })}` : ''}</td>
+                <td class="n">{row.count}</td>
+                <td class="share" aria-hidden="true"><span style:inline-size="{(row.minutes / mostCase) * 100}%"></span></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </section>
+    {/if}
     <TimeBars {app} id="figures-weekdays" caption={t('figures.weekdays')} bars={weekdayBars} />
     {#if quarterBars.length > 0}<TimeBars {app} id="figures-quarters" caption={t('figures.quarters')} bars={quarterBars} />{/if}
     {#if cut !== 'weeks' && weekBars.length > 1}<TimeBars {app} id="figures-trend" caption={t('figures.trend')} bars={weekBars} />{/if}
