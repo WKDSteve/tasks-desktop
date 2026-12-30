@@ -289,11 +289,31 @@ describe('TimelineView, actual', () => {
   });
 
   it('names the day before which tasks are missing when a page cannot be read', async () => {
-    const { root, list } = await showMany(500);
+    const { m, root, list } = await showMany(500);
     list.fail.at = 200;
     await pass(list, 3);
     // 200 read, forty a day from the 18th back: the last one is of the 14th
     expect(root.querySelector('[data-timeline-actual-cut]')?.textContent).toMatch(/14\..*200 von 500/);
+    // it is tried again with the next change of the vault
+    list.fail.at = -1;
+    m.app.snapshot = { ...m.app.snapshot!, rev: 'another' };
+    await settle();
+    await pass(list, 5);
+    expect(status(root)).toContain('500 Tasks');
+    expect(root.querySelector('[data-timeline-actual-cut]')).toBeNull();
+  });
+
+  it('says when the finished tasks cannot be read at all, and shows them once they can', async () => {
+    const { m, root, list } = await showMany(150);
+    list.fail.at = 0;
+    await pass(list);
+    expect(root.querySelector('[data-timeline-actual-failed]')).not.toBeNull();
+    list.fail.at = -1;
+    m.app.snapshot = { ...m.app.snapshot!, rev: 'another' };
+    await settle();
+    await pass(list, 2);
+    expect(root.querySelector('[data-timeline-actual-failed]')).toBeNull();
+    expect(status(root)).toContain('150 Tasks');
   });
 
   it('draws a task that was finished twice as two bars', async () => {

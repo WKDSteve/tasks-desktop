@@ -43,7 +43,7 @@
     () => (span === 'open' ? null : { since: addDays(app.today, -DAYS_BEFORE), until: app.today, ...(app.finishedArea ? { area: app.finishedArea } : {}), ...app.machineScope() }),
   );
   const read = $derived(feed.read);
-  /** The day before which finished tasks are missing: not every page could be read. */
+  /** On this day and before it finished tasks are missing: not every page could be read, the newest come first. */
   const knownFrom = $derived(read && !feed.loading && !read.complete ? read.items.at(-1)?.done : undefined);
   // The page follows the chosen machine while this is drawn (MachineNotice).
   $effect(() => {
@@ -167,6 +167,7 @@
   </div>
   <p class="note" aria-live="polite" data-timeline-actual-status>
     {t('timeline.actual.count', { n: bars.length })}{#if feed.loading}<span> · {t('taskcal.loading')}</span>{/if}
+    {#if feed.failed}<span data-timeline-actual-failed> · {t('done.failed')}</span>{/if}
     {#if read && knownFrom}<span data-timeline-actual-cut> · {t('timeline.actual.cut', { day: say(knownFrom), n: read.items.length, total: read.total })}</span>{/if}
     {#if placed.missing > 0}<span> · {t('timeline.actual.missing', { n: placed.missing })}</span>{/if}
     {#if placed.unstarted > 0}<span data-timeline-actual-unstarted> · {t('timeline.actual.unstarted', { n: placed.unstarted })}</span>{/if}
