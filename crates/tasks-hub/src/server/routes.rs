@@ -704,7 +704,7 @@ pub(super) const OPS_ALLOWED: [&str; 68] = [
     "path_levels",
     // questions of the self check of a path added or taken out (capability `path_questions`)
     "path_questions",
-    // a question of a self check answered, known or not (capability `learn_questions`); not for devices
+    // a question of a self check answered, known or not (capability `learn_questions`); a phone too (`device_question`)
     "question_answer",
     // a decision of a session answered (capability `decisions`); not for devices
     "decision_answer",
@@ -4822,9 +4822,11 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("calendar_released"), Level::Read)
     // The milestone a notice `milestone` names, of a released area, cut (`device_cut::milestone`).
     .with_device_route(crate::IDENTITY.route("milestone"), Level::Read)
-    // The page Lernen of the phone: the next steps and the series of the released areas (`learn::read_for`).
+    // The page Lernen of the phone: the next steps, the series and the questions of the self checks of the released areas
+    // (`learn::read_for`). A question is answered through `ops` (`question_answer`, level `change`).
     .with_device_route(crate::IDENTITY.route("learn_next"), Level::Read)
     .with_device_route(crate::IDENTITY.route("learn_history"), Level::Read)
+    .with_device_route(crate::IDENTITY.route("learn_questions"), Level::Read)
     .with_device_route(crate::IDENTITY.route("ops"), Level::Create)
     .with_device_route(crate::IDENTITY.route("upload"), Level::Change)
     // A new phone reads, creates and changes; it never triggers (the PC raises one device at a time, if ever).
@@ -4833,7 +4835,8 @@ pub(super) fn guard_rules() -> GuardRules {
 
 /// The level a device needs for one operation of `ops`; `None`: the operation is not for devices at all. Only what
 /// tasks-mobile sends: a new task and the answer to a question create; a status, finishing a task, moving a task in the
-/// working order of its area and picking an answer to a decision change. The rest stays on the PC: `attach` reads the
+/// working order of its area, picking an answer to a decision and saying whether a question of a self check was known
+/// change. The rest stays on the PC: `attach` reads the
 /// clipboard of this machine, the others (plans, projects, views, the order of the plan, moving a task to another area,
 /// the text of a task) the phone page does not offer.
 pub(super) fn device_op_level(op: &str) -> Option<Level> {
@@ -4841,7 +4844,9 @@ pub(super) fn device_op_level(op: &str) -> Option<Level> {
         "new" | "answer" | "contact_new" | "entry_add" | "time_add" => Some(Level::Create),
         // A participant ticked present: only where the people of the meeting may reach the phone (`device_refusal`).
         "set" | "done" | "node_set" | "meeting_capture" | "meeting_attend" | "contact_set"
-        | "entry_set" | "reorder" | "decision_answer" | "time_set" => Some(Level::Change),
+        | "entry_set" | "reorder" | "decision_answer" | "question_answer" | "time_set" => {
+            Some(Level::Change)
+        }
         _ => None,
     }
 }
@@ -4874,6 +4879,8 @@ pub(super) fn device_op_fields(op: &str) -> &'static [&'static str] {
         "reorder" => &["op", "id", "before", "after", "basis", "area", "if_match"],
         // An answer to a decision of a session (`device_choice`): no `follow`, the title of a task.
         "decision_answer" => &["op", "id", "choice", "if_match"],
+        // Whether a question of a self check was known (`device_question`): never what the person typed as an answer.
+        "question_answer" => &["op", "id", "key", "known"],
         // Work begun or ended on the phone (`device_time`): the times of an entry of the type `work`, nothing else.
         "time_add" => &["op", "area", "date", "entry"],
         "time_set" => &["op", "id", "patch", "if_match"],
@@ -4916,6 +4923,9 @@ pub(super) fn device_op_shape(op: &serde_json::Value) -> bool {
     }
     if name == "decision_answer" {
         return device_choice(map);
+    }
+    if name == "question_answer" {
+        return device_question(map);
     }
     if name == "time_add" || name == "time_set" {
         return device_time(name, map);
@@ -5032,6 +5042,17 @@ fn device_time(name: &str, map: &serde_json::Map<String, serde_json::Value>) -> 
                     .is_some_and(|t| clock(t, false))
                 && (open || end(e))
         })
+}
+
+/// A `question_answer` of a phone: the path, the key of the question as the engine makes it (16 hex digits,
+/// `selfcheck.key`) and whether it was known, all three and nothing else.
+fn device_question(map: &serde_json::Map<String, serde_json::Value>) -> bool {
+    map.get("id").is_some_and(serde_json::Value::is_string)
+        && map
+            .get("key")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|key| key.len() == 16 && key.bytes().all(|b| b.is_ascii_hexdigit()))
+        && map.get("known").is_some_and(serde_json::Value::is_boolean)
 }
 
 /// The longest answer of a phone in its own words, in characters (the engine's `decisions.LIMITS.answer`).
@@ -5803,6 +5824,43 @@ mod phone_order_and_decision_ops {
         let mut unread = of(json!({ "ok": true }));
         unread.as_object_mut().unwrap().remove("if_match");
         assert!(!device_op_shape(&unread), "the version that was read");
+    }
+
+    #[test]
+    fn a_phone_says_of_a_question_only_whether_it_was_known() {
+        assert_eq!(device_op_level("question_answer"), Some(Level::Change));
+        let good = json!({ "op": "question_answer", "id": "a/p", "key": "e9a101d1fe8eea39", "known": false });
+        assert!(device_op_shape(&good));
+        let with = |key: &str, value: Value| {
+            let mut op = good.clone();
+            op[key] = value;
+            op
+        };
+        for bad in [
+            // what the person typed as an answer never goes, under no name
+            with("text", json!("my answer")),
+            with("answer", json!("my answer")),
+            with("note", json!("x")),
+            with("today", json!("2026-01-01")),
+            with("if_match", json!("e")),
+            with("by", json!("someone")),
+            with("known", json!("yes")),
+            with("known", json!(1)),
+            with("known", Value::Null),
+            with("key", json!("")),
+            with("key", json!("e9a101d1fe8eea3")),
+            with("key", json!("e9a101d1fe8eea399")),
+            with("key", json!("../../secret/p.m")),
+            with("key", json!(1)),
+            with("id", json!(["a/p"])),
+        ] {
+            assert!(!device_op_shape(&bad), "{bad}");
+        }
+        for missing in ["id", "key", "known"] {
+            let mut op = good.clone();
+            op.as_object_mut().unwrap().remove(missing);
+            assert!(!device_op_shape(&op), "without {missing}");
+        }
     }
 }
 

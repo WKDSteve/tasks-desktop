@@ -863,6 +863,10 @@ const RESULT_FIELDS: &[&str] = &[
     "writes",
 ];
 
+/// The fields of the question a `question_answer` wrote (`question` of its entry of `tasks.result`) a phone is given:
+/// where it stands now, above all the day it comes again.
+const ANSWERED_FIELDS: &[&str] = &["key", "text", "state", "answered", "known", "streak", "due"];
+
 /// `tasks.result` (of `ops`, of an upload) for a phone: each entry with its own fields, the ids it names only of
 /// released areas, the plans and projects it closed only when the phone may know them (`released_plans`), an error as
 /// its code alone.
@@ -949,6 +953,18 @@ pub(crate) fn result_in(
                     .map(|r| Value::Object(copy(r, &["id", "due", "after"])))
                     .collect();
                 e.insert("routines_started".to_owned(), Value::Array(kept));
+            }
+            // The question the phone answered, only of a path of a released area.
+            if entry["op"] == "question_answer"
+                && entry["id"]
+                    .as_str()
+                    .is_some_and(|id| released_id(classes, id))
+                && entry["question"].is_object()
+            {
+                e.insert(
+                    "question".to_owned(),
+                    Value::Object(copy(&entry["question"], ANSWERED_FIELDS)),
+                );
             }
             // Undoing a change of the phone's own task: the operation as the engine gives it, for a released task. A `set`
             // whose undo puts back a field the phone may not write is not given at all: the engine couples fields (taking
@@ -1376,6 +1392,70 @@ pub(crate) fn learn_history(classes: &AreaPolicy, doc: &Value) -> Value {
         })
         .collect();
     out.insert("paths".to_owned(), Value::Array(paths));
+    out.insert("partial".to_owned(), partial(doc));
+    Value::Object(out)
+}
+
+/// The fields of a question of a self check a phone is given. Its `answer` is what the author wrote below it in the path,
+/// whose text the phone is given anyway.
+const QUESTION_FIELDS: &[&str] = &[
+    "path",
+    "area",
+    "title",
+    "path_done",
+    "index",
+    "key",
+    "text",
+    "answer",
+    "state",
+    "answered",
+    "known",
+    "streak",
+    "due",
+];
+
+/// The counts of the questions of a path a phone is given.
+const QUESTION_PATH_FIELDS: &[&str] = &[
+    "path",
+    "area",
+    "title",
+    "path_done",
+    "total",
+    "due",
+    "new",
+    "next_due",
+];
+
+/// `tasks.learn_questions` for a phone (asked for the released areas alone): the questions of the paths of released
+/// areas and the counts of those paths, each field by field. The count over all (`total`) stays on the PC, which lines
+/// of the answers or paths could not be read is told only as `partial`.
+pub(crate) fn learn_questions(classes: &AreaPolicy, doc: &Value) -> Value {
+    let mut out = copy(
+        doc,
+        &[
+            "kind",
+            "schema",
+            "plugin",
+            "engine",
+            "generated_at",
+            "today",
+            "truncated",
+        ],
+    );
+    for (list, fields) in [("items", QUESTION_FIELDS), ("paths", QUESTION_PATH_FIELDS)] {
+        let kept: Vec<Value> = doc[list]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice)
+            .iter()
+            .filter(|one| {
+                one["path"].as_str().is_some_and(|id| {
+                    released_id(classes, id) && one["area"].as_str() == area_of(id)
+                })
+            })
+            .map(|one| Value::Object(copy(one, fields)))
+            .collect();
+        out.insert(list.to_owned(), Value::Array(kept));
+    }
     out.insert("partial".to_owned(), partial(doc));
     Value::Object(out)
 }
@@ -2321,6 +2401,99 @@ mod tests {
         assert_eq!(cut["results"][0]["plans_closed"], json!(["open/p"]));
         assert!(cut.get("rev").is_none() && cut["results"][0].get("file").is_none());
         assert_eq!(cut["client_op_id"], "c");
+    }
+
+    /// The questions of the self checks for a phone: field by field, only of paths of released areas. An entry whose path
+    /// and area do not agree, one without a path and one of an unclassified area are left out; the count over all, the
+    /// names of what could not be read, `rev`, `vault` and a field the engine adds later stay on the PC.
+    #[test]
+    fn the_questions_of_released_areas_reach_a_phone_field_by_field() {
+        let question = |path: &str, area: &str| {
+            json!({ "path": path, "area": area, "title": path, "path_done": true, "index": 1, "key": "e9a101d1fe8eea39",
+                    "text": "What?", "answer": "That.", "state": "due", "answered": "2026-01-01", "known": false,
+                    "streak": 0, "due": "2026-01-02", "file": "E:/v/x.md", "later_field": "secret" })
+        };
+        let counts = |path: &str, area: &str| {
+            json!({ "path": path, "area": area, "title": path, "path_done": true, "total": 3, "due": 1, "new": 1,
+                    "next_due": "2026-01-08", "later_field": "secret" })
+        };
+        let of = |make: &dyn Fn(&str, &str) -> Value| {
+            json!([
+                make("open/p", "open"),
+                make("pub/p", "pub"),
+                make("secret/p", "secret"),
+                make("unknown/p", "unknown"),
+                make("secret/p", "open"),
+                make("open/p", "secret"),
+                { "area": "open", "title": "secret" },
+            ])
+        };
+        let doc = json!({ "kind": "tasks.learn_questions", "schema": 1, "rev": "rev:1", "digest": "sha256:1",
+            "vault": { "id": "secret-vault" }, "today": "2026-01-02", "total": 7, "truncated": false,
+            "items": of(&question), "paths": of(&counts), "incomplete": ["secret/p: cannot be read"] });
+        let cut = learn_questions(&classes(), &doc);
+        let mut item = question("open/p", "open");
+        let mut path = counts("open/p", "open");
+        for (one, fields) in [
+            (&mut item, ["file", "later_field"].as_slice()),
+            (&mut path, ["later_field"].as_slice()),
+        ] {
+            for field in fields {
+                one.as_object_mut().unwrap().remove(*field);
+            }
+        }
+        assert_eq!(cut["items"][0], item, "{cut}");
+        assert_eq!(cut["paths"][0], path, "{cut}");
+        for list in ["items", "paths"] {
+            let ids: Vec<&str> = cut[list]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(|p| p["path"].as_str())
+                .collect();
+            assert_eq!(ids, ["open/p", "pub/p"], "{cut}");
+        }
+        for text in ["secret", "unknown", "E:/"] {
+            assert!(!cut.to_string().contains(text), "{text}: {cut}");
+        }
+        for field in ["rev", "digest", "vault", "total", "incomplete"] {
+            assert!(cut.get(field).is_none(), "{field}: {cut}");
+        }
+        assert_eq!(cut["today"], "2026-01-02");
+        assert_eq!(cut["truncated"], false);
+        assert_eq!(cut["partial"], true);
+        // Nothing the hub can read is no question, not the engine's text.
+        assert_eq!(
+            learn_questions(&classes(), &Value::Null)["items"],
+            json!([])
+        );
+    }
+
+    /// What an answer to a question sets, above all the day it comes again, reaches the phone that gave it: only of a
+    /// path of a released area, only for this operation, and without the file it was written to.
+    #[test]
+    fn the_answered_question_reaches_a_phone_field_by_field() {
+        let entry = |op: &str, id: &str| {
+            json!({ "n": 1, "op": op, "id": id, "ok": true, "outcome": "changed", "changed_ids": [],
+                    "file": "_Telemetry/history/answers-2026-01.jsonl",
+                    "question": { "key": "e9a101d1fe8eea39", "text": "What?", "state": "later",
+                                  "answered": "2026-01-02", "known": true, "streak": 1, "due": "2026-01-09",
+                                  "file": "E:/v/x.md" } })
+        };
+        let doc = json!({ "kind": "tasks.result", "ok": true, "results": [
+            entry("question_answer", "open/p"), entry("question_answer", "secret/p"),
+            entry("question_answer", "unknown/p"), entry("set", "open/p") ] });
+        let cut = result(&classes(), &doc, &[]);
+        assert_eq!(
+            cut["results"][0]["question"],
+            json!({ "key": "e9a101d1fe8eea39", "text": "What?", "state": "later", "answered": "2026-01-02",
+                    "known": true, "streak": 1, "due": "2026-01-09" }),
+            "{cut}"
+        );
+        for n in 1..4 {
+            assert!(cut["results"][n].get("question").is_none(), "{n}: {cut}");
+        }
+        assert!(!cut.to_string().contains("answers-2026"), "{cut}");
     }
 
     #[test]

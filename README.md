@@ -367,8 +367,8 @@ voice notes (`upload`), its own level (`device`: what it may do now, so the page
 paths (`paths`, `path`, cut to what is a path's own, with its stage and what it builds on: `requires`, `waiting_on`,
 `requires_cycles`, `done_projects` and its project name a path or project only of a released area, any other stays
 without its id; a point is ticked with `node_set`), the next learning steps and
-the series of the learning figures for its page Lernen (`learn_next`, `learn_history`, asked of the engine for the
-released areas alone and cut), the meetings (`meetings`,
+the series of the learning figures for its page Lernen and the questions of the self checks (`learn_next`,
+`learn_history`, `learn_questions`; the last two asked of the engine for the released areas alone, all cut), the meetings (`meetings`,
 `meeting`, cut by the class of their area; a line of the minutes is written with `meeting_capture`), the reports and
 reference works of the released areas (`reports`, `report`, `report_named_by` with released documents and tasks
 alone, without files, rules, commits and references into another
@@ -401,16 +401,17 @@ The PC gets everything as before. Its level decides what it may write (`MOB-03`)
 |---|---|
 | `read` | read the list and the tasks |
 | `create` | also create a task, answer an open question and begin work (*Work from now*) |
-| `change` | also add a photo or a voice note to a task (`upload`), set a status or a reminder, finish a task, move a task in the working order of its area, answer a decision and end work (*End now*); **a newly paired phone starts here** |
+| `change` | also add a photo or a voice note to a task (`upload`), set a status or a reminder, finish a task, move a task in the working order of its area, answer a decision, say whether a question of a self check was known and end work (*End now*); **a newly paired phone starts here** |
 | `trigger` | also ask this hub to run the test sheets of a task on the PC (`testing_start`, see "The test sheets of a task, from the phone" below), each time with the phone's confirmation of that very request; only the PC raises a phone to it |
 
-Of the operations of `ops` a phone sends for tasks only `new`, `answer` (create), `set`, `done`, `reorder` and
-`decision_answer` (change), and of each only the
+Of the operations of `ops` a phone sends for tasks only `new`, `answer` (create), `set`, `done`, `reorder`,
+`decision_answer` and, for the question cards, `question_answer` (change), and of each only the
 fields the phone page sends: `new` an area, a title and a text; `set` only the status and the reminder (`remind`, `remind_at`; with `if_match`); `answer` the
 question and the option; `done` its confirmation. `reorder` only in the working order of one released area (`basis`
 `work_order`, the task and its neighbours of that area, with `if_match`), never in the order of the plan.
 `decision_answer` only "as the session chose", one of the options that are there or an answer in the phone's own words
-(2000 characters at most), with `if_match`; never the title of a follow-up. Any other operation (moving, ordering, plans, views, an image from
+(2000 characters at most), with `if_match`; never the title of a follow-up. `question_answer` only the path, the key of the
+question and `known`; what the person typed as their own answer is no field of it. Any other operation (moving, ordering, plans, views, an image from
 the clipboard of the PC, ...) and any other field (a title, a plan or the addresses of a reminder (`remind_to`) through `set`, `force` that breaks a
 claim, `by` that acts for someone else, ...) answers it `403 not_for_devices`, at any level.
 Below `trigger`, nothing a phone may do starts something on the PC.
