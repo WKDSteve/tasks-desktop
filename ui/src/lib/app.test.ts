@@ -1878,6 +1878,28 @@ describe('App, cache and hub', () => {
     app.stop();
   });
 
+  it('does not stand at the pairing card while the new session reads, when the hub refused the old one', async () => {
+    // A tab of the hub before gets the link of the new one: its stored session is refused, then the code is taken.
+    const cached: CachedList = { vault: 'v', hubVault: 'main', rev: null, etag: null, savedAt: 5, tasks: [task('pub/old')] };
+    const { app, hub } = make({ token: 't', cached });
+    let taken = () => {};
+    hub.exchangeGate = new Promise<void>((resolve) => (taken = resolve));
+    let release = () => {};
+    hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+    const started = app.start('code');
+    await vi.waitFor(() => expect(hub.exchanged).toEqual(['code']));
+    hub.onUnauthorized?.();
+    await vi.waitFor(() => expect(app.phase).toBe('needs_pairing'));
+    taken();
+    await vi.waitFor(() => expect(hub.snapshotCalls.length).toBe(1));
+    await vi.waitFor(() => expect(app.phase).toBe('ready'));
+    expect(app.tasks.map((t) => t.id)).toEqual(['pub/old']);
+    release();
+    await started;
+    expect(app.cachedAt).toBeNull();
+    app.stop();
+  });
+
   it('does not ask the hub for a scan on the focus before the hub has answered', async () => {
     const cached: CachedList = { vault: 'v', rev: null, etag: null, savedAt: 5, tasks: [task('pub/old')] };
     const { app, hub } = make({ token: 't', cached });

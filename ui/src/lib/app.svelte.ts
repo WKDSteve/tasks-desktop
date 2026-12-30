@@ -8546,7 +8546,6 @@ export class App {
     return touched && touched.size >= 2 ? [...touched].sort() : [];
   }
 
-  /** Read the list of vaults; a hub without one (404) simply has no menu entries. */
   /** The kept list is the first picture; the first list of the hub takes its place. */
   #showCached(cached: CachedList): void {
     this.tasks = cached.tasks;
@@ -8602,6 +8601,7 @@ export class App {
     }
   }
 
+  /** Read the list of vaults; a hub without one (404) simply has no menu entries. */
   async loadVaults(): Promise<void> {
     const read = await this.vaultsState.read();
     // A hub with one vault and no list names none: the remembered filter stays as it is.
