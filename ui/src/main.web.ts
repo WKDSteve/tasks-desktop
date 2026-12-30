@@ -15,7 +15,7 @@ import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadLang, translate, type Key } from './lib/i18n';
+import { detectLang, loadLang, loadStartLang, translate, type Key } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { missingLearnView } from './lib/learnViews';
@@ -86,6 +86,8 @@ ensureDecompression(globalThis);
 // The style is unpacked before the engine: nothing is drawn without it.
 const styled = putStyle(document, (id) => document.getElementById(id)?.textContent ?? null);
 styled.catch(() => {});
+// So are the words of the way in; when those of the browser's language are damaged, the other language stands in.
+const worded = loadStartLang(lang).catch(() => {});
 
 // The engine starts while the person is still choosing a folder.
 const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {
@@ -194,8 +196,8 @@ const entry = new Entry({
 // A write is several calls on several files; closing the page in the middle of one cannot be taken back.
 guardUnload(window, () => vault?.isWriting ?? false);
 
-// The words of the way in come before it is drawn (in this single file the language is part of the script: no fetch).
-await loadLang(lang).catch(() => {});
+// The words of the way in come before it is drawn.
+await worded;
 try {
   await styled;
 } catch (cause) {

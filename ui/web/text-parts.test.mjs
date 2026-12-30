@@ -131,7 +131,7 @@ test('a part is unpacked once, and what is not there is an error that names it',
 
 test('only the long texts leave the script', () => {
   const at = (path) => resolve(root, path);
-  assert.deepEqual(TEXT_PART_IDS, ['text-docs', 'text-reference', 'text-emoji-en', 'text-emoji-de', 'text-hints-en', 'text-hints-de', 'text-views-en', 'text-views-de']);
+  assert.deepEqual(TEXT_PART_IDS, ['text-words-en', 'text-words-de', 'text-docs', 'text-reference', 'text-emoji-en', 'text-emoji-de', 'text-hints-en', 'text-hints-de', 'text-views-en', 'text-views-de', 'text-chunk-words']);
   const part = (path) => {
     const text = textOf(at(path));
     return text && [text.part, text.name];
@@ -145,7 +145,10 @@ test('only the long texts leave the script', () => {
   assert.deepEqual(part('ui/src/lib/i18n-hints-en.ts'), ['text-hints-en', 'en']);
   assert.deepEqual(part('ui/src/lib/i18n-views-en.ts'), ['text-views-en', 'en']);
   assert.deepEqual(part('ui/src/lib/i18n-views-de.ts'), ['text-views-de', 'de']);
-  for (const path of ['ui/src/lib/i18n-de.ts', 'ui/src/lib/i18n-en.ts', 'ui/src/lib/docTexts.ts', 'ui/package.json', 'README.md', 'ui/README.md?raw', 'docs/a.md?url']) assert.equal(part(path), null, path);
+  assert.deepEqual(part('ui/src/lib/i18n-en.ts'), ['text-words-en', 'en']);
+  assert.deepEqual(part('ui/src/lib/i18n-de.ts'), ['text-words-de', 'de']);
+  // the words of the views leave their files, the files stay (view-words.test.mjs)
+  for (const path of ['ui/src/lib/i18n.ts', 'ui/src/lib/listsTexts.ts', 'ui/src/lib/docTexts.ts', 'ui/package.json', 'README.md', 'ui/README.md?raw', 'docs/a.md?url']) assert.equal(part(path), null, path);
 });
 
 test('the fallback is Node\'s own result for the largest part of the kind the page has', () => {

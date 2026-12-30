@@ -23,6 +23,8 @@ import { goTo } from '../e2e/menu';
  * Lowered from 4.9 MB on 2026-12-25: the explanations of the popups became parts too, 4 846 565 -> 4 764 677 bytes.
  * The style became one later that day (first-picture.spec.ts), 4 816 306 -> 4 532 968 bytes; the budget stayed.
  * The words of the views that load on demand followed on 2026-12-30, when the pages of five days had used the room up.
+ * The words of the page itself and those the views carry in files of their own (`src/lib/*Texts.ts`) followed the same
+ * day, 4 819 648 -> 4 682 127 bytes; the budget stayed.
  */
 const BUDGET = 4_820_000;
 
@@ -46,6 +48,10 @@ test('the file stays within its budget, and the long texts are not in the script
   expect(statSync(FILE).size).toBeLessThanOrEqual(BUDGET);
   const html = readFileSync(FILE, 'utf8');
   for (const [part, words] of [
+    ['text-words-en', 'The browser listed no files in that folder.'],
+    ['text-words-de', 'Diese Seite liest ihn im Browser und schickt nichts irgendwohin.'],
+    ['text-chunk-words', 'Quick lists of short entries, without the weight of a task'],
+    ['text-chunk-words', 'Schnelle Listen mit kurzen Einträgen, ohne den Aufwand einer Task'],
     ['text-docs', '# Security of the local server'],
     ['text-reference', 'usage: tasks <command>'],
     ['text-emoji-en', 'grinning face with big eyes'],
@@ -151,6 +157,32 @@ test.describe('in English', () => {
     await page.getByRole('button', { name: 'Choose folder' }).click();
     const said = page.getByRole('alert').filter({ has: page.getByRole('button', { name: 'Load again' }) }).first();
     await expect(said).toBeVisible({ timeout: 30_000 });
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('cut words of the page in the language of the browser: the page speaks the other one', async ({ page }, testInfo) => {
+    const url = cutFile('text-words-en', testInfo.outputPath('cut.html'));
+    const seen = await watchKitPage(page, { pageUrl: url });
+    await fakePicker(page, vaultFiles());
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Ordner wählen' }).click();
+    await expect(page.getByRole('menuitem', { name: 'Optionen' })).toBeVisible({ timeout: 30_000 });
+    expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
+    expect(await violations(page)).toEqual([]);
+  });
+
+  test('cut words of the views that carry their own: such a view says that it did not load, the others work', async ({ page }, testInfo) => {
+    const url = cutFile('text-chunk-words', testInfo.outputPath('cut.html'));
+    const seen = await watchKitPage(page, { pageUrl: url });
+    await fakePicker(page, vaultFiles());
+    await page.goto(url);
+    await page.getByRole('button', { name: 'Choose folder' }).click();
+    await goTo(page, 'Lists');
+    await expect(page.getByRole('main').getByRole('button', { name: 'Load again' })).toBeVisible({ timeout: 30_000 });
+    await openList(page);
+    await page.locator('button.row', { hasText: 'Eta tests' }).first().click();
+    await expect(page.locator('[data-task-detail] input[data-field="title"]')).toHaveValue('Eta tests');
     expect(seen.errors.filter((line) => !isMachineFault(line))).toEqual([]);
     expect(await violations(page)).toEqual([]);
   });

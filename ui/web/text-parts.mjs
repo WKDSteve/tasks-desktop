@@ -1,21 +1,25 @@
 // Takes the long texts out of the script of the single-file page (a Vite plugin, `vite build --mode web` only): the
-// documents, the reference of the engine, the names of the emojis, the explanations of the popups and the words of the
-// views that load on demand. Each of these modules becomes one line that asks src/web/text-parts.ts for its content, and
-// the content goes into a part of the page (web/pack.mjs, gzip as base64).
+// words of the page in both languages, the documents, the reference of the engine, the names of the emojis, the
+// explanations of the popups and the words of the views that load on demand. Each of these modules becomes one line that
+// asks src/web/text-parts.ts for its content, and the content goes into a part of the page (web/pack.mjs, gzip as
+// base64). Of the files `src/lib/<name>Texts.ts` only the two dictionaries leave (web/view-words.mjs).
 //
-// All of them are modules the page loads with `import()` when something is opened (the explanations: once the page is
-// drawn, `loadHints`; the words of the views: with the first of them, `loadViewWords`), so no caller changes. The other
-// words of the page (i18n) stay in the script, in both languages: the start draws with them.
+// All of them are modules the page loads with `import()`: the words of its language before it draws (`loadStartLang`),
+// the explanations once it is drawn (`loadHints`), the rest when something is opened, so no caller changes. Words the
+// start would import statically fail the build: a damaged part would take the whole page with it.
 
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { runAtStart, takeWords } from './view-words.mjs';
 
 const root = resolve(fileURLToPath(import.meta.url), '..', '..', '..').replaceAll('\\', '/');
 const reader = `${root}/ui/src/web/text-parts.ts`;
 
 /** The parts, in the order they stand in the page: the id and the files that belong to it (paths with `/`). */
 export const TEXT_PARTS = [
+  { id: 'text-words-en', name: (path) => (path === `${root}/ui/src/lib/i18n-en.ts` ? 'en' : null) },
+  { id: 'text-words-de', name: (path) => (path === `${root}/ui/src/lib/i18n-de.ts` ? 'de' : null) },
   { id: 'text-docs', name: (path) => (path === `${root}/README.md` || /^docs\/[^/]+\.md$/.test(path.slice(root.length + 1)) ? path.slice(root.length + 1) : null) },
   { id: 'text-reference', name: (path) => (path.startsWith(`${root}/ui/src/reference/`) ? path.slice(`${root}/ui/src/reference/`.length) : null) },
   { id: 'text-emoji-en', name: (path) => (/\/emoji-data\/en\.json$/.test(path) ? 'en' : null) },
@@ -25,9 +29,13 @@ export const TEXT_PARTS = [
   { id: 'text-views-en', name: (path) => (path === `${root}/ui/src/lib/i18n-views-en.ts` ? 'en' : null) },
   { id: 'text-views-de', name: (path) => (path === `${root}/ui/src/lib/i18n-views-de.ts` ? 'de' : null) },
 ];
-export const TEXT_PART_IDS = TEXT_PARTS.map((part) => part.id);
+/** The part with the words of the views, both languages of a file together. */
+const VIEW_WORDS = 'text-chunk-words';
+export const TEXT_PART_IDS = [...TEXT_PARTS.map((part) => part.id), VIEW_WORDS];
 
 const FOLDER = 'text-parts';
+
+const viewWordsOf = (id) => (id.startsWith(`${root}/ui/src/lib/`) ? (/\/(\w+Texts)\.ts$/.exec(id)?.[1] ?? null) : null);
 
 /** The part and the name of the text a module is, or null: it stays in the script. */
 export function textOf(id) {
@@ -92,6 +100,23 @@ export function textPartsPlugin() {
       found.get(text.part).set(text.name, await contentOf(text.file));
       const call = `await pageText(${JSON.stringify(text.part)}, ${JSON.stringify(text.name)})`;
       return { code: `import { pageText } from ${JSON.stringify(reader)};\nexport default ${call};\n`, moduleType: 'js', map: null };
+    },
+    transform: {
+      // behind Vite's own steps: the types are gone
+      order: 'post',
+      handler(code, id) {
+        const name = viewWordsOf(id.replaceAll('\\', '/'));
+        if (name === null) return null;
+        const taken = takeWords(code, `${name}.ts`, (text) => this.parse(text), `pageText(${JSON.stringify(VIEW_WORDS)}, ${JSON.stringify(name)})`);
+        if (taken === null) return null;
+        found.get(VIEW_WORDS).set(name, taken.words);
+        return { code: `import { pageText } from ${JSON.stringify(reader)};\n${taken.code}`, map: null };
+      },
+    },
+    buildEnd(error) {
+      if (error) return;
+      const early = runAtStart(this.getModuleIds(), (id) => this.getModuleInfo(id), (id) => found.get(VIEW_WORDS).has(viewWordsOf(id.replaceAll('\\', '/'))));
+      if (early.length > 0) this.error(`the start of the page imports words that lie in a part: ${early.join(', ')}`);
     },
     generateBundle() {
       for (const [id, texts] of found) {
