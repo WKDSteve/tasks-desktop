@@ -422,8 +422,10 @@ The client cache (IndexedDB) holds the list of tasks of areas that are
 class and every id of such a task in the edges of the kept ones are left
 out, as is a `ref` that names a path in such an area. With no class list
 at all nothing is cached. The cache is shown first, also when the hub is
-not there, but only in a tab that holds a session; it is never used as an
-answer to "not modified", because it holds a part of the document.
+not there, but only in a tab that holds a session (for a tab paired just now
+that is after its code was taken, and only when the hub names the vault the
+list was saved of); it is never used as an answer to "not modified", because
+it holds a part of the document.
 
 Saved views are files of the vault (`<area>/ROADMAP/views/<slug>.md`, read with
 `GET /api/tasks/views`, written only through `POST /api/tasks/ops` with

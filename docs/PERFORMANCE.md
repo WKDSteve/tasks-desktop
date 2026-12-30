@@ -67,7 +67,8 @@ start times only within one run.
 - **The hub holds the snapshot and the search index.** They answer in one or two milliseconds; an unchanged
   snapshot (`If-None-Match`) is 0.2 ms and no body.
 - **The first snapshot is the engine reading the vault**, about 2 s for 786 open tasks (0.9 MB of JSON). The page
-  shows the cached list before it, or "Reading the vault ..." in a browser that has none. A vault whose files were
+  shows the cached list before it, also in a tab the hub paired a moment ago (every start of the hub opens one), or
+  "Reading the vault ..." in a browser that has none. A vault whose files were
   never read takes far longer the first time: 56 s for 6000 tasks written a moment before (a virus scanner looks at
   each file, the machine was busy), 0.8 s right after (2026-11-28). The calls that read the whole vault first
   (`snapshot`, and `areas`, which the hub asks before it serves) therefore have their own limit of 180 s

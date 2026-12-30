@@ -7853,10 +7853,7 @@ export class App {
         this.env.hub.setToken(stored);
         this.env.hub.onUnauthorized = () => this.lostSession();
         given = true;
-        this.tasks = cached.tasks;
-        this.cachedGroups = cached.areaGroups ?? [];
-        this.cachedAt = cached.savedAt;
-        this.phase = 'ready';
+        this.#showCached(cached);
         // The list is of the vault the hub read when it was saved. A hub that reads another one now (chosen in another
         // tab, or its settings changed) would answer the views of this page for that vault beside a list of the old
         // one. The first picture does not wait for the hub (that is the use of the cache); the hub is asked at once
@@ -7980,6 +7977,14 @@ export class App {
     this.sessionHeld = true;
     this.env.hub.onUnauthorized = () => this.lostSession();
 
+    // A tab paired just now (every start of the hub: its sessions ended with the one before) had no session to show the
+    // kept list with. The first list of a hub that just started is the engine reading the whole vault, seconds: the
+    // kept one stands until then. Beside the read, never before it.
+    if (this.cachedAt === null) {
+      // The session of before was refused while this waited: the tab has a new one, nothing is left to pair.
+      if ((this.phase as Phase) === 'needs_pairing') this.phase = 'starting';
+      void this.#showCachedWhileReading();
+    }
     await this.refresh();
     if (!this.env.hub.hasToken || this.stopped) return;
     // The hub found out with this first list that the vault cannot be read (a marker file changed after its start): the
@@ -8542,6 +8547,32 @@ export class App {
   }
 
   /** Read the list of vaults; a hub without one (404) simply has no menu entries. */
+  /** The kept list is the first picture; the first list of the hub takes its place. */
+  #showCached(cached: CachedList): void {
+    this.tasks = cached.tasks;
+    this.cachedGroups = cached.areaGroups ?? [];
+    this.cachedAt = cached.savedAt;
+    this.phase = 'ready';
+  }
+
+  /**
+   * The kept list for a page that has its session and waits for the first list. The hub answers already, so it is asked
+   * for its vault before anything is drawn (it needs no engine for it): a list of another vault never shows.
+   */
+  async #showCachedWhileReading(): Promise<void> {
+    const waits = () => !this.stopped && this.sessionHeld && this.phase === 'starting' && this.snapshot === null;
+    const [cached, now] = await Promise.all([
+      within(this.env.cache.load(), 1500),
+      this.hubVaultName().catch(() => null),
+    ]);
+    if (!cached || !waits()) return;
+    if (now !== null && cached.hubVault !== undefined && now.name !== cached.hubVault) {
+      void this.clearKept();
+      return;
+    }
+    this.#showCached(cached);
+  }
+
   /** Take the cached list away when the hub names another vault than the one it was saved of. */
   private async dropCacheOfAnotherVault(cached: CachedList): Promise<void> {
     let now: { name: string | null };

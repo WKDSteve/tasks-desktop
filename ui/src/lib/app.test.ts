@@ -1759,6 +1759,45 @@ describe('App, cache and hub', () => {
     expect((await start(old(undefined))).shown).toEqual(['pub/old']);
   });
 
+  it('shows the cached list to a tab paired just now, while the hub that just started reads the vault', async () => {
+    // Every start of the hub ends the sessions of before: the page opens with a code and without a session.
+    const start = async (cached: CachedList) => {
+      const m = make({ cached });
+      let release = () => {};
+      m.hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+      const started = m.app.start('code');
+      await vi.waitFor(() => expect(m.hub.snapshotCalls.length).toBe(1));
+      await new Promise((r) => setTimeout(r, 10));
+      const early = { phase: m.app.phase, shown: m.app.tasks.map((t) => t.id), cachedAt: m.app.cachedAt, cleared: m.cleared() };
+      release();
+      await started;
+      const late = { phase: m.app.phase, shown: m.app.tasks.map((t) => t.id), cachedAt: m.app.cachedAt };
+      m.app.stop();
+      return { early, late };
+    };
+    const old: CachedList = { vault: 'v', hubVault: 'main', rev: null, etag: 'x', savedAt: 5, tasks: [task('pub/old')] };
+    const same = await start(old);
+    expect(same.early).toEqual({ phase: 'ready', shown: ['pub/old'], cachedAt: 5, cleared: 0 });
+    // The list of the hub takes its place, whole.
+    expect(same.late.phase).toBe('ready');
+    expect(same.late.cachedAt).toBeNull();
+    expect(same.late.shown).not.toContain('pub/old');
+    expect(same.late.shown.length).toBeGreaterThan(0);
+    // A list of another vault is never drawn, and forgotten.
+    expect((await start({ ...old, hubVault: 'native' })).early).toEqual({ phase: 'starting', shown: [], cachedAt: null, cleared: 1 });
+    // Without a kept list the page says that it reads.
+    expect((await start(null as never)).early).toEqual({ phase: 'starting', shown: [], cachedAt: null, cleared: 0 });
+  });
+
+  it('does not put the cached list over the one of the hub that came first', async () => {
+    const { app } = make({ cached: { vault: 'v', rev: null, etag: null, savedAt: 5, tasks: [task('pub/old')] } });
+    await app.start('code');
+    await new Promise((r) => setTimeout(r, 10));
+    expect(app.cachedAt).toBeNull();
+    expect(app.tasks.map((t) => t.id)).not.toContain('pub/old');
+    app.stop();
+  });
+
   it('keeps the vault the hub reads with the list it saves', async () => {
     const m = make({ token: 't' });
     await m.app.start(null);

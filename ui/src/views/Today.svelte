@@ -82,11 +82,16 @@
     return { n: tasks.length, areas: [...new Set(tasks.map((x) => x.area))].sort().join(', ') };
   };
 
-  // The counts need the snapshot; without them there is no block to keep room for.
-  const showOverview = $derived(shown('counts') && snapshot !== null);
+  // The kept list is shown while the hub reads the vault: the numbers are the engine's and come with its list. Their
+  // blocks stand already, so nothing below them moves when they arrive; a hub that is away sends none, and has none.
+  const awaited = $derived(snapshot === null && app.cachedAt !== null && app.readingVault);
+  const showOverview = $derived(shown('counts') && (snapshot !== null || awaited));
 
   const tiles = $derived.by(() => {
-    if (!snapshot) return [];
+    if (!snapshot) {
+      const names = ['ready', 'doing', 'blocked', 'estimated'] as const;
+      return awaited ? names.map((count) => ({ count: count as CountKey, key: `today.tiles.${count}` as Key, value: '–' })) : [];
+    }
     // A claimed task counts as doing (shownStatus), as everywhere the page shows a status.
     const by = shownCounts(snapshot.counts.by_status, snapshot.tasks);
     return [
@@ -107,7 +112,7 @@
   const opened = $derived.by(() => {
     const key = app.countOpen;
     const tile = tiles.find((x) => x.count === key);
-    if (!key || !tile) return null;
+    if (!key || !tile || !snapshot) return null;
     const total = 'total' in tile && tile.total !== undefined ? tile.total : Number(tile.value);
     return { key, label: tile.key, tasks: tasksOf(key, app.shown), unfiltered: tasksOf(key, app.tasks).length, total };
   });
@@ -286,6 +291,7 @@
           <button
             type="button"
             class="tile"
+            disabled={snapshot === null}
             data-count={tile.count}
             aria-expanded={app.countOpen === tile.count}
             aria-controls="count-panel"
@@ -335,6 +341,8 @@
     {/if}
     {#if shown('daily') && snapshot !== null}
       <DailyTile {app} machineChoice={!showOverview} />
+    {:else if shown('daily') && awaited}
+      <p class="muted daily-room" data-daily-awaited>{t('state.loading')}</p>
     {/if}
     <FilterNote {app} />
     <p class="sr-only" aria-live="polite">{app.tileNote}</p>
@@ -876,7 +884,15 @@
     color: var(--accent);
     border-color: var(--accent);
   }
-  .tile:hover,
+  /* The room of the day (a head, a row of figures, a link) until it comes. */
+  .daily-room {
+    margin: 0;
+    min-block-size: 6.5rem;
+  }
+  .tile:disabled {
+    cursor: default;
+  }
+  .tile:enabled:hover,
   .tile[aria-expanded='true'] {
     border-color: var(--accent);
   }

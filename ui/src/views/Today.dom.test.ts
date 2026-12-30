@@ -193,3 +193,30 @@ describe('the tile of the plans', () => {
     expect(m.app.planChoice).toBe('pub/near');
   });
 });
+
+it('keeps the place of the numbers while the list is a kept one, and has none when nothing reads it', async () => {
+  const cached = { vault: 'v', rev: null, etag: null, savedAt: 5, tasks: [task('pub/old')] };
+  const m = make({ cached });
+  made = m;
+  let release = () => {};
+  m.hub.holdSnapshot = new Promise<void>((resolve) => (release = resolve));
+  const started = m.app.start('code');
+  await vi.waitFor(() => expect(m.app.cachedAt).toBe(5));
+  const target = document.createElement('div');
+  document.body.append(target);
+  mounted = mount(Today, { target, props: { app: m.app } });
+  flushSync();
+  const tiles = () => [...target.querySelectorAll<HTMLButtonElement>('.tile')];
+  expect(tiles().map((x) => [x.dataset['count'], x.querySelector('.num')?.textContent, x.disabled])).toEqual(
+    ['ready', 'doing', 'blocked', 'estimated'].map((count) => [count, '–', true]),
+  );
+  expect(target.querySelector('[data-daily-awaited]')).not.toBeNull();
+  m.app.readingVault = false;
+  flushSync();
+  expect(tiles()).toEqual([]);
+  expect(target.querySelector('[data-daily-awaited]')).toBeNull();
+  void unmount(mounted);
+  mounted = undefined;
+  release();
+  await started;
+});

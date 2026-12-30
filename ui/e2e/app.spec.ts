@@ -2105,9 +2105,8 @@ test('a change in the vault arrives and the selection stays', async ({ page }) =
   writeFileSync(file, text);
 });
 
-test('the list comes from the cache before the hub answers', async ({ page }) => {
-  await pair(page);
-  await showList(page);
+/** Wait until the browser keeps the list. */
+async function listKept(page: Page): Promise<void> {
   // The cache is written once the classes are known: wait for the entry itself, not for a fixed time.
   await expect
     .poll(() =>
@@ -2133,6 +2132,12 @@ test('the list comes from the cache before the hub answers', async ({ page }) =>
       ),
     )
     .toBe(true);
+}
+
+test('the list comes from the cache before the hub answers', async ({ page }) => {
+  await pair(page);
+  await showList(page);
+  await listKept(page);
   // From now on the hub answers nothing until the list is seen: what shows can only be the cache. Held, not delayed
   // by a fixed time: a loaded runner then needs longer, never gets a list from the hub (before: the hub 1.5 s late
   // and the list within 1.4 s, a race on a busy machine).
@@ -2167,6 +2172,37 @@ test('the list comes from the cache before the hub answers', async ({ page }) =>
   expect(answered).toBe(0);
   release();
   await page.unroute('**/api/**');
+});
+
+test('a hub that just started shows the kept list to the tab it pairs, while it reads the vault', async ({ page }) => {
+  await pairByLink(page);
+  await listKept(page);
+  // A start of the hub: the tab has no session, the address a code, and the first list takes as long as the engine
+  // reads the whole vault. Held until the kept list was seen.
+  await page.evaluate(() => sessionStorage.clear());
+  await page.goto('about:blank');
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route('**/api/tasks/snapshot', async (route) => {
+    await held;
+    await route.continue().catch(() => undefined);
+  });
+  await page.goto(pairingLink(state().config));
+  await expect(statusField(page, 'hub')).toContainText('from cache');
+  await expect(page.getByText('Reading the vault')).toHaveCount(0);
+  // The first picture is the page as it will be: what stands under the day and beside the overview does not move.
+  await expect(page.locator('.tile[data-count="ready"] .num')).toHaveText('–');
+  const next = page.locator('[data-tile="next"]');
+  const before = await next.boundingBox();
+  release();
+  await expect(statusField(page, 'hub')).not.toContainText('from cache', { timeout: 15_000 });
+  await expect(page.locator('.tile[data-count="ready"] .num')).toHaveText(/^\d+$/);
+  await expect(page.locator('[data-tile="daily"] .figures')).toBeVisible();
+  const after = await next.boundingBox();
+  expect(after?.x).toBe(before?.x);
+  expect(after?.width).toBe(before?.width);
+  expect(Math.abs((after?.y ?? 0) - (before?.y ?? 0))).toBeLessThanOrEqual(8);
+  await page.unroute('**/api/tasks/snapshot');
 });
 
 test('the detail in the inbox ends above the status bar', async ({ page }) => {
