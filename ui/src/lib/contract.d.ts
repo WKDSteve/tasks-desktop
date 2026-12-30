@@ -14,6 +14,7 @@ export type TasksExport =
   | Estimate
   | PlanFor
   | PlanCompare
+  | PlanHistory
   | Check
   | TaskDocument
   | AgentAnswer
@@ -1222,6 +1223,43 @@ export type PlanCompare = Head & {
   today: Date;
   weeks: number;
   plans: PlanCompareRow[];
+  incomplete: string[];
+};
+/**
+ * tasks.plan_history (capability `plan_history`): how one plan grew, open or finished. The members are those of today; a task that left the plan is in no point. Lies outside the revision, as `tasks.activity` does.
+ */
+export type PlanHistory = Head & {
+  kind: "tasks.plan_history";
+  digest: Digest;
+  id: string;
+  title: string;
+  finished: boolean;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  start: string;
+  /**
+   * A calendar day, YYYY-MM-DD.
+   */
+  closed?: string;
+  /**
+   * What the day a task joined on is read from: the first commit in which its file names the plan (one that is not committed joined today), or the `created` of the file.
+   */
+  basis: "git" | "created";
+  /**
+   * `basis: created` only: why there is no history to read.
+   */
+  unavailable?: "no_git" | "no_repository" | "shallow" | "git_failed";
+  /**
+   * Finished tasks whose file names no day: in `total` of the points, never in `done`.
+   */
+  undated: number;
+  /**
+   * Oldest first: `start`, every day on which a figure changed, and the last day (today, or `closed`). Between two points nothing changed.
+   *
+   * @minItems 1
+   */
+  points: [PlanHistoryPoint, ...PlanHistoryPoint[]];
   incomplete: string[];
 };
 /**
@@ -2686,6 +2724,14 @@ export type TimeStats = Head & {
    * More than 500 tags: the ones with the fewest minutes are left out (the row without a tag stays).
    */
   tags_truncated?: true;
+  /**
+   * The time per project over the window (capability `time_projects`): an entry without a project is in no row, most minutes first.
+   */
+  projects: TimeProjectRow[];
+  /**
+   * The time per case kind and flow over the window (capability `time_cases`): an entry without a `case_kind` is in no row.
+   */
+  cases: TimeCaseRow[];
   weekdays: {
     weekday: number;
     /**
@@ -4211,6 +4257,14 @@ export interface PlanCompareRow {
   due_in_days?: number;
   forecast_late?: boolean;
 }
+/**
+ * The end of a day: how many tasks the plan had and how many of them were finished. `done` never exceeds `total`, neither ever falls.
+ */
+export interface PlanHistoryPoint {
+  day: Date;
+  total: number;
+  done: number;
+}
 export interface TaskBrief {
   id: string;
   title: string;
@@ -5026,6 +5080,18 @@ export interface TimeEntryItem {
    */
   path?: string;
   /**
+   * The project/working area the entry belongs to (a claim/slug; capability `time_projects`). Its known values are the autocomplete source; the engine does not check it against a list.
+   */
+  project?: string;
+  /**
+   * The kind of case (capability `time_cases`): a SAP case or a Customer Support case. A free-form engine field that sits beside the tags `sap-<nr>`/`cs-<nr>`; how a vault maps it to its cases is the vault's affair, no customer data here.
+   */
+  case_kind?: "sap" | "cs";
+  /**
+   * The flow marker of a case entry (capability `time_cases`): a handover, or Follow the Sun.
+   */
+  case_flow?: "handover" | "fts";
+  /**
    * Imported and changed by hand since: an import leaves it as it is.
    */
   edited: boolean;
@@ -5150,6 +5216,39 @@ export interface TimeStatsPeriod {
     reason?: string;
     title: string;
   }[];
+}
+/**
+ * The time of one project over the window (capability `time_projects`): an entry without a project is in no row. Rows come most minutes first, then most days, then by name.
+ */
+export interface TimeProjectRow {
+  project: string;
+  minutes: number;
+  /**
+   * The day-long entries of the project.
+   */
+  days: number;
+  count: number;
+  open?: true;
+  open_start?: true;
+  /**
+   * The minutes per type within the project.
+   */
+  by_type: TimeStatsSum[];
+}
+/**
+ * The time of one case kind and flow over the window (capability `time_cases`): an entry without a `case_kind` is in no row. Rows come by kind, then by flow (no flow last).
+ */
+export interface TimeCaseRow {
+  case_kind: "sap" | "cs";
+  /**
+   * Absent when the entries of this kind name no flow.
+   */
+  case_flow?: "handover" | "fts";
+  minutes: number;
+  days: number;
+  count: number;
+  open?: true;
+  open_start?: true;
 }
 /**
  * The time of every entry of the window that names a learning path, also of the paths a truncated list leaves out.

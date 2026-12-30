@@ -168,16 +168,19 @@ commands:
   time [list] [area] [--since=] [--until=] [--type=] [--tag=] [--source=] [--calendar=work|study] [--format=json]
                                           the calendar entries that are no meetings (default: today), then the minutes
                                           per type (tasks.time_entries); --calendar=study: the private study time
-  time stats [area] [--since=] [--until=] [--by=day|week|month|year] [--format=json]
-                                          the figures of a window (default: this month to today, by week): work and
-                                          minutes per type per period, then per tag (tasks.time_stats)
+  time stats [area] [--since=] [--until=] [--month=YYYY-MM] [--by=day|week|month|year] [--format=json]
+                                          the figures of a window (default: this month to today, by week; --month: that
+                                          whole month): work and minutes per type per period, then tags, projects, cases (tasks.time_stats)
+  time summary [area] [--month=YYYY-MM] [--since=] [--until=] [--by=project|case] [--format=json]
+                                          the hours of a window (default: this month) per project (default) or per case
+                                          kind and flow (--by=case): name, hours, number of entries (tasks.time_stats)
   time paths [area] [--since=] [--until=] [--format=json]
                                           the time per learning path and point (default: this month to today): from the
                                           work time, from the private study time, and the sum (tasks.time_by_path)
   time gaps [area] [--since=] [--until=] [--format=json]
                                           the stretches between the entries of a day no entry covers (default: today)
   time log <area> "[HH:MM] <title> [beginnen] [#tag]" [--date=<YYYY-MM-DD>] [--type=] [--calendar=work|study] [--dry-run]
-  time add <area> <YYYY-MM-DD> <HH:MM-HH:MM|HH:MM-|-HH:MM|all-day> <type>[/<reason>] ["<title>"] [--tags=a,b] [--note=] [--path=<area>/<slug>(#<key>)] [--point=<key|#n>] [--calendar=work|study] [--dry-run]
+  time add <area> <YYYY-MM-DD> <HH:MM-HH:MM|HH:MM-|-HH:MM|all-day> <type>[/<reason>] ["<title>"] [--tags=a,b] [--note=] [--path=<area>/<slug>(#<key>)] [--point=<key|#n>] [--project=<slug>] [--case-kind=sap|cs] [--case-flow=handover|fts] [--calendar=work|study] [--dry-run]
                                           add an entry to <area>/TIME/<day>.md, with --calendar=study to the study time
                                           (<area>/STUDY/<day>.md, id <area>/STUDY/<day>#<n>, never work time); types: work, meeting, customer_call, internal_call, online_meeting, training, online_training, administrative, break, lunch_break, away,
                                           absence (vacation, sick, holiday, comp_time), pto, vacation, paid_absence, unpaid, travel, note,
@@ -185,9 +188,9 @@ commands:
                                           --path: the learning path, or its point, the time was spent on; --point
                                           beside a --path without #<key> names the point by key or position (#3) and
                                           gives it a key when it has none
-  time set <area>/<YYYY-MM-DD>#<n> [--time=HH:MM-HH:MM|HH:MM-|-HH:MM|all-day] [--start=HH:MM] [--end=HH:MM] [--type=<type>|absence/<reason>] [--title=] [--tags=a,b] [--note=] [--path=] [--point=<key|#n>] [--dry-run]
+  time set <area>/<YYYY-MM-DD>#<n> [--time=HH:MM-HH:MM|HH:MM-|-HH:MM|all-day] [--start=HH:MM] [--end=HH:MM] [--type=<type>|absence/<reason>] [--title=] [--tags=a,b] [--note=] [--path=] [--project=<slug>] [--case-kind=sap|cs] [--case-flow=handover|fts] [--point=<key|#n>] [--dry-run]
                                           change an entry; --end closes an open one, --start an open beginning; an empty --title=, --tags=,
-                                          --note= or --path= removes it
+                                          --note=, --path=, --project=, --case-kind= or --case-flow= removes it
   time remove <area>/<YYYY-MM-DD>#<n> [--dry-run]
                                           remove an entry (the answer carries the way back)
   time types [--format=json]              the types and categories of the entries, built-in and of the vault (tasks.time_type_list)
