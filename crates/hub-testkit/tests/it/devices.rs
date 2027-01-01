@@ -735,9 +735,11 @@ async fn the_read_of_one_report_holds_up_no_other_report() {
     let (status, doc) = r.send("GET", &path("held"), &pc, "").await;
     assert_eq!(status, 200, "{doc}");
 
+    // Only the read of a `slow-...` document takes long: a file written anew for the quick one could come before the
+    // slow read had looked at it.
+    std::fs::write(&ms, "6000 slow-").unwrap();
     for other in ["held", "new"] {
         let before = reads();
-        std::fs::write(&ms, "6000").unwrap();
         let slow_path = path(&format!("slow-{other}"));
         let slow = async {
             let (status, doc) = r.send("GET", &slow_path, &pc, "").await;
@@ -748,7 +750,6 @@ async fn the_read_of_one_report_holds_up_no_other_report() {
             while reads() == before {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
-            std::fs::write(&ms, "0").unwrap();
             let (status, doc) = r.send("GET", &path(other), &pc, "").await;
             assert_eq!(status, 200, "{doc}");
             std::time::Instant::now()

@@ -463,10 +463,18 @@ fn tasks_fill(call: &Call<'_>, doc: &mut Value) {
             {
                 doc["items"] = json!("broken");
             }
-            // `.fake-finished-ms`: the read of the finished tasks takes that long.
+            // `.fake-finished-ms`: the read of the finished tasks takes that long; with a word after the number only
+            // where the document asked for has it in its id.
             if params.get("finished") == Some(&json!(true))
-                && let Ok(ms) = std::fs::read_to_string(vault.join(".fake-finished-ms"))
-                && let Ok(ms) = ms.trim().parse::<u64>()
+                && let Ok(text) = std::fs::read_to_string(vault.join(".fake-finished-ms"))
+                && let mut words = text.split_whitespace()
+                && let Some(Ok(ms)) = words.next().map(str::parse::<u64>)
+                && words.next().is_none_or(|word| {
+                    params
+                        .get("id")
+                        .and_then(Value::as_str)
+                        .is_some_and(|id| id.contains(word))
+                })
             {
                 std::thread::sleep(std::time::Duration::from_millis(ms));
             }
