@@ -848,6 +848,23 @@ pub(crate) fn released_plans(classes: &AreaPolicy, snapshot: &Value) -> Vec<Stri
         .collect()
 }
 
+/// What a phone is told of a refused `reorder`: which rule stood in the way (`key`, a fixed word) and, when it is about
+/// one task of a released area, that task (`task`). Nothing else of the engine's details, and never its text.
+fn refused_place(classes: &AreaPolicy, details: &Value) -> Option<Value> {
+    let key = details["key"]
+        .as_str()
+        .filter(|k| matches!(*k, "waits_for" | "after" | "before" | "neighbours"))?;
+    let mut why = Map::new();
+    why.insert("key".to_owned(), Value::from(key));
+    if let Some(task) = details["expected"]
+        .as_str()
+        .filter(|id| released_id(classes, id))
+    {
+        why.insert("task".to_owned(), Value::from(task));
+    }
+    Some(Value::Object(why))
+}
+
 /// The fields of one entry of `tasks.result` a phone is given: what became of its operation. Not the files, the notes
 /// (paths of documents), the index, the text of an error (it may name what the phone may not know).
 const RESULT_FIELDS: &[&str] = &[
@@ -980,6 +997,12 @@ pub(crate) fn result_in(
             if let Some(error) = entry["error"].as_object() {
                 let mut kept = copy(&Value::Object(error.clone()), &["code", "retryable"]);
                 kept.insert("message".to_owned(), Value::from(""));
+                // Why a task cannot go to a place, as the engine names it: the phone says it.
+                if entry["op"] == "reorder"
+                    && let Some(why) = refused_place(classes, &error["details"])
+                {
+                    kept.insert("details".to_owned(), why);
+                }
                 e.insert("error".to_owned(), Value::Object(kept));
             }
             Value::Object(e)

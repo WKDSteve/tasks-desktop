@@ -36,6 +36,8 @@ pub(super) struct VaultRuntime {
     pub(super) usage: Option<Arc<UsageLog>>,
     /// The event streams that are open, by session token.
     pub(super) streams: Arc<StreamCounter>,
+    /// The way back of the last move of each phone in the working order.
+    pub(super) undos: phone_undo::Undos,
     /// The folders `attach` may take the newest screenshot from (the hub's settings, never the page).
     pub(super) attach_dirs: Arc<Vec<String>>,
     /// The folder a file from the page lies in until the engine has taken it; none: this hub takes no files.
@@ -484,6 +486,7 @@ pub(super) fn build_runtime(
         testing: app.testing.clone(),
         usage: app.usage.clone(),
         streams: Arc::clone(&app.streams),
+        undos: Default::default(),
         attach_dirs: Arc::clone(&app.attach_dirs),
         upload_dir: app.upload_dir.clone(),
         upload_max_bytes: app.upload_max_bytes,

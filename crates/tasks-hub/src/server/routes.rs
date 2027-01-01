@@ -1045,8 +1045,20 @@ pub(super) async fn ops(
     } else {
         Vec::new()
     };
-    let reply = match ask_as(&st, device, Calls::Ops, Some(&request)).await {
-        Ok(reply) => reply,
+    // A phone that sends the way back of its own last move gets every file it wrote put back (`phone_undo`).
+    let phone = match caller.as_deref() {
+        Some(Caller::Device(id)) => Some(id.as_str()),
+        _ => None,
+    };
+    let way_back = phone.and_then(|id| st.rt().undos.matching(id, &request));
+    let answer = match &way_back {
+        Some(way) => super::phone_undo::put_back(&st, &request, way).await,
+        None => ask_as(&st, device, Calls::Ops, Some(&request))
+            .await
+            .map(|reply| reply.text.to_string()),
+    };
+    let text = match answer {
+        Ok(text) => text,
         Err(response) => {
             // A write that ended without an answer may have been carried out:
             // look again, so the page does not stand on an old state.
@@ -1054,6 +1066,10 @@ pub(super) async fn ops(
             return response;
         }
     };
+    // A way back stays kept until the next move of this phone (`put_back`).
+    if let (Some(id), None) = (phone, &way_back) {
+        st.rt().undos.remember(id, &text);
+    }
     if !dry_run {
         if writes_time(&request) {
             // The page reads the entries and their types again right after this answer: not what is held of before. The
@@ -1062,12 +1078,12 @@ pub(super) async fn ops(
                 .time_seen
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
-        settle_write(&st, &reply.text).await;
+        settle_write(&st, &text).await;
     }
     if device {
-        return device_result_in(&st, &reply.text, &plans, &lists);
+        return device_result_in(&st, &text, &plans, &lists);
     }
-    json_response(StatusCode::OK, reply.text, None)
+    json_response(StatusCode::OK, text, None)
 }
 
 /// The query without a last part `by=<name>`, and that name: who holds the claim of a task. Apart from [`parse_query`]

@@ -1791,13 +1791,26 @@ asked. It gets the answer cut (`device_cut::work_order`): of the ordered tasks t
 that cannot be started the id and the code of the reason. The engine's words of such a task name what it waits for, so they
 stay on the PC; `waits_for` keeps the ids of released areas, `hidden` says that there is another. A place whose words hold a
 `/` comes without them. `partial` says that a file could not be read, not which. Tested in `devices.rs`,
-`a_phone_reads_the_working_order_of_a_released_area_cut`.
+`a_phone_reads_the_working_order_of_a_released_area_cut`; the way back and the refusal in `real_lists.rs`,
+`a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_order`.
 
 A phone at `change` may move a task in it (`reorder` of `ops`; allowed 2026-12-27), only with the basis `work_order`, an
 `area`, the task and its neighbours (`before`, `after`) of that very area and `if_match` (`device_reorder`): the engine
 numbers the tasks of the list it moves in, so nothing of another area, and none of an area group, is written. The order
-of the plan stays on the PC. The answer says how many files the move writes (`writes`); the way back is the inverse
-move, not the `set` of the old numbers (a phone may not set `order`).
+of the plan stays on the PC. The answer says how many files the move writes (`writes`).
+
+The way back is the `inverse` move of the answer. A phone may not set `order`, and is not given the engine's `restore`
+list (one `set` of the old number per written file): the hub keeps that list in memory for the last move of each phone
+(`phone_undo.rs`). When the same phone then sends exactly that `inverse`, no dry run, the hub carries the list out
+instead, so every file the move wrote gets its old number back. The phone chooses nothing of it: the values are the
+engine's, from before its own move; every `set` asks for the version the move left (`if_match`), all are tried as a dry
+run first, and a changed file answers `conflict` and leaves all files as they are. The list stays until the phone's next
+move, so the same request sent again (a lost answer, a second press) is refused the same way and writes nothing. After a restart of the hub the same
+request is the plain `reorder` (the place comes back, the numbers stay). Not atomic against a write that falls between
+the dry run and the writes: the files not yet written then keep their numbers and the answer is the refusal.
+
+A refused move says why with `error.details`: `key` (`waits_for`, `after`, `before`, `neighbours`) and, where it is one
+task of a released area, `task`; never the engine's text, which may name what the phone may not know.
 
 ## Decisions of AI sessions for a phone (`GET /api/tasks/decisions`, `decision_answer`)
 

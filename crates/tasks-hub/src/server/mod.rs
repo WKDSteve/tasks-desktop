@@ -78,6 +78,7 @@ mod mail;
 mod media;
 mod meetings;
 mod paths;
+mod phone_undo;
 mod phone_view;
 mod push;
 mod reading;

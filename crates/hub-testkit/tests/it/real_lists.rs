@@ -884,6 +884,22 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
     assert_eq!(status, 401, "without a pairing: {doc}");
     let (_, doc) = rig.phone_op(reorder("sha256:0000000000000000")).await;
     assert_eq!(code(&doc), json!("conflict"), "an old version: {doc}");
+    // The `order` of each task file of the area, before the move.
+    let numbers = || -> std::collections::BTreeMap<String, Option<String>> {
+        std::fs::read_dir(vault.join("lib.nvim").join("ROADMAP").join("tasks"))
+            .unwrap()
+            .map(|file| file.unwrap())
+            .map(|file| {
+                let text = std::fs::read_to_string(file.path()).unwrap();
+                let order = text
+                    .lines()
+                    .find(|l| l.starts_with("order:"))
+                    .map(str::to_owned);
+                (file.file_name().to_string_lossy().into_owned(), order)
+            })
+            .collect()
+    };
+    let numbers_before = numbers();
     let (status, doc) = rig.phone_op(reorder(&etag)).await;
     assert_eq!(
         (status, &doc["results"][0]["ok"]),
@@ -891,10 +907,122 @@ async fn a_phone_reads_and_answers_decisions_and_moves_a_task_in_the_working_ord
         "{doc}"
     );
     assert!(doc["results"][0]["writes"].as_u64().is_some(), "{doc}");
+    assert_eq!(doc["results"][0]["restore"], Value::Null, "{doc}");
+    let inverse = doc["results"][0]["inverse"].clone();
     let (_, doc) = rig.phone_get(read).await;
     let after = order(&doc);
     let place = |id: &str| after.iter().position(|e| e == id).unwrap();
     assert!(place(&moved) < place(&neighbour), "{before:?} -> {after:?}");
+
+    // -- the way back: the phone sends the `inverse` it was given, every file gets its number back
+    let numbers_moved = numbers();
+    assert_ne!(numbers_moved, numbers_before, "the move numbered something");
+
+    let (status, doc) = rig.phone_op(inverse.clone()).await;
+    assert_eq!(
+        (status, &doc["results"][0]["ok"]),
+        (200, &json!(true)),
+        "{doc}"
+    );
+    assert_eq!(numbers(), numbers_before, "{doc}");
+    // Sent once more, as after a lost answer: refused, nothing written.
+    let (_, doc) = rig.phone_op(inverse.clone()).await;
+    assert_eq!(code(&doc), json!("conflict"), "{doc}");
+    assert_eq!(numbers(), numbers_before);
+    let (_, doc) = rig.phone_get(read).await;
+    assert_eq!(order(&doc), before);
+
+    // -- a place the engine refuses: the rule and the task in the way, no text of the engine
+    rig.pc_op(
+        json!({ "op": "new", "area": "lib.nvim", "title": "Order three",
+        "fields": { "after": ["lib.nvim/order-one"] } }),
+    )
+    .await;
+    let (_, doc) = rig.phone_get(read).await;
+    let listed = order(&doc);
+    let (_, snapshot) = rig.phone_get("/api/tasks/snapshot").await;
+    let third = "lib.nvim/order-three";
+    assert!(listed.iter().any(|id| id == third), "{listed:?}");
+    let etag = snapshot["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == third)
+        .unwrap()["etag"]
+        .clone();
+    let (_, doc) = rig
+        .phone_op(
+            json!({ "op": "reorder", "id": third, "before": "lib.nvim/order-one",
+            "basis": "work_order", "area": "lib.nvim", "if_match": etag }),
+        )
+        .await;
+    assert_eq!(
+        doc["results"][0]["error"],
+        json!({ "code": "conflict", "retryable": false, "message": "",
+            "details": { "key": "waits_for", "task": "lib.nvim/order-one" } }),
+        "{doc}"
+    );
+    // The other way round, the awaited task dragged behind the one that waits: the task named is still the awaited one.
+    let etag = snapshot["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "lib.nvim/order-one")
+        .unwrap()["etag"]
+        .clone();
+    let (_, doc) = rig
+        .phone_op(
+            json!({ "op": "reorder", "id": "lib.nvim/order-one", "after": third,
+            "basis": "work_order", "area": "lib.nvim", "if_match": etag }),
+        )
+        .await;
+    assert_eq!(
+        doc["results"][0]["error"]["details"],
+        json!({ "key": "waits_for", "task": "lib.nvim/order-one" }),
+        "{doc}"
+    );
+
+    // -- a refused way back stays refused: two more tasks without a number, one moved into the middle (before `four`, behind `five`), so
+    // that the tasks ahead of the place are numbered too
+    for title in ["Order four", "Order five"] {
+        rig.pc_op(json!({ "op": "new", "area": "lib.nvim", "title": title }))
+            .await;
+    }
+    let (_, snapshot) = rig.phone_get("/api/tasks/snapshot").await;
+    let etag = snapshot["tasks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|t| t["id"] == "lib.nvim/order-one")
+        .unwrap()["etag"]
+        .clone();
+    let numbers_before = numbers();
+    let (_, doc) = rig
+        .phone_op(
+            json!({ "op": "reorder", "id": "lib.nvim/order-one", "before": "lib.nvim/order-four",
+            "basis": "work_order", "area": "lib.nvim", "if_match": etag }),
+        )
+        .await;
+    let inverse = doc["results"][0]["inverse"].clone();
+    let numbers_moved = numbers();
+    // A neighbour the move numbered is changed on the PC: the way back writes nothing, and pressed again it is refused
+    // again (never the plain move, which would keep the numbers and report success).
+    let (neighbour_file, _) = numbers_moved
+        .iter()
+        .find(|(file, order)| *file != "order-one.md" && numbers_before[*file] != **order)
+        .unwrap_or_else(|| panic!("no neighbour was numbered: {doc}"));
+    let neighbour_path = vault
+        .join("lib.nvim")
+        .join("ROADMAP")
+        .join("tasks")
+        .join(neighbour_file);
+    let text = std::fs::read_to_string(&neighbour_path).unwrap();
+    std::fs::write(&neighbour_path, format!("{text}\nChanged on the PC.\n")).unwrap();
+    for press in 1..=2 {
+        let (_, doc) = rig.phone_op(inverse.clone()).await;
+        assert_eq!(code(&doc), json!("conflict"), "press {press}: {doc}");
+        assert_eq!(numbers(), numbers_moved, "press {press}");
+    }
     drop(server);
 }
 
