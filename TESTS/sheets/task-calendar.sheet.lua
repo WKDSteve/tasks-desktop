@@ -1,6 +1,7 @@
 -- The task calendar and the timeline "actual" in the page, against a hub with the synthetic vault of the run and the
 -- real engine (the app `levels-hub` of .testing.lua; the fixture has three finished tasks around the turn of 2025/26,
--- all made on 2026-01-01; lib.nvim/shipped-bug is due on 2025-12-31 and was begun on 2025-12-28), step by step:
+-- all made on 2026-01-01; lib.nvim/shipped-bug is due on 2025-12-31 and was begun on 2025-12-28; two more
+-- were finished 10 days before the run, for the timeline, which reaches a year back from today), step by step:
 --   testing sheets step task-calendar --headed
 -- A range of one's own by the day finished, the same by the day due and made, the year as a density, then the timeline
 -- in the mode actual, from the day made and from the day begun. The steps go by the data attributes of the views, not by their words: the page speaks the language of
@@ -98,9 +99,9 @@ return {
     },
     { expect = set("[data-timeline-mode]", "actual"), note = "the mode actual" },
     {
-      wait = "document.querySelector('[data-actual=\"lib.nvim/old-done\"]') !== null && document.querySelector('[data-actual-days=\"lib.nvim/old-done\"]') !== null",
+      wait = "document.querySelector('[data-actual=\"lib.nvim/lately-made\"]') !== null && document.querySelector('[data-actual-days=\"lib.nvim/lately-made\"]') !== null",
       timeout = 15000,
-      note = "a finished task of the last year is a bar from made to finished with its days",
+      note = "a task finished lately is a bar from made to finished with its days",
     },
     {
       expect = "document.querySelectorAll('[data-timeline-actual] [draggable=\"true\"]').length === 0",
@@ -111,13 +112,13 @@ return {
       note = "the bars from the day begun",
     },
     {
-      wait = "document.querySelector('[data-actual=\"lib.nvim/shipped-bug\"]') !== null && document.querySelector('[data-actual=\"lib.nvim/old-done\"]') === null",
+      wait = "document.querySelector('[data-actual=\"lib.nvim/lately-begun\"]') !== null && document.querySelector('[data-actual=\"lib.nvim/lately-made\"]') === null",
       timeout = 10000,
       note = "the one begun is a bar, the one never begun is not",
     },
     {
-      expect = "document.querySelector('[data-actual-days=\"lib.nvim/shipped-bug\"]').textContent.trim().startsWith('2')",
-      note = "begun on 28 December, finished on the 30th: two days",
+      expect = "document.querySelector('[data-actual-days=\"lib.nvim/lately-begun\"]').textContent.trim().startsWith('2')",
+      note = "begun 12 days ago, finished 10 days ago: two days",
     },
     {
       expect = "document.querySelector('[data-timeline-actual-unstarted]') !== null",

@@ -5,7 +5,8 @@
 // the plain path of TESTS/sheets/learning-paths.sheet.lua (five open leaves); and the path of
 // TESTS/sheets/path-marks.sheet.lua (an optional group of books, a reading point with five links, an exercise that
 // needs a result). The finished task
-// lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua); two day
+// lib.nvim/shipped-bug carries a due day and the day it was begun (TESTS/sheets/task-calendar.sheet.lua), and two
+// tasks finished days ago stand in its timeline; two day
 // files of calendar entries in the year of the run (TESTS/sheets/worktime.sheet.lua).
 // Nothing of a real vault is read or written.
 //
@@ -23,6 +24,13 @@ export const TASK_SLUG = 'levels-sheet-task';
 export const POINTS_SLUG = 'points-sheet';
 export const MARKS_SLUG = 'marks-sheet';
 
+/** The day `n` days before today on this machine, as the files write it. */
+function daysAgo(n) {
+  const now = new Date();
+  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - n);
+  return [day.getFullYear(), day.getMonth() + 1, day.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
+}
+
 /** Write the vault below `run` (the folder of the run); returns its path. */
 export function prepare(run) {
   const vault = join(run, 'vault');
@@ -31,6 +39,14 @@ export function prepare(run) {
   // on 28 December, finished on the 30th. Only in this copy: the fixture itself is shared by the browser tests.
   const shipped = join(vault, AREA, 'Backlog', 'TASKS', '2025-12-30_shipped-bug.md');
   writeFileSync(shipped, readFileSync(shipped, 'utf8').replace('created: 2026-01-01\n', 'created: 2026-01-01\ndue: 2025-12-31\nstarted: 2025-12-28\n'));
+  // Two finished tasks for the timeline "actual", which reaches a year back from today: with fixed days they would leave
+  // it one day. Both finished 10 days ago and made 20 days before today, one begun two days before its end.
+  for (const [slug, begun] of [['lately-begun', true], ['lately-made', false]]) {
+    writeFileSync(
+      join(vault, AREA, 'Backlog', 'TASKS', `${daysAgo(10)}_${slug}.md`),
+      ['---', `title: Sheet ${slug}`, 'status: done', `created: ${daysAgo(20)}`, ...(begun ? [`started: ${daysAgo(12)}`] : []), `updated: ${daysAgo(10)}`, '---', '', 'Finished.', ''].join('\n'),
+    );
+  }
   const roadmap = join(vault, AREA, 'ROADMAP');
   const dir = join(roadmap, 'paths', PATH_SLUG);
   mkdirSync(join(dir, 'assets', 'badges'), { recursive: true });
