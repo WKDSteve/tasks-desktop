@@ -1412,6 +1412,23 @@ async fn a_phone_plays_the_recordings_a_report_of_a_released_area_links_to_and_n
     }
 }
 
+#[cfg(unix)]
+fn linked_folder(to: &std::path::Path, at: &std::path::Path) -> bool {
+    std::os::unix::fs::symlink(to, at).is_ok()
+}
+
+/// A junction needs no right of its own.
+#[cfg(windows)]
+fn linked_folder(to: &std::path::Path, at: &std::path::Path) -> bool {
+    std::os::windows::fs::symlink_dir(to, at).is_ok()
+        || std::process::Command::new("cmd")
+            .args(["/c", "mklink", "/J"])
+            .arg(at)
+            .arg(to)
+            .output()
+            .is_ok_and(|out| out.status.success())
+}
+
 /// A phone reads the files the text of a released task or path links to, in the released areas and in the repos, and no
 /// other: not one it only names, none of a private area, of the work or with a login, nor a document of the vault.
 #[tokio::test]
@@ -1538,6 +1555,34 @@ async fn a_phone_reads_only_the_files_a_released_text_links_to() {
     );
     let (status, doc) = ask(&format!("kind=task&id=alpha.nvim/t1&link={book}")).await;
     assert_eq!((status, doc), (200, json!("book")));
+
+    // Listed and read, then its folder is replaced by a link of the file system to one of a private area: the file is
+    // judged anew at every reading.
+    let shelf = r._dir.join("Books/shelf");
+    std::fs::create_dir_all(&shelf).unwrap();
+    std::fs::write(shelf.join("x.json"), r#""shelf""#).unwrap();
+    let on_shelf = "../../../../Books/shelf/x.json";
+    r.merge(
+        "task",
+        &json!({
+            "task": { "id": "alpha.nvim/t2", "area": "alpha.nvim", "title": "T", "status": "open",
+                      "file": "alpha.nvim/ROADMAP/tasks/t2.md" },
+            "body": format!("[the book]({book}) [shelf]({on_shelf})") }),
+    );
+    let query = format!("kind=task&id=alpha.nvim/t2&link={on_shelf}");
+    assert_eq!(ask(&query).await, (200, json!("shelf")));
+    std::fs::remove_dir_all(&shelf).unwrap();
+    if linked_folder(&r._dir.join("vault/secret-area/assets"), &shelf) {
+        assert!(shelf.join("x.json").is_file(), "the link leads there");
+        let (status, doc) = ask(&query).await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (404, &json!("no_file")),
+            "{doc}"
+        );
+    } else {
+        eprintln!("SKIP: no link of a folder can be made here");
+    }
 
     // An area taken back: the path says it is of another area than its id.
     r.merge(
