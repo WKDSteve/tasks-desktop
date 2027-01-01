@@ -10,6 +10,9 @@
 -- test ids and data attributes of the page, never by its words (the page speaks the language of the phone).
 
 local BAR = '[data-testid="connection"]'
+local MENU = '[data-testid="menu"]'
+-- the place in the menu; its group (Tasks) is the one that is open
+local LIST = '[data-testid="menu-drawer"] [data-nav="list"]'
 local DIALOG = '[data-testid="done-preview"]'
 -- the button that asks to finish: the last one of the status row (it has no test id of its own)
 local FINISH = ".status > button:last-of-type"
@@ -44,7 +47,9 @@ return {
       expect = "matchMedia('(pointer: coarse)').matches",
       note = "a touch screen: the phone, not this machine",
     },
-    { click = "nav.bottom button:nth-of-type(2)", note = "the list of tasks" },
+    { click = MENU, note = "the menu of the page" },
+    { wait = "document.querySelector('" .. LIST .. "') !== null", timeout = 15000 },
+    { click = LIST, note = "the list of tasks" },
     {
       wait = "document.querySelector('[data-testid=\"task-list\"] [data-id]') !== null",
       timeout = 15000,
@@ -77,7 +82,9 @@ return {
       note = "Cancel, the first and focused control",
     },
     { wait = dialog(false), timeout = 5000 },
-    { click = "nav.bottom button:nth-of-type(2)", note = "back to the list" },
+    { click = MENU, note = "the menu of the page" },
+    { wait = "document.querySelector('" .. LIST .. "') !== null", timeout = 15000 },
+    { click = LIST, note = "back to the list" },
     {
       wait = "[...document.querySelectorAll('[data-testid=\"task-list\"] [data-id]')]"
         .. ".some((e) => e.dataset.id === window.__sheetTask)",

@@ -36,15 +36,15 @@ return {
         .. " again within a minute?",
     },
     {
-      ask = "Back on the own vault, the short report switched off on the PC: the phone has no 'Bericht' button?",
+      ask = "Back on the own vault, the short report switched off on the PC: the phone has no 'Bericht' in its menu?",
     },
     {
-      ask = "Short report switched on on the PC, phone reloaded: 'Bericht' is there, a range shows figures, decisions and"
+      ask = "Short report switched on on the PC, phone reloaded: 'Bericht' is in the menu, a range shows figures, decisions and"
         .. " the texts of the hours, nothing can be changed there, and no commit address is shown?",
     },
     {
       ask = "PC hub ended: 'Bericht' shows what was read last and says from when; after hide-private (hub running again)"
-        .. " the button is gone?",
+        .. " it is gone from the menu?",
     },
   },
 }

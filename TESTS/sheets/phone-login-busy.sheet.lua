@@ -37,7 +37,10 @@ return {
       timeout = 20000,
       note = "said as too many logins, not as offline",
     },
-    { expect = "document.querySelector('nav.bottom') !== null", note = "not the pairing screen" },
+    {
+      expect = "document.querySelector('[data-testid=\"menu\"]') !== null",
+      note = "not the pairing screen",
+    },
     { shot = "busy" },
     {
       wait = state("live"),

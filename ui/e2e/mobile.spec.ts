@@ -4,6 +4,7 @@ import { devices } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { devicesCommand, origin, pairingLink, removeFile } from './hub';
+import { phoneGo, phoneQueue } from './phone-nav';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 
 // The phone page (tasks-mobile, mobile.lock) as this hub serves it under /m/: the real binary, the real engine, the
@@ -43,19 +44,21 @@ test('the phone page pairs, shows only the classified areas and creates a task t
   const csp = response?.headers()['content-security-policy'] ?? '';
   expect(csp).toContain("worker-src 'self'");
   expect(csp).toContain('trusted-types svelte-trusted-html tasks-mobile-worker');
-  // The code leaves the address at once.
-  expect(new URL(page.url()).hash).toBe('');
+  // The code leaves the address at once; what the page writes there is the place it shows.
+  expect(new URL(page.url()).hash).toMatch(/^(#area=tasks&view=today)?$/);
   await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
   // Every area of the test vault has a class in areas.json (public or internal), so nothing is left out and the page
   // says no part is missing; an unclassified area is left out by the page (tested in tasks-mobile on its own vault).
   await expect(page.getByTestId('partial')).toHaveCount(0);
-  // The page starts on "Today": the counts are the engine's `by_status` of the snapshot, the picks its `next`.
+  // The page starts on its home page, the counts folded: they are the engine's `by_status` of the snapshot, the picks its `next`.
+  await page.locator('details[data-sec="counts"] > summary').click();
+  await expect(page.getByTestId('today-counts')).toBeVisible();
   await expect(page.getByTestId('today-counts').locator('[data-status="open"] dd')).toHaveText(/^\d+$/);
   await expect(page.getByTestId('today-counts-part')).toHaveCount(0);
   await expect(page.getByTestId('today-next').locator('[data-id]').first()).toBeVisible();
   const picks = await page.getByTestId('today-next').locator('[data-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''));
   for (const id of picks) expect(['lib.nvim', 'cascade.nvim', 'ALL', 'migrate.nvim', 'nvim-config']).toContain(id.split('/')[0]);
-  await page.getByRole('button', { name: 'List', exact: true }).click();
+  await phoneGo(page, 'list');
   const ids = await page.getByTestId('task-list').locator('[data-id]').evaluateAll((els) => els.map((e) => e.getAttribute('data-id') ?? ''));
   expect(ids.length).toBeGreaterThan(0);
   for (const id of ids) expect(['lib.nvim', 'cascade.nvim', 'ALL', 'migrate.nvim', 'nvim-config']).toContain(id.split('/')[0]);
@@ -66,7 +69,7 @@ test('the phone page pairs, shows only the classified areas and creates a task t
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByTestId('notice')).toContainText('Created');
   expect(existsSync(join(vault, 'lib.nvim', 'ROADMAP', 'tasks', 'phone-capture-m001.md'))).toBe(true);
-  await page.getByRole('button', { name: 'List' }).click();
+  await phoneGo(page, 'list');
   await expect(page.locator('[data-id="lib.nvim/phone-capture-m001"]')).toBeVisible();
 
   // A change on the PC after the phone read the task: setting a status is a conflict, the file is not overwritten.
@@ -78,7 +81,7 @@ test('the phone page pairs, shows only the classified areas and creates a task t
   writeFileSync(file, changed);
   await page.getByLabel('Status').selectOption('doing');
   await page.getByRole('button', { name: 'Set status' }).click();
-  await page.getByRole('button', { name: /Waiting/ }).click();
+  await phoneQueue(page);
   await expect(page.getByTestId('queue').locator('li')).toHaveAttribute('data-state', 'conflict');
   expect(readFileSync(file, 'utf8')).toBe(changed);
   await page.getByRole('button', { name: 'Drop' }).click();
@@ -90,7 +93,7 @@ test('the phone page pairs, shows only the classified areas and creates a task t
   await page.getByLabel('Area').selectOption('lib.nvim');
   await page.getByRole('button', { name: 'Create' }).click();
   await expect(page.getByTestId('notice')).toContainText('Created');
-  await page.getByRole('button', { name: 'List' }).click();
+  await phoneGo(page, 'list');
   await page.locator('[data-id="lib.nvim/phone-finish-m002"]').click();
   await page.getByRole('button', { name: 'Finish …' }).click();
   await page.getByRole('button', { name: 'Yes, finish' }).click();
@@ -155,6 +158,7 @@ test('the phone page names a coming meeting of an internal area without its addr
       .toBe(true);
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
+    await phoneGo(page, 'meetings');
     const row = page.getByTestId('meetings').locator(`[data-meeting="lib.nvim/${slug}"]`);
     await expect(row).toBeVisible();
     await row.click();
@@ -219,7 +223,7 @@ test('the phone page shows a learning path cut by the hub and ticks a point thro
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     // The page Lernen: the tile from the series and the next step of the path, both read through the routes a phone
     // has (asked of the engine for the released areas, cut by the hub).
     await expect(page.getByRole('region', { name: 'My learning' }).getByRole('group', { name: 'Period' })).toBeVisible();
@@ -272,7 +276,7 @@ test('the phone page learns an exercise point with its result, which the engine 
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-all-paths').click();
     await page.getByTestId('paths').getByRole('button', { name: /Phone exercise m001/ }).click();
     const point = page.locator('li[data-point="ls"]');
@@ -350,7 +354,7 @@ repeat_after: lib.nvim/${stem}-cause
       .toBe(true);
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'List', exact: true }).click();
+    await phoneGo(page, 'list');
     await page.locator(`[data-id="lib.nvim/${stem}-last"]`).click();
     await expect(page.getByTestId('routine')).toHaveText('Round 2 of 2 (1w, 4w)');
     // The engine says the finish ends the routine: the preview names no next round.
@@ -418,7 +422,7 @@ test('the phone captures a task with a photo and a voice note, and both land in 
     expect(readFileSync(join(assets, photo)).equals(png)).toBe(true);
     expect(uploads).toHaveLength(2);
     for (const url of uploads) expect(new URL(url).searchParams.get('exact')).toBe('1');
-    await page.getByRole('button', { name: /Waiting/ }).click();
+    await phoneQueue(page);
     await expect(page.getByText('Nothing waits.')).toBeVisible();
     expect(problems).toEqual([]);
   } finally {
@@ -506,8 +510,7 @@ A task of the tests.
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'List', exact: true }).click();
-    await page.getByTestId('open-calendar').click();
+    await phoneGo(page, 'taskcalendar');
     await expect(page.getByRole('heading', { name: 'Task calendar' })).toBeVisible();
     await expect(page.locator(`[data-testid="cal-days"] li[data-id="lib.nvim/${slug}"]`)).toHaveAttribute('data-done', 'true');
     await expect(page.getByTestId('cal-no-finished')).toHaveCount(0);
@@ -539,7 +542,7 @@ test('work begun and ended on the phone is one entry of the day in the vault', a
   await page.clock.setFixedTime(at(4, 12));
   await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
   await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-  await page.getByTestId('open-worktime').click();
+  await phoneGo(page, 'clock');
   try {
     // The hub serves the day to a phone: no word that a newer hub is needed.
     await expect(page.getByTestId('worktime-now')).toContainText('No work is running');
@@ -608,13 +611,14 @@ test('a released calendar stands in the day of the meetings on the phone, and go
       await page.locator(`[data-meeting-day="${day}"]`).first().click({ timeout: 20_000 });
       await (await answer).finished();
     };
+    await phoneGo(page, 'meetings');
     await openDay();
     await expect(list).toContainText('Phone calendar m005');
     // Not released: the phone is told nothing of it.
     await expect(list.locator('[data-foreign]')).toHaveCount(0);
 
     const reread = async (count: number): Promise<void> => {
-      await page.getByRole('button', { name: '← Meetings' }).click();
+      await phoneGo(page, 'meetings');
       await openDay();
       await expect(list.locator('[data-foreign]')).toHaveCount(count);
     };
@@ -656,8 +660,7 @@ test('a decision is answered on the phone in own words', async ({ page }) => {
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'List', exact: true }).click();
-    await page.getByTestId('open-decisions').click();
+    await phoneGo(page, 'decide');
     const card = page.getByTestId('decision').filter({ hasText: 'Which grid' });
     await expect(card).toBeVisible();
     await card.getByRole('button', { name: 'Something else', exact: true }).click();

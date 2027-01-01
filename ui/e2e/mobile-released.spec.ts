@@ -8,6 +8,7 @@ import { devices, type Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { STATE } from './global';
 import { pairingLink, removeFile } from './hub';
+import { phoneGo } from './phone-nav';
 
 test.use({ ...devices['Pixel 7'], channel: 'chrome', locale: 'en-US' });
 
@@ -42,7 +43,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
       if (r.method() === 'POST') sent.push(r.postData() ?? '');
     });
     const problems = await pairPhone(page);
-    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-questions-open').click();
     await page.getByRole('button', { name: `Begin new questions: Phone questions ${tag}` }).click();
     await expect(page.getByTestId('question-text')).toContainText(`What is a lock ${tag}?`);
@@ -63,7 +64,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
     // Read again from the hub, the question counts as answered today.
     await page.reload();
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-questions-open').click();
     await expect(page.getByRole('heading', { name: 'Question cards', level: 2 })).toBeVisible();
     await expect(page.getByText(`What is a lock ${tag}?`)).toBeVisible();
@@ -109,7 +110,7 @@ test('a report opens on the phone, and a place in its recording plays from that 
     });
     // The engine knows no chapters of a report, and the hub refuses a phone the question: the recording plays without.
     const problems = await pairPhone(page, /403.*\/api\/tasks\/chapters/);
-    await page.getByTestId('open-reports').click();
+    await phoneGo(page, 'read');
     await page.locator('[data-report="lib.nvim/2026-12-02_phone-walk-m001"]').click();
     await expect(page.getByTestId('report-title')).toHaveText('Phone walk m001');
     await page.getByTestId('report-text').getByRole('button', { name: '05:12' }).click();
@@ -148,7 +149,7 @@ test('a book and a picture a path links to open on the phone after a question, a
       if (new URL(r.url()).pathname === '/api/tasks/linked_file') parts.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
     });
     const problems = await pairPhone(page);
-    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-all-paths').click();
     await page.getByTestId('paths').getByRole('button', { name: /Phone books m001/ }).click();
     const dialog = page.getByTestId('linked-file');

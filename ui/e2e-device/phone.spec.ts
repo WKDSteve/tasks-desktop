@@ -4,6 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type CDPSession, type Page, type Response } from '@playwright/test';
 import { STATE } from '../e2e/global';
 import { origin, pairingLink, port, removeFile } from '../e2e/hub';
+import { phoneGo, phoneQueue } from '../e2e/phone-nav';
 import {
   assertChromeInFront,
   chromeTab,
@@ -162,10 +163,11 @@ DEVICE SUITE: Chrome is not in front any more, the tabs of ${origin()} stay open
 test('pairs through a pairing link', async () => {
   page = await openPage(phone!, pairingLink(state().config).replace('/#pair=', '/m/#pair='));
   await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live', { timeout: 15_000 });
-  expect(new URL(page.url()).hash).toBe('');
-  // the page starts on Today (what to take next); the list is one tap away
-  await expect(page.getByRole('region', { name: 'Next' }).getByRole('button').first()).toBeVisible();
-  await page.getByRole('button', { name: 'List' }).click();
+  // The code is gone from the address; what the page writes there is the place it shows.
+  expect(new URL(page.url()).hash).toMatch(/^(#area=tasks&view=today)?$/);
+  // the page starts on its home page (what to take next); the list is in the menu
+  await expect(page.locator('details[data-sec="next"]').getByTestId('today-next').getByRole('button').first()).toBeVisible();
+  await phoneGo(page, 'list');
   await expect(page.getByTestId('task-list').locator('[data-id]').first()).toBeVisible();
 });
 
@@ -182,7 +184,7 @@ test('creates a task and sets its status', async () => {
   await create('Device capture d001');
   await expect(page.getByTestId('notice')).toHaveText('Created: “Device capture d001”');
   expect(existsSync(taskFile('device-capture-d001'))).toBe(true);
-  await page.getByRole('button', { name: 'List' }).click();
+  await phoneGo(page, 'list');
   await page.locator('[data-id="lib.nvim/device-capture-d001"]').click();
   await expect(page.getByTestId('task-body')).toBeVisible();
   await page.getByLabel('Status').selectOption('doing');
@@ -191,7 +193,7 @@ test('creates a task and sets its status', async () => {
 });
 
 test('a change on the PC is a conflict, nothing is overwritten', async () => {
-  await page.getByRole('button', { name: 'List' }).click();
+  await phoneGo(page, 'list');
   await page.locator('[data-id="lib.nvim/device-capture-d001"]').click();
   await expect(page.getByTestId('task-body')).toBeVisible();
   const file = taskFile('device-capture-d001');
@@ -199,7 +201,7 @@ test('a change on the PC is a conflict, nothing is overwritten', async () => {
   writeFileSync(file, changed);
   await page.getByLabel('Status').selectOption('blocked');
   await page.getByRole('button', { name: 'Set status' }).click();
-  await page.getByRole('button', { name: /Waiting/ }).click();
+  await phoneQueue(page);
   await expect(page.getByTestId('queue').locator('li')).toHaveAttribute('data-state', 'conflict');
   expect(readFileSync(file, 'utf8')).toBe(changed);
   await page.getByRole('button', { name: 'Drop' }).click();
@@ -209,7 +211,7 @@ test('a change on the PC is a conflict, nothing is overwritten', async () => {
 test('finishes a task after the preview and goes back to the list', async () => {
   await create('Device finish d002');
   await expect(page.getByTestId('notice')).toHaveText('Created: “Device finish d002”');
-  await page.getByRole('button', { name: 'List' }).click();
+  await phoneGo(page, 'list');
   await page.locator('[data-id="lib.nvim/device-finish-d002"]').click();
   await page.getByRole('button', { name: 'Finish …' }).click();
   await expect(page.getByTestId('done-preview')).toBeVisible();
@@ -260,7 +262,7 @@ test('the page Lernen: the next step of a path is ticked learned on the way, the
     ].join('\n'),
   );
   try {
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await expect(page.getByRole('region', { name: 'My learning' }).getByRole('group', { name: 'Period' })).toBeVisible();
     const step = page.locator('li[data-step="lib.nvim/device-learn-d001"]');
     await expect(step).toContainText('Second d001');
@@ -294,7 +296,7 @@ test('an exercise point: its task as a sheet, its result typed without a zoom an
     ].join('\n'),
   );
   try {
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-all-paths').click();
     await page.getByTestId('paths').getByRole('button', { name: /Device exercise d001/ }).click();
     const point = page.locator('li[data-point="ls"]');
@@ -374,7 +376,7 @@ test('the competence map: drawn with its arrows, a requirement not released as a
   };
   page.on('response', onResponse);
   try {
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await phoneGo(page, 'next');
     await page.getByTestId('learn-pathmap').click();
     await expect(page.getByRole('heading', { name: 'Competence map' })).toBeVisible();
     const canvas = page.getByTestId('pathmap-canvas');
@@ -473,8 +475,7 @@ test('a report: found in the list, its text with a table, an open task it names 
     ].join('\n'),
   );
   try {
-    await page.getByRole('button', { name: 'Today', exact: true }).click();
-    await page.getByTestId('open-reports').click();
+    await phoneGo(page, 'read');
     await page.getByTestId('reports-search').fill('d001');
     await page.locator('[data-report="lib.nvim/2026-12-20_device-report-d001"]').click();
     await expect(page.getByTestId('report-title')).toHaveText('Device report d001');
@@ -494,7 +495,7 @@ test('offline, a new task waits and is sent when the PC is back', async () => {
   await reachable(false);
   await create('Device offline d004');
   await expect(page.getByTestId('notice')).toHaveText('Waiting for the PC: “Device offline d004”', { timeout: 15_000 });
-  await page.getByRole('button', { name: /Waiting/ }).click();
+  await phoneQueue(page);
   await expect(page.getByTestId('queue').locator('li')).toHaveAttribute('data-state', 'waiting');
   expect(existsSync(taskFile('device-offline-d004'))).toBe(false);
   // Back online: the page sends by itself (the `online` event), "Send now" is the way when it does not.
@@ -509,7 +510,7 @@ test('unpairing deletes the list and what waits', async () => {
   await reachable(false);
   await create('Device unpair d005');
   await expect(page.getByTestId('notice')).toHaveText('Waiting for the PC: “Device unpair d005”', { timeout: 15_000 });
-  await page.getByRole('button', { name: /Waiting/ }).click();
+  await phoneQueue(page);
   await page.getByRole('button', { name: 'Disconnect and delete the data' }).click();
   await page.getByTestId('forget-confirm').getByRole('button', { name: 'Disconnect and delete the data' }).click();
   await expect(page.getByRole('heading', { name: 'Connect to the PC' })).toBeVisible();
