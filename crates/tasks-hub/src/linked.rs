@@ -522,6 +522,8 @@ mod tests {
         let vault = dir.0.join("vault");
         let outside = Dir(dir.0.with_extension("outside"));
         write(&outside.0.join("secret.pdf"), "x");
+        // No word of the link starts with a dot, the folder it leads to does.
+        write(&dir.0.join("Books/.kept/notes.pdf"), "x");
         for (to, at) in [
             (outside.0.clone(), dir.0.join("Books/out")),
             (
@@ -529,6 +531,7 @@ mod tests {
                 vault.join("a/ROADMAP/paths/p/assets/in"),
             ),
             (dir.0.join("Books/keys"), dir.0.join("Books/pages")),
+            (dir.0.join("Books/.kept"), dir.0.join("Books/kept")),
         ] {
             if !linked_folder(&to, &at) {
                 eprintln!("SKIP: no link of a folder can be made here");
@@ -540,6 +543,7 @@ mod tests {
             "../../../../../Books/out/secret.pdf".to_owned(),
             "assets/in/x.png".to_owned(),
             "../../../../../Books/pages/id.pem".to_owned(),
+            "../../../../../Books/kept/notes.pdf".to_owned(),
         ];
         for link in &links {
             let open = base.target(link, |_| true).and_then(|t| base.open(&t));
