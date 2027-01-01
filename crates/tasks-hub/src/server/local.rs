@@ -134,7 +134,7 @@ mod tests {
         finished history activity machines reports report report_named_by report_file code rule waits work_order badge \
         links enums order lists list_groups groupings views plan_for plan_compare plan_history release_state claims_refresh check \
         meetings meeting meeting/ics meeting/thumb meeting/transcript contacts time_entries worktime time_stats time_by_path \
-        time_type_list calendars calendar_events calendar_released time_feed contact contacts_export checklists checklist asset media \
+        time_type_list calendars calendar_events calendar_released time_feed contact contacts_export checklists checklist asset media linked_file \
         chapters paths path task_tree milestone milestones learn_next learn_notes learn_evidence learn_history \
         learn_questions competences decisions meeting_parse ops estimate upload board promote_targets promote_across check_all \
         engine_vars control intent setup vault_sync repos repos/image repos/suggest repos/status brief phone_view \
