@@ -9,7 +9,7 @@ import { expectAccessible, violations, watchViolations } from './a11y';
 import { aiDesktopDoubleIn } from './ai-desktop';
 import { STATE } from './global';
 import { ABNAHME_SLUG, HAND_KEYS_SLUG, HAND_SLUG, MIXED_SLUG, origin, pairingLink, pickedFolder, removeFile } from './hub';
-import { choosePlan, chooseProject, expectPlan, planRow, expectOrder, openSide, sideSection, tickAreas, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField } from './menu';
+import { choosePlan, chooseProject, expectPlan, planRow, expectOrder, openSide, sideSection, tickAreas, exportAs, exportButton, exportEntries, goTo, inViewOptions, openViewOptions, railItem, setOrder, viewTab, showPlanAs, expectPlanAs, zoomTimeline, statusField, escapeMenu } from './menu';
 import { logLines } from './lines';
 import { closeOptions, openOptions, optionSwitch, setOption, toggleOption } from './options';
 import { vaultPref } from './vault-prefs';
@@ -549,8 +549,7 @@ test('a task moved between the groups of a view writes the field: by key first, 
   // The menu of a group by key: Shift+F10 on a card opens the menu of its group (the heading of a column takes no focus).
   await card(first, 'e2e-drag-v001-two').focus();
   await page.keyboard.press('Shift+F10');
-  await expect(page.getByRole('menu', { name: 'Context menu' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escapeMenu(page, page.getByRole('menu', { name: 'Context menu' }));
   await expect(card(first, 'e2e-drag-v001-two')).toBeFocused();
 
   // Leave the vault as the other tests know it: the view goes (the two tasks have names no other test uses).
@@ -579,8 +578,7 @@ test('the context menu opens a selection as a view to try: by key from a row, Es
   await expect(menu.getByRole('menuitem', { name: 'Open in a new tab' })).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(menu.getByRole('menuitem', { name: 'Copy the id' })).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  await escapeMenu(page, menu);
   await expect(row).toBeFocused();
 
   // An entry by key: the area of the task as a list, a view to try - shown on the tab, no file written.
@@ -632,9 +630,7 @@ test('the context menu opens a selection as a view to try: by key from a row, Es
   await choice.click();
   await choice.focus();
   await page.keyboard.press('Shift+F10');
-  await expect(menu).toBeVisible();
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  await escapeMenu(page, menu);
   await expect(choice).toBeFocused();
   await page.keyboard.press('Shift+F10');
   await expect(menu).toBeVisible();
@@ -3287,8 +3283,7 @@ test('the menu bar opens with the keyboard, the tabs switch views, the options l
   await work.focus();
   await page.keyboard.press('ArrowDown');
   await expect(page.getByRole('menu').getByRole('menuitem').first()).toBeFocused();
-  await page.keyboard.press('Escape');
-  await expect(page.getByRole('menu')).toHaveCount(0);
+  await escapeMenu(page, page.getByRole('menu'));
   await expect(work).toBeFocused();
 
   // A menu that was opened with the mouse closes when the focus leaves the bar.
@@ -7586,7 +7581,7 @@ test('the context menu of a task changes its status and priority and shows it in
   // The menu is built when it opens: one opened while the write is on its way has its radios locked for good. Nothing
   // on a list says that the write is over, so a menu with locked entries is closed and opened again.
   await expect(async () => {
-    if (await menu.isVisible()) await page.keyboard.press('Escape');
+    if (await menu.isVisible()) await escapeMenu(page, menu);
     await row.click({ button: 'right' });
     await expect(menu).toBeVisible({ timeout: 1000 });
     await expect(menu.getByRole('menuitemradio', { name: 'P1' })).toBeEnabled({ timeout: 1000 });
@@ -7604,8 +7599,7 @@ test('the context menu of a task changes its status and priority and shows it in
   await expect(menu.getByRole('menuitem', { name: 'Copy the id' })).toBeVisible();
   // The hint of the first entry is closed by its own Escape (the hint popup), then the menu by the next.
   await page.keyboard.press('ArrowDown');
-  await page.keyboard.press('Escape');
-  await expect(menu).toHaveCount(0);
+  await escapeMenu(page, menu);
 
   // Where nobody offers anything the browser's menu stays: nothing opens on the bar.
   await page.getByRole('menubar').click({ button: 'right', position: { x: 2, y: 2 } });
@@ -7633,6 +7627,10 @@ test('menus: every entry of every menu of the bar explains itself with a hint', 
     // The hint shows on hover of an entry that can be reached: the popup of the hint, not only the attribute.
     await items[0]!.hover();
     await expect(page.locator('#hint-tip')).toBeVisible();
+    // The first Escape is the hint's, the next one the menu's.
+    await page.keyboard.press('Escape');
+    await expect(page.locator('#hint-tip')).toBeHidden();
+    await expect(popup).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(popup).toHaveCount(0);
   }
@@ -8727,8 +8725,7 @@ test('in a narrow window the popup of the last menu of the bar stays inside it, 
   expect(box.right).toBeLessThanOrEqual(box.width);
   // No sideways scroll of the page.
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  await page.keyboard.press('Escape');
-  await expect(popup).toHaveCount(0);
+  await escapeMenu(page, popup);
   await expect(last).toBeFocused();
 });
 

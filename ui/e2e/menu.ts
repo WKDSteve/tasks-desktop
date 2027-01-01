@@ -197,3 +197,19 @@ export async function showTimes(page: Page): Promise<void> {
   await page.keyboard.press('Escape');
   await expect(section).toBeHidden();
 }
+
+/**
+ * Close the open `menu` with Escape. A hint that stands over one of its entries takes the first press for itself, and
+ * whether one stands by then is a matter of its delay: the second press comes only where the menu is still there.
+ */
+export async function escapeMenu(page: Page, menu: Locator): Promise<void> {
+  await expect(menu).toBeVisible();
+  await page.keyboard.press('Escape');
+  // What the press did is drawn.
+  await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => setTimeout(done))));
+  if ((await menu.count()) > 0) {
+    await expect(page.locator('#hint-tip')).toBeHidden();
+    await page.keyboard.press('Escape');
+  }
+  await expect(menu).toHaveCount(0);
+}

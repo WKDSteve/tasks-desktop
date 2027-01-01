@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
-import { goTo } from './menu';
+import { escapeMenu, goTo } from './menu';
 
 test.use({ locale: 'en-US' });
 
@@ -72,9 +72,8 @@ test('the menu bar: a letter in an open menu goes to the next item with it, a le
 
   // Escape closes onto the title; with a menu open again, Left goes to the title before and opens its menu, and a
   // letter on a title goes to the next title with it.
-  await page.keyboard.press('Escape');
+  await escapeMenu(page, page.getByRole('menu'));
   await expect(help).toBeFocused();
-  await expect(page.getByRole('menu')).toHaveCount(0);
   const work = page.getByRole('menuitem', { name: 'Work', exact: true });
   await work.click();
   await expect(page.getByRole('menu')).toBeVisible();

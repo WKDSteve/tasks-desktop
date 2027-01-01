@@ -4,6 +4,7 @@ import { expect, test } from './fixtures';
 import { collectShell, diffShell, paletteRecolor, SHELL_PROBES, type ShellSignature } from 'appkit-ui/shell-check';
 import golden from 'appkit-ui/shell.golden.json' with { type: 'json' };
 import { STATE } from './global';
+import { escapeMenu } from './menu';
 
 // The shell of this page is the one of every app of appkit: the styles of the page, the menu bar, an open menu and the
 // palette are those of the reference kept with the kit (`shell.golden.json`). A page that overrides a token or a rule of
@@ -32,7 +33,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await page.getByRole('menuitem', { name: 'Project', exact: true }).click();
     await expect(page.getByRole('menu')).toBeVisible();
     await read();
-    await page.keyboard.press('Escape');
+    await escapeMenu(page, page.getByRole('menu'));
     await page.keyboard.press('Control+k');
     await expect(page.getByRole('combobox')).toBeVisible();
     await read();

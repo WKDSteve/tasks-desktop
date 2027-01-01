@@ -4,7 +4,7 @@ import type { Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
-import { goToArea, menuTab, viewTab } from './menu';
+import { escapeMenu, goToArea, menuTab, viewTab } from './menu';
 import { removeFile } from './hub';
 
 // The contacts against the real hub and engine: the view in the tab Office with its search and filters, the page with
@@ -57,7 +57,7 @@ test('Contacts: a tab of Office, New contact in the menu Work and at the end of 
   await pair(page, '/#view=list');
   await menuTab(page, 'Work').click();
   await expect(page.getByRole('menu', { name: 'Work' }).getByRole('menuitem', { name: 'New contact ...' })).toBeVisible();
-  await page.keyboard.press('Escape');
+  await escapeMenu(page, page.getByRole('menu', { name: 'Work' }));
   await goToArea(page, 'office');
   await expect(viewTab(page, 'Contacts')).toHaveAttribute('href', /#view=contacts/);
   await viewTab(page, 'Contacts').click();

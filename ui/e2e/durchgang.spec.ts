@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { expectAccessible, violations, watchViolations } from './a11y';
 import { STATE } from './global';
-import { type Area, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, tickAreas, viewTabs } from './menu';
+import { type Area, escapeMenu, expectOrder, exportAs, goTo, goToArea, moreViews, railItem, setOrder, tickAreas, viewTabs } from './menu';
 import { CLOSE_TASK, OPEN_TASK } from './open-task';
 
 // The findings of the walk through the page (2026-10-17): layout, keyboard and wording, each with the test that was
@@ -92,7 +92,7 @@ test('the last menu opens inside the window, and a choice closes when the focus 
   expect(box, 'the popup has a box').not.toBeNull();
   expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(480);
   await expectAccessible(page, 'the open Help menu');
-  await page.keyboard.press('Escape');
+  await escapeMenu(page, popup);
 
   await showList(page);
   // The popup of the element before is still warm when the choice is pressed (the order that once put a popup under the

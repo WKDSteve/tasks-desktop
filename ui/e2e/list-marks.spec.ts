@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
+import { escapeMenu } from './menu';
 
 // The marks of a row in the list have a width of their own (TaskRow.svelte, `--col-meta`): the mark "touches n areas"
 // (`↔ n`) comes from its own request (`/api/tasks/links`), later than the rows, and must not move the title when it
@@ -281,8 +282,7 @@ test('a narrow row has a button More with the actions of the bar, by mouse, fing
     if (hasTouch) await more.tap();
     else await more.click();
     await listed();
-    await page.keyboard.press('Escape');
-    await expect(menu).toHaveCount(0);
+    await escapeMenu(page, menu);
     await expect(more).toBeFocused();
     await page.keyboard.press('Enter');
     await listed();
