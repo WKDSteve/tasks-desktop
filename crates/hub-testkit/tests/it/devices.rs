@@ -171,6 +171,8 @@ beta.nvim/loose
                 past_the_guard,
                 meetings,
                 phone_view,
+                // The folder of the checkouts: the vault lies in it beside the repos.
+                snapshot_root: name.starts_with("linked").then(|| dir.to_path_buf()),
                 ..Extras::default()
             },
         )
@@ -1408,6 +1410,144 @@ async fn a_phone_plays_the_recordings_a_report_of_a_released_area_links_to_and_n
             "{area} {file}: {doc}"
         );
     }
+}
+
+/// A phone reads the files the text of a released task or path links to, in the released areas and in the repos, and no
+/// other: not one it only names, none of a private area, of the work or with a login, nor a document of the vault.
+#[tokio::test]
+async fn a_phone_reads_only_the_files_a_released_text_links_to() {
+    let _one = ONE_AT_A_TIME.lock().await;
+    let r = Rig::watched("linked").await;
+    for (file, text) in [
+        (
+            "vault/alpha.nvim/ROADMAP/paths/assets/circuit.json",
+            r#""circuit""#,
+        ),
+        (
+            "vault/alpha.nvim/ROADMAP/paths/assets/beside.json",
+            r#""beside""#,
+        ),
+        ("vault/alpha.nvim/ROADMAP/tasks/other.md", "document"),
+        ("vault/secret-area/assets/x.json", r#""secret""#),
+        ("Books/one.json", r#""book""#),
+        ("Books/.env", "login"),
+        (
+            "Books/.git/config",
+            "[remote \"origin\"]\n\turl = https://github.com/me/Books.git\n",
+        ),
+        ("Tricentis/x.json", r#""work""#),
+    ] {
+        let path = r._dir.join(file);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text).unwrap();
+    }
+    let links = [
+        "assets/circuit.json",
+        "../../../../Books/gone.json",
+        "../../../secret-area/assets/x.json",
+        "../tasks/other.md",
+        "../../../../Books/.env",
+        "../../../../Tricentis/x.json",
+        "../../../../../beyond.json",
+    ];
+    let note: String = links.iter().map(|l| format!("[x]({l}) ")).collect();
+    let book = "../../../../Books/one.json";
+    r.merge(
+        "path",
+        &json!({
+            "path": { "id": "alpha.nvim/p1", "area": "alpha.nvim", "title": "P",
+                      "file": "alpha.nvim/ROADMAP/paths/p1.md" },
+            "body": "Text",
+            "nodes": [{ "index": 1, "key": "a", "state": "open", "label": "The book",
+                        "link": format!("{book}#page=3"), "note": note }],
+            "levels": [] }),
+    );
+    let (_, phone) = r.phone().await;
+    let (status, doc) = r
+        .send("GET", "/api/tasks/path?id=alpha.nvim/p1", &phone, "")
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    assert_eq!(
+        doc["linked_files"],
+        json!([
+            { "link": book, "size": 6, "github": "https://github.com/me/Books/blob/HEAD/one.json" },
+            { "link": links[0], "size": 9 },
+            { "link": links[1], "github": "https://github.com/me/Books/blob/HEAD/gone.json" }
+        ]),
+        "{doc}"
+    );
+    assert_eq!(doc["nodes"][0]["link"], format!("{book}#page=3"), "{doc}");
+
+    let ask = async |query: &str| {
+        r.send(
+            "GET",
+            &format!("/api/tasks/linked_file?{query}"),
+            &phone,
+            "",
+        )
+        .await
+    };
+    for (link, text) in [(book, "book"), (links[0], "circuit")] {
+        let (status, doc) = ask(&format!("kind=path&id=alpha.nvim/p1&link={link}")).await;
+        assert_eq!((status, doc), (200, json!(text)), "{link}");
+    }
+    let refused = |link: &str| format!("kind=path&id=alpha.nvim/p1&link={link}");
+    let mut queries: Vec<String> = links[1..].iter().map(|l| refused(l)).collect();
+    // There, and allowed by its place, but the text does not link to it.
+    queries.push(refused("assets/beside.json"));
+    queries.push(refused("../paths/assets/circuit.json"));
+    for id in ["secret-area/p1", "beta.nvim/p1", "nope/p1"] {
+        queries.push(format!("kind=path&id={id}&link={book}"));
+    }
+    for query in &queries {
+        let (status, doc) = ask(query).await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (404, &json!("no_file")),
+            "{query}: {doc}"
+        );
+    }
+    for query in [
+        "kind=report&id=alpha.nvim/p1&link=assets/circuit.json",
+        "kind=path&id=alpha.nvim/p1&link=assets/circuit.json%23x",
+        "kind=path&id=alpha.nvim/p1&link=/etc/passwd",
+    ] {
+        let (status, doc) = ask(query).await;
+        assert_eq!(
+            (status, &doc["error"]["code"]),
+            (400, &json!("bad_query")),
+            "{query}: {doc}"
+        );
+    }
+
+    // A task has the same rule.
+    r.merge(
+        "task",
+        &json!({
+            "task": { "id": "alpha.nvim/t1", "area": "alpha.nvim", "title": "T", "status": "open",
+                      "file": "alpha.nvim/ROADMAP/tasks/t1.md" },
+            "body": format!("[the book]({book})") }),
+    );
+    let (status, doc) = r
+        .send("GET", "/api/tasks/task?id=alpha.nvim/t1", &phone, "")
+        .await;
+    assert_eq!(
+        (status, &doc["linked_files"][0]["link"]),
+        (200, &json!(book)),
+        "{doc}"
+    );
+    let (status, doc) = ask(&format!("kind=task&id=alpha.nvim/t1&link={book}")).await;
+    assert_eq!((status, doc), (200, json!("book")));
+
+    // An area taken back: the path says it is of another area than its id.
+    r.merge(
+        "path",
+        &json!({ "path": { "id": "alpha.nvim/p1", "area": "secret-area", "title": "P",
+                           "file": "alpha.nvim/ROADMAP/paths/p1.md" },
+                 "body": format!("[x]({book})"), "nodes": [], "levels": [] }),
+    );
+    let (status, _) = ask(&format!("kind=path&id=alpha.nvim/p1&link={book}")).await;
+    assert_eq!(status, 404);
 }
 
 /// The working order reaches a phone cut: only the released area it names, no word of the engine that names a task it

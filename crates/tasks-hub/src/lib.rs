@@ -28,6 +28,7 @@ pub mod enginevars;
 pub mod family;
 pub mod firststart;
 pub mod keeprunning;
+pub mod linked;
 pub mod loginentry;
 pub mod mail;
 pub mod marker;

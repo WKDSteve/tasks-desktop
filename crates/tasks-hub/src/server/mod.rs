@@ -73,6 +73,7 @@ pub(crate) mod device_cut;
 mod events;
 mod history;
 mod learn;
+mod linked;
 mod local;
 mod mail;
 mod media;
@@ -524,6 +525,7 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
         // The image files below `assets/` of a task, plan, project, path or meeting (concept "Lernplan" 11.3, E12).
         .route(&r("asset"), get(self::assets::asset))
         .route(&r("media"), get(self::media::media))
+        .route(&r("linked_file"), get(self::linked::linked_file))
         .route(
             &r("takt"),
             get(self::takt::takt_get)

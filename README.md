@@ -929,6 +929,10 @@ everything*. Its `cover` stands in its head. The page reads each image with the 
   `report`) it is a recording below the `assets/` beside a report that its text links to; that kind alone is there for a
   paired phone, of the reports of released areas (every other: `403 not_for_devices`). The web
   variant answers the other kinds the same route from the chosen folder, the whole file at once (`200`; the browser holds it there).
+- `GET /api/tasks/linked_file?kind=task|path&id=<area>/<slug>&link=...`: a file the text of a task or a learning path links
+  to (`link` as the text has it, without `#page=...`), in the same parts. `task` and `path` list them for a paired
+  phone as `linked_files` (`link`, `size` when the file is here, `github` when its repo is there); which are handed on is in
+  [SECURITY.md](docs/SECURITY.md). `404 no_file`: none of them. Not in the web variant.
 - `GET /api/tasks/chapters?id=<area>/<slug>`: the recordings of an item with their chapters (`tasks.chapters`,
   capability `chapters`), as the engine reads them from `<name>.chapters.vtt` beside each recording. `400 bad_id`: the
   id is no `<area>/<slug>`; not for a paired phone. They are written by the operation `chapters_set` (the whole list of

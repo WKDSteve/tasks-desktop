@@ -94,9 +94,11 @@ pub(super) async fn path(
     }
     match ask_as(&st, device, Calls::Path, Some(&json!({ "id": id }))).await {
         Ok(reply) if device => {
-            let cut = serde_json::from_str::<serde_json::Value>(&reply.text)
-                .ok()
-                .and_then(|doc| device_cut::path(&rt.classes, &doc));
+            let whole = serde_json::from_str::<serde_json::Value>(&reply.text).unwrap_or_default();
+            let mut cut = device_cut::path(&rt.classes, &whole);
+            if let Some(cut) = &mut cut {
+                super::linked::add(&st, "path", &whole, cut).await;
+            }
             match cut {
                 Some(doc) => json_response(StatusCode::OK, doc.to_string(), None),
                 None => not_found(),

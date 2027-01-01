@@ -1699,6 +1699,21 @@ the PC, the engine knows none for a report. Tested in `devices.rs`,
 `a_phone_plays_the_recordings_a_report_of_a_released_area_links_to_and_no_other`, and with the engine in
 `real_assets.rs`.
 
+**The files a text links to** (`GET /api/tasks/linked_file`, `crate::linked`; for a paired phone allowed by Stefan
+2026-12-31, released at `read`). A phone reads in `task` and `path` which files of this machine the text links to
+(`linked_files`: the link, the size, the address on GitHub) and may read one of them in parts like a recording. What is
+handed on is the target of a link of the text as the phone reads it, and of the label and note of a point; the page names a link, never
+a path. It lies, by its words and again once every link of the file system is followed, below the folder of the
+checkouts (`REPOS_DIR`) or in a released area of the vault. Never handed on: documents of the vault (`.md`) and its
+meetings, contacts, work time, study and decisions, which have routes that cut them; another vault; a repo of the work (by its name or its
+remote, `repo_text`); a name of the deny list (logins and keys) and any name that starts with a dot; a file
+beside the areas or the repos. What is refused is not listed and is `404 no_file`, whatever the reason. So a link written
+into a released text releases that file of any other repo: whoever may write into a released area may do that, and
+without a hub that runs on the PC of the person there is none (a hub that runs as a server hands on nothing). Every part is checked
+anew. HTML and everything that is text goes out as `text/plain`, what the hub does not know as
+`application/octet-stream`, with `nosniff`, the seal of an image and `no-store`. Tested in `linked.rs` and in `devices.rs`,
+`a_phone_reads_only_the_files_a_released_text_links_to`.
+
 The address carries no key: as for the images, a request without the session header gets nothing, so an address put
 into `<video src>` or opened in a tab shows nothing.
 

@@ -158,9 +158,11 @@ pub(super) async fn task(
     }
     match task_document(&st, query.as_deref()).await {
         Ok(text) if device => {
-            let cut = serde_json::from_str::<serde_json::Value>(&text)
-                .ok()
-                .and_then(|doc| device_cut::task(&rt.classes, &doc, &device_plans(&st)));
+            let whole = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+            let mut cut = device_cut::task(&rt.classes, &whole, &device_plans(&st));
+            if let Some(cut) = &mut cut {
+                self::linked::add(&st, "task", &whole, cut).await;
+            }
             match cut {
                 Some(doc) => json_response(StatusCode::OK, doc.to_string(), None),
                 None => not_found(),
@@ -4863,6 +4865,8 @@ pub(super) fn guard_rules() -> GuardRules {
     .with_device_route(crate::IDENTITY.route("report_named_by"), Level::Read)
     // The recordings a report of a released area links to; the handler refuses a phone every other kind (`media`).
     .with_device_route(crate::IDENTITY.route("media"), Level::Read)
+    // The files the text of a task or a path of a released area links to (`linked`).
+    .with_device_route(crate::IDENTITY.route("linked_file"), Level::Read)
     // The working order of a released area, cut (`device_cut::work_order`). A task is moved in it through `ops`
     // (`reorder` with the basis `work_order`, level `change`).
     .with_device_route(crate::IDENTITY.route("work_order"), Level::Read)

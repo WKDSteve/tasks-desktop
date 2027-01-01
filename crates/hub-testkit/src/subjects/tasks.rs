@@ -80,7 +80,7 @@ fn start_phone_hub(
     })
 }
 
-const DATA_ROUTES: [&str; 66] = [
+const DATA_ROUTES: [&str; 67] = [
     "snapshot",
     "task",
     "next",
@@ -121,6 +121,7 @@ const DATA_ROUTES: [&str; 66] = [
     "contact",
     "asset",
     "media",
+    "linked_file",
     "chapters",
     "paths",
     "path",
@@ -279,6 +280,7 @@ impl Subject for Tasks {
             "meeting/transcript",
             "asset",
             "media",
+            "linked_file",
             "chapters",
             "meeting_parse",
             "board",

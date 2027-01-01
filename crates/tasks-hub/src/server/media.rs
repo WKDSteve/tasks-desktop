@@ -21,14 +21,14 @@ use crate::report_files;
 const NO_RECORDING: &str = "file is a video or a sound below assets/";
 
 /// What the disk had for a request.
-enum Found {
+pub(super) enum Found {
     /// The asker holds this version (its tag) already.
     Seen(String),
     Part(Read),
 }
 
 /// A part of a recording as read from the disk.
-struct Read {
+pub(super) struct Read {
     kind: &'static str,
     size: u64,
     tag: String,
@@ -50,7 +50,7 @@ fn tag_of(meta: &std::fs::Metadata) -> String {
 /// The part of the file at `path` that `range` asks for. `if_range`: the range counts only for the version it names
 /// (another one is asked for whole, so nobody puts parts of two versions together). `seen`: with the tag of this
 /// version nothing is read.
-fn read_part(
+pub(super) fn read_part(
     path: &std::path::Path,
     kind: &'static str,
     range: Option<&str>,
@@ -163,19 +163,19 @@ async fn report_with(
 }
 
 /// The answer to a part that was read.
-fn answer(read: Read, name: &str) -> Response {
+pub(super) fn answer(read: Read, name: &str) -> Response {
     let mut response = match read.part {
         Part::RangeNeeded => {
             return error_body(
                 StatusCode::PAYLOAD_TOO_LARGE,
                 "range_needed",
-                "the recording is larger than one answer: ask for a range of its bytes",
+                "the file is larger than one answer: ask for a range of its bytes",
             )
         }
         Part::Outside => error_body(
             StatusCode::RANGE_NOT_SATISFIABLE,
             "bad_range",
-            "the range begins behind the end of the recording",
+            "the range begins behind the end of the file",
         ),
         Part::Whole | Part::Bytes { .. } => Response::new(Body::from(read.bytes)),
     };
