@@ -9,6 +9,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
+  expect,
   test as base,
   type Browser,
   type Fixtures,
@@ -326,3 +327,10 @@ export const fixtures: Fixtures<E2eFixtures, object, PlaywrightTestArgs & Playwr
 export const test = base.extend<E2eFixtures>(fixtures);
 
 export { expect } from '@playwright/test';
+
+/** Switch to an area of the phone page (`/m/`) with its sheet from below; it opens at its first target. */
+export async function openPhoneArea(page: Page, area: 'tasks' | 'office' | 'learn'): Promise<void> {
+  await page.getByTestId('area').click();
+  await page.getByTestId('area-sheet').locator(`[data-area="${area}"]`).click();
+  await expect(page.getByTestId('area-sheet')).toHaveCount(0);
+}

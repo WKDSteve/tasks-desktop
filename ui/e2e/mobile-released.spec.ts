@@ -1,10 +1,11 @@
 // What a paired phone was given last, through the real hub and the real engine, with the page of `mobile.lock`: the
-// question cards of the self checks, and the recordings a report links to. The page alone is tested in tasks-mobile on
-// a synthetic vault, the hub alone in crates/hub-testkit; here the two have to understand each other.
+// question cards of the self checks, the recordings a report links to, and the files a path links to. The page alone is
+// tested in tasks-mobile on a synthetic vault, the hub alone in crates/hub-testkit; here the two have to understand
+// each other.
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, type Page } from '@playwright/test';
-import { expect, isMachineFault, test } from './fixtures';
+import { expect, isMachineFault, openPhoneArea, test } from './fixtures';
 import { STATE } from './global';
 import { pairingLink, removeFile } from './hub';
 
@@ -41,7 +42,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
       if (r.method() === 'POST') sent.push(r.postData() ?? '');
     });
     const problems = await pairPhone(page);
-    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
+    await openPhoneArea(page, 'learn');
     await page.getByTestId('learn-questions-open').click();
     await page.getByRole('button', { name: `Begin new questions: Phone questions ${tag}` }).click();
     await expect(page.getByTestId('question-text')).toContainText(`What is a lock ${tag}?`);
@@ -62,7 +63,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
     // Read again from the hub, the question counts as answered today.
     await page.reload();
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
+    await openPhoneArea(page, 'learn');
     await page.getByTestId('learn-questions-open').click();
     await expect(page.getByRole('heading', { name: 'Question cards', level: 2 })).toBeVisible();
     await expect(page.getByText(`What is a lock ${tag}?`)).toBeVisible();
@@ -120,5 +121,57 @@ test('a report opens on the phone, and a place in its recording plays from that 
   } finally {
     removeFile(report);
     removeFile(recording);
+  }
+});
+
+test('a book and a picture a path links to open on the phone after a question, and nothing is read before it', async ({ page }) => {
+  const { vault } = state();
+  const dir = join(vault, 'lib.nvim', 'ROADMAP', 'paths');
+  const books = join(vault, '..', 'repos', 'phone-books-m001');
+  mkdirSync(join(dir, 'assets'), { recursive: true });
+  mkdirSync(books, { recursive: true });
+  const path = join(dir, 'phone-books-m001.md');
+  const book = join(books, 'locks.pdf');
+  const picture = join(dir, 'assets', 'phone-lock-m001.svg');
+  // Larger than one part of the hub (4 MiB).
+  writeFileSync(book, `%PDF-1.4\n${'% synthetic\n'.repeat(400_000)}%%EOF\n`);
+  writeFileSync(picture, '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="10"><rect width="20" height="10" fill="#888"/></svg>');
+  const link = '../../../../repos/phone-books-m001';
+  writeFileSync(
+    path,
+    `---\ntitle: Phone books m001\nstatus: doing\n---\n\n![Lock](assets/phone-lock-m001.svg)\n\n## Lernpunkte\n\n` +
+      `- [ ] [Locks](${link}/locks.pdf#page=3) {#locks}\n- [ ] [Gone](${link}/gone.pdf) {#gone}\n`,
+  );
+  try {
+    const parts: string[] = [];
+    page.on('response', (r) => {
+      if (new URL(r.url()).pathname === '/api/tasks/linked_file') parts.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
+    });
+    const problems = await pairPhone(page);
+    await openPhoneArea(page, 'learn');
+    await page.getByTestId('learn-all-paths').click();
+    await page.getByTestId('paths').getByRole('button', { name: /Phone books m001/ }).click();
+    const dialog = page.getByTestId('linked-file');
+
+    await page.locator('li[data-point="locks"]').getByRole('button', { name: 'Locks' }).click();
+    await expect(dialog.getByTestId('linked-size')).toHaveText('4.6 MB, on your PC, page 3');
+    expect(parts).toEqual([]);
+    await dialog.getByTestId('linked-load').click();
+    await expect(dialog.getByTestId('linked-open')).toHaveAttribute('href', /^blob:.+#page=3$/);
+    expect(parts).toHaveLength(2);
+    expect(parts.every((p) => p.startsWith('206 bytes '))).toBe(true);
+    await dialog.getByRole('button', { name: 'Close' }).click();
+
+    await page.getByRole('button', { name: 'Load the picture: Lock' }).click();
+    await dialog.getByTestId('linked-load').click();
+    await expect(page.getByTestId('path-body').getByRole('img', { name: 'Lock' })).toBeVisible();
+
+    await page.locator('li[data-point="gone"]').getByRole('button', { name: 'Gone' }).click();
+    await expect(dialog.getByTestId('linked-no')).toHaveText('This file is not on the PC (any more).');
+    expect(problems).toEqual([]);
+  } finally {
+    removeFile(path);
+    removeFile(book);
+    removeFile(picture);
   }
 });

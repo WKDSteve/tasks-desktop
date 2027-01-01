@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { devices } from '@playwright/test';
-import { expect, test } from './fixtures';
+import { expect, openPhoneArea, test } from './fixtures';
 import { STATE } from './global';
 import { devicesCommand, origin, pairingLink, removeFile } from './hub';
 import { removeTree, tempDir } from '../web/tmp.mjs';
@@ -43,8 +43,8 @@ test('the phone page pairs, shows only the classified areas and creates a task t
   const csp = response?.headers()['content-security-policy'] ?? '';
   expect(csp).toContain("worker-src 'self'");
   expect(csp).toContain('trusted-types svelte-trusted-html tasks-mobile-worker');
-  // The code leaves the address at once.
-  expect(new URL(page.url()).hash).toBe('');
+  // The code leaves the address at once; what the page writes there is the area and target it shows.
+  expect(new URL(page.url()).hash).toMatch(/^(#area=tasks&view=today)?$/);
   await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
   // Every area of the test vault has a class in areas.json (public or internal), so nothing is left out and the page
   // says no part is missing; an unclassified area is left out by the page (tested in tasks-mobile on its own vault).
@@ -219,7 +219,7 @@ test('the phone page shows a learning path cut by the hub and ticks a point thro
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await openPhoneArea(page, 'learn');
     // The page Lernen: the tile from the series and the next step of the path, both read through the routes a phone
     // has (asked of the engine for the released areas, cut by the hub).
     await expect(page.getByRole('region', { name: 'My learning' }).getByRole('group', { name: 'Period' })).toBeVisible();
@@ -272,7 +272,7 @@ test('the phone page learns an exercise point with its result, which the engine 
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await page.getByRole('button', { name: 'Learn', exact: true }).click();
+    await openPhoneArea(page, 'learn');
     await page.getByTestId('learn-all-paths').click();
     await page.getByTestId('paths').getByRole('button', { name: /Phone exercise m001/ }).click();
     const point = page.locator('li[data-point="ls"]');
@@ -614,7 +614,7 @@ test('a released calendar stands in the day of the meetings on the phone, and go
     await expect(list.locator('[data-foreign]')).toHaveCount(0);
 
     const reread = async (count: number): Promise<void> => {
-      await page.getByRole('button', { name: '← Meetings' }).click();
+      await page.locator('nav.bottom').getByRole('button', { name: 'Meetings', exact: true }).click();
       await openDay();
       await expect(list.locator('[data-foreign]')).toHaveCount(count);
     };
