@@ -4,7 +4,7 @@ import { devices } from '@playwright/test';
 import { expect, test } from './fixtures';
 import { STATE } from './global';
 import { devicesCommand, origin, pairingLink, removeFile } from './hub';
-import { phoneGo, phoneQueue } from './phone-nav';
+import { phoneGo, phonePart, phonePoint, phoneQueue } from './phone-nav';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 
 // The phone page (tasks-mobile, mobile.lock) as this hub serves it under /m/: the real binary, the real engine, the
@@ -175,11 +175,13 @@ test('the phone page names a coming meeting of an internal area without its addr
     await page.getByRole('button', { name: '← Meetings' }).click();
     await page.locator(`[data-meeting="cascade.nvim/${pubSlug}"]`).first().click();
     await expect(page.getByTestId('meeting-title')).toContainText('Phone meeting m004');
+    await phonePart(page, 'meeting', 'people');
     const rita = page.getByRole('checkbox', { name: 'Rita present' });
     await expect(rita).not.toBeChecked();
     expect(await page.content()).not.toContain('rita@example.org');
     await rita.click();
     await expect(rita).toBeChecked();
+    await phonePart(page, 'meeting', 'minutes');
     // A photo from the camera: to the meeting as an image, then its line of the minutes.
     const png = Buffer.from(
       '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a5ad6f0b0000000049454e44ae426082',
@@ -226,22 +228,23 @@ test('the phone page shows a learning path cut by the hub and ticks a point thro
     await phoneGo(page, 'next');
     // The page Lernen: the tile from the series and the next step of the path, both read through the routes a phone
     // has (asked of the engine for the released areas, cut by the hub).
-    await expect(page.getByRole('region', { name: 'My learning' }).getByRole('group', { name: 'Period' })).toBeVisible();
     await expect(page.locator('li[data-step="lib.nvim/lua-lernen"]')).toBeVisible();
     await expect(page.getByText('Only a newer hub shows the next steps.')).toHaveCount(0);
-    await page.getByTestId('learn-all-paths').click();
+    await phonePart(page, 'learn', 'figures');
+    await expect(page.getByRole('group', { name: 'Period' })).toBeVisible();
+    await phoneGo(page, 'paths');
     const list = page.getByTestId('paths');
     await expect(list.getByRole('button', { name: /Lua lernen/ })).toBeVisible();
     await list.getByRole('button', { name: /Lua lernen/ }).click();
     await expect(page.getByTestId('path-title')).toContainText('Lua lernen');
     // The engine's tree as the hub cut it: a link of a point is a web address, its note and reason are there.
-    const manual = page.locator('[data-point="manual"]');
+    const manual = await phonePoint(page, 'manual');
     await expect(manual.getByRole('link')).toHaveAttribute('href', 'https://www.lua.org/manual/5.4/');
     await expect(manual).toContainText('Operatorrangfolge');
-    await expect(page.locator('[data-point="pil"]')).toContainText('nur Kap. 1 gebraucht');
+    await expect(await phonePoint(page, 'pil')).toContainText('nur Kap. 1 gebraucht');
 
     // Ticked on the phone, written by the engine into the file of the path.
-    const meta = page.locator('[data-point="meta"]');
+    const meta = await phonePoint(page, 'meta');
     await meta.getByRole('button', { name: 'Learned' }).click();
     await expect(meta).toHaveAttribute('data-state', 'learned');
     expect(readFileSync(file, 'utf8')).toMatch(/- \[x\] Metatables \{#meta\}/);
@@ -276,10 +279,9 @@ test('the phone page learns an exercise point with its result, which the engine 
   try {
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await phoneGo(page, 'next');
-    await page.getByTestId('learn-all-paths').click();
+    await phoneGo(page, 'paths');
     await page.getByTestId('paths').getByRole('button', { name: /Phone exercise m001/ }).click();
-    const point = page.locator('li[data-point="ls"]');
+    const point = await phonePoint(page, 'ls');
     // The block under the point (as the engine read it, cut by the hub) is not shown raw.
     await expect(point).toContainText('Üben: Verzeichnis m001');
     await expect(point).not.toContainText('**');
@@ -556,8 +558,9 @@ test('work begun and ended on the phone is one entry of the day in the vault', a
     await page.clock.setFixedTime(at(4, 45));
     await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
     await page.getByRole('button', { name: 'End now' }).click();
-    await expect(page.getByTestId('worktime-rows')).toContainText('04:12 – 04:45');
     await expect(page.getByTestId('worktime-now')).toContainText('No work is running');
+    await phonePart(page, 'worktime', 'today');
+    await expect(page.getByTestId('worktime-rows')).toContainText('04:12 – 04:45');
     await expect.poll(entries).toEqual(['- 04:12-04:45 work']);
     expect(problems).toEqual([]);
   } finally {

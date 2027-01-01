@@ -4,7 +4,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type CDPSession, type Page, type Response } from '@playwright/test';
 import { STATE } from '../e2e/global';
 import { origin, pairingLink, port, removeFile } from '../e2e/hub';
-import { phoneGo, phoneQueue } from '../e2e/phone-nav';
+import { phoneGo, phonePart, phonePoint, phoneQueue } from '../e2e/phone-nav';
 import {
   assertChromeInFront,
   chromeTab,
@@ -263,7 +263,9 @@ test('the page Lernen: the next step of a path is ticked learned on the way, the
   );
   try {
     await phoneGo(page, 'next');
-    await expect(page.getByRole('region', { name: 'My learning' }).getByRole('group', { name: 'Period' })).toBeVisible();
+    await phonePart(page, 'learn', 'figures');
+    await expect(page.getByRole('group', { name: 'Period' })).toBeVisible();
+    await phonePart(page, 'learn', 'next');
     const step = page.locator('li[data-step="lib.nvim/device-learn-d001"]');
     await expect(step).toContainText('Second d001');
     await step.getByRole('button', { name: 'Learned: Second d001' }).click();
@@ -296,11 +298,10 @@ test('an exercise point: its task as a sheet, its result typed without a zoom an
     ].join('\n'),
   );
   try {
-    await phoneGo(page, 'next');
-    await page.getByTestId('learn-all-paths').click();
+    await phoneGo(page, 'paths');
     await page.getByTestId('paths').getByRole('button', { name: /Device exercise d001/ }).click();
-    const point = page.locator('li[data-point="ls"]');
-    await point.getByRole('button', { name: 'Task', exact: true }).click();
+    const point = await phonePoint(page, 'ls');
+    await point.getByTestId('exercise-open').click();
     const sheet = page.getByTestId('exercise');
     await expect(sheet.locator('[data-part="aufgabe"] code')).toHaveText('ls -l');
     // The sheet fits the screen of the phone, and its field has a font of 16 px or more: Chrome does not zoom in.
@@ -354,6 +355,8 @@ async function tap(x: number, y: number): Promise<void> {
 }
 
 async function axeClean(): Promise<void> {
+  // A view fades in: measured while it moves, a text has less contrast than it ends with.
+  await page.waitForFunction(() => document.getAnimations().every((a) => a.playState !== 'running'));
   const scan = await new AxeBuilder({ page }).analyze();
   expect(scan.violations).toEqual([]);
 }
@@ -376,8 +379,7 @@ test('the competence map: drawn with its arrows, a requirement not released as a
   };
   page.on('response', onResponse);
   try {
-    await phoneGo(page, 'next');
-    await page.getByTestId('learn-pathmap').click();
+    await phoneGo(page, 'map');
     await expect(page.getByRole('heading', { name: 'Competence map' })).toBeVisible();
     const canvas = page.getByTestId('pathmap-canvas');
     const base = canvas.locator('[data-box="p:lib.nvim/device-map-base-d001"]');
@@ -481,7 +483,7 @@ test('a report: found in the list, its text with a table, an open task it names 
     await expect(page.getByTestId('report-title')).toHaveText('Device report d001');
     const text = page.getByTestId('report-text');
     await expect(text.getByRole('cell', { name: '12' })).toBeVisible();
-    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    await axeClean();
     await text.locator('a[data-ref-kind="task"]').click();
     await expect(page.getByTestId('task-title')).toHaveText('Device capture d001');
     await page.getByRole('button', { name: /^←/ }).click();
@@ -510,7 +512,7 @@ test('unpairing deletes the list and what waits', async () => {
   await reachable(false);
   await create('Device unpair d005');
   await expect(page.getByTestId('notice')).toHaveText('Waiting for the PC: “Device unpair d005”', { timeout: 15_000 });
-  await phoneQueue(page);
+  await phoneGo(page, 'device');
   await page.getByRole('button', { name: 'Disconnect and delete the data' }).click();
   await page.getByTestId('forget-confirm').getByRole('button', { name: 'Disconnect and delete the data' }).click();
   await expect(page.getByRole('heading', { name: 'Connect to the PC' })).toBeVisible();

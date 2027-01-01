@@ -8,7 +8,7 @@ import { devices, type Page } from '@playwright/test';
 import { expect, isMachineFault, test } from './fixtures';
 import { STATE } from './global';
 import { pairingLink, removeFile } from './hub';
-import { phoneGo } from './phone-nav';
+import { phoneGo, phonePart, phonePoint } from './phone-nav';
 
 test.use({ ...devices['Pixel 7'], channel: 'chrome', locale: 'en-US' });
 
@@ -44,6 +44,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
     });
     const problems = await pairPhone(page);
     await phoneGo(page, 'next');
+    await phonePart(page, 'learn', 'questions');
     await page.getByTestId('learn-questions-open').click();
     await page.getByRole('button', { name: `Begin new questions: Phone questions ${tag}` }).click();
     await expect(page.getByTestId('question-text')).toContainText(`What is a lock ${tag}?`);
@@ -65,6 +66,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
     await page.reload();
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
     await phoneGo(page, 'next');
+    await phonePart(page, 'learn', 'questions');
     await page.getByTestId('learn-questions-open').click();
     await expect(page.getByRole('heading', { name: 'Question cards', level: 2 })).toBeVisible();
     await expect(page.getByText(`What is a lock ${tag}?`)).toBeVisible();
@@ -149,12 +151,11 @@ test('a book and a picture a path links to open on the phone after a question, a
       if (new URL(r.url()).pathname === '/api/tasks/linked_file') parts.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
     });
     const problems = await pairPhone(page);
-    await phoneGo(page, 'next');
-    await page.getByTestId('learn-all-paths').click();
+    await phoneGo(page, 'paths');
     await page.getByTestId('paths').getByRole('button', { name: /Phone books m001/ }).click();
     const dialog = page.getByTestId('linked-file');
 
-    await page.locator('li[data-point="locks"]').getByRole('button', { name: 'Locks' }).click();
+    await (await phonePoint(page, 'locks')).getByTestId('point-file').click();
     await expect(dialog.getByTestId('linked-size')).toHaveText('4.6 MB, on your PC, page 3');
     expect(parts).toEqual([]);
     await dialog.getByTestId('linked-load').click();
@@ -163,11 +164,13 @@ test('a book and a picture a path links to open on the phone after a question, a
     expect(parts.every((p) => p.startsWith('206 bytes '))).toBe(true);
     await dialog.getByRole('button', { name: 'Close' }).click();
 
+    await phonePart(page, 'path', 'about');
     await page.getByRole('button', { name: 'Load the picture: Lock' }).click();
     await dialog.getByTestId('linked-load').click();
     await expect(page.getByTestId('path-body').getByRole('img', { name: 'Lock' })).toBeVisible();
 
-    await page.locator('li[data-point="gone"]').getByRole('button', { name: 'Gone' }).click();
+    await phonePart(page, 'path', 'points');
+    await (await phonePoint(page, 'gone')).getByTestId('point-file').click();
     await expect(dialog.getByTestId('linked-no')).toHaveText('This file is not on the PC (any more).');
     expect(problems).toEqual([]);
   } finally {
