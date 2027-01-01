@@ -5,7 +5,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { devices, type Page } from '@playwright/test';
-import { expect, isMachineFault, openPhoneArea, test } from './fixtures';
+import { expect, isMachineFault, test } from './fixtures';
 import { STATE } from './global';
 import { pairingLink, removeFile } from './hub';
 
@@ -42,7 +42,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
       if (r.method() === 'POST') sent.push(r.postData() ?? '');
     });
     const problems = await pairPhone(page);
-    await openPhoneArea(page, 'learn');
+    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
     await page.getByTestId('learn-questions-open').click();
     await page.getByRole('button', { name: `Begin new questions: Phone questions ${tag}` }).click();
     await expect(page.getByTestId('question-text')).toContainText(`What is a lock ${tag}?`);
@@ -63,7 +63,7 @@ test('a question of a self check is answered on the phone: only the verdict is s
     // Read again from the hub, the question counts as answered today.
     await page.reload();
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
-    await openPhoneArea(page, 'learn');
+    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
     await page.getByTestId('learn-questions-open').click();
     await expect(page.getByRole('heading', { name: 'Question cards', level: 2 })).toBeVisible();
     await expect(page.getByText(`What is a lock ${tag}?`)).toBeVisible();
@@ -148,7 +148,7 @@ test('a book and a picture a path links to open on the phone after a question, a
       if (new URL(r.url()).pathname === '/api/tasks/linked_file') parts.push(`${r.status()} ${r.headers()['content-range'] ?? ''}`);
     });
     const problems = await pairPhone(page);
-    await openPhoneArea(page, 'learn');
+    await page.locator('nav.bottom').getByRole('button', { name: 'Learn', exact: true }).click();
     await page.getByTestId('learn-all-paths').click();
     await page.getByTestId('paths').getByRole('button', { name: /Phone books m001/ }).click();
     const dialog = page.getByTestId('linked-file');
