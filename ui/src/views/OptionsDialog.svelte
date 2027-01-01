@@ -374,15 +374,11 @@
       max-block-size: calc(100dvh - 8.5rem);
     }
   }
-  /* What a change says stands over the options, not under them; in a narrow window, where they are a sheet at the lower
-     edge, at the upper one. */
-  :global(body:has(dialog.options[open]) .toast-place .toasts.toasts) {
-    z-index: 41;
-  }
   @media (max-width: 40rem) {
     .panel {
       inline-size: 100%;
     }
+    /* The options are a sheet at the lower edge here: what a change says stands at the upper one. */
     :global(body:has(dialog.options[open]) .toast-place .toasts.toasts) {
       inset-block: 0.5rem auto;
     }

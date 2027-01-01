@@ -1294,12 +1294,14 @@ pub async fn open_phone(window: bool) -> Result<(), String> {
         ));
     };
     let link = tailnet_link(&name, &new_pairing().await?.code);
-    appkit_hub::phone::present_pairing(
+    appkit_hub::phone::present_pairing_until_paired(
         &app_dir(&env)?,
+        &crate::IDENTITY,
         &link,
         "Pair a phone with tasks",
         "Scan the code with the camera of the phone (or open the link there) within 60 seconds.",
         window,
+        None,
     )
     .await
 }

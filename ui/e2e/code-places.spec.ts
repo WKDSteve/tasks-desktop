@@ -5,7 +5,6 @@ import { expect, isMachineFault, test } from './fixtures';
 import { expectAccessible, watchViolations } from './a11y';
 import { STATE } from './global';
 import { removeFile } from './hub';
-import { taskStands } from './open-task';
 
 // The section "Betrifft" of the detail against the real hub and engine: a task that names places in code (`code:`)
 // shows them grouped by repo, the repo with its address on GitHub from commit-links.json of the vault, the file below
@@ -86,7 +85,6 @@ test('Betrifft at the width of a phone: a long path wraps, the page does not scr
     const place = page.locator(`[data-code-places] [data-code-place="${long}#M.read"]`);
     await expect(place.locator('[data-code-file]')).toBeVisible();
     await expect(place.locator('code')).toHaveText(`${long}#M.read`);
-    await taskStands(page);
     const sideways = await page.evaluate(() => document.scrollingElement!.scrollWidth - document.scrollingElement!.clientWidth);
     expect(sideways).toBeLessThanOrEqual(0);
     const box = await page.locator('[data-code-places]').boundingBox();

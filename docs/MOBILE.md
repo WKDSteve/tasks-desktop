@@ -39,6 +39,7 @@ makes another certificate an error.
 2. On the phone open `https://github.com/WKDSteve/tasks-desktop/releases/tag/android-dev`, load the `.apk` and open it.
    Android asks once to let the browser install apps. With a cable: `adb install -r <file>.apk`.
 3. On the PC run `tasks-desktop open --phone`. A QR code appears, valid for 60 seconds.
+   The command ends as soon as the phone is paired.
 4. In the app tap *Scan the QR code* and scan it. Away from the PC, copy the pairing link to the phone's clipboard
    and tap *Paste the link* instead. With a screen lock the phone can also confirm a start; without one it only reads
    and writes what its level allows (`tasks-desktop devices`).

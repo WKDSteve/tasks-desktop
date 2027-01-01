@@ -548,8 +548,6 @@
       more: more.map(({ id, view }) => ({ id, view, ...tabOf(view) })),
       current:
         // A task is its tab while it fills the page, a plan and a document while their view shows them.
-        // The id of an unpinned task stays the current one: the strip closes the tab first and asks then whether it was
-        // the open one, to show its neighbour.
         thing !== null && (app.full || (pinnedThing(thing.id)?.kind !== 'task' && pins.has(thing.id)))
           ? thing.id
           : fixed.find(({ id }) => id === app.view || familyOf(id)?.views.includes(app.view))?.id ?? '',

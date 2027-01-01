@@ -707,11 +707,6 @@
 <style>
   dialog {
     width: min(34rem, calc(100vw - 2rem));
-    /* A float never shows a horizontal scrollbar: its fields wrap to any width (`.row` wraps, inputs have `min-width: 0`),
-       so there is nothing to scroll to sideways. `clip` removes the spurious bar that sub-pixel/display-scaling rounding
-       or a stored narrow size otherwise leaves on the resizable float (`dialog.floating` has `overflow: auto`); the
-       vertical `auto` from there stays, so the form still scrolls and resizes up and down. */
-    overflow-x: clip;
     background: var(--surface);
     color: var(--text);
     border: 1px solid var(--border);

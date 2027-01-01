@@ -145,18 +145,15 @@
       {/if}
     {/each}
   </div>
-  <!-- Escape in the picker closes the picker only: its key does not go on to the options around it. -->
-  <div role="presentation" onkeydown={(e) => e.key === 'Escape' && picking && e.stopPropagation()}>
-    <EmojiPicker
-      open={picking !== null}
-      lang={app.lang}
-      labels={pickerLabels}
-      onpick={(emoji) => {
-        if (picking) takeIcon(picking.category, emoji);
-      }}
-      onclose={() => void pickerClosed()}
-    />
-  </div>
+  <EmojiPicker
+    open={picking !== null}
+    lang={app.lang}
+    labels={pickerLabels}
+    onpick={(emoji) => {
+      if (picking) takeIcon(picking.category, emoji);
+    }}
+    onclose={() => void pickerClosed()}
+  />
   <div class="row">
     <button
       type="button"
