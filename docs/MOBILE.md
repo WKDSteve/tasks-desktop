@@ -4,7 +4,7 @@ The app is a small Tauri shell (`mobile/`) around the [phone page](https://githu
 `--mode shell`, the commit in `mobile/mobile.lock`). Paired, the page reaches the network nowhere itself: the shell holds the
 way to the hub, the device keys (Android Keystore) and the session, and the page asks it. It pairs with `tasks-hub` over
 Tailscale, shows *Today* and the other lists the page has, and keeps no answer on the phone. It has no photos, voice
-notes, push messages or self-update yet. The app id is `io.github.wkdsteve.tasks`, so it installs beside testing mobil.
+notes or push messages yet. The app id is `io.github.wkdsteve.tasks`, so it installs beside testing mobil.
 The page in the browser (`/m/`, see the README) is unchanged and keeps working.
 
 ## Without a PC: a vault from GitHub
@@ -55,5 +55,26 @@ makes another certificate an error.
 
 What the app keeps belongs to one PC. Paired with another one, it shows none of it and sends nothing of it there;
 changes that were still waiting are listed and stay until that PC is paired again, or until you discard them.
+
+## A new version
+
+The app is in no store, so it updates itself from the development build on GitHub (the pre-release `android-dev`). *Update
+the app*, under *Options and device* and on the screen of a phone that is not paired, shows the installed version:
+
+1. *Look for a new version* reads the record of the published build. Newer is a higher version code, nothing else.
+2. *Load it* fetches the package, with its progress and a way to stop. The first time Android has to allow the app to
+   install apps: the app opens that setting, before it loads anything.
+3. The app checks that the file is this app, signed with the same key, and the version the record named. Anything else is
+   removed and said. It is checked again before it is installed.
+4. *Install it* hands it to Android, which asks once more. The pairing and what waits to be sent stay.
+
+Nothing is loaded or installed without a tap. *Look for a new version by itself* is off at first; the app says once that
+it exists. Switched on, it looks when you open the app, at most once a day, and only says that there is a new version. A
+look is a plain download from github.com by the shell, without any id; GitHub sees the address of the phone, as with every
+download. For this the app has the permission `REQUEST_INSTALL_PACKAGES`.
+
+An app from before this function has no such button: install the first build that has it as described above.
+
+## Unpair
 
 To unpair, use *Disconnect and delete the data* in the app, or `tasks-desktop devices revoke <id>` on the PC.

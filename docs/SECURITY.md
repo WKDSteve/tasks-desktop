@@ -615,6 +615,16 @@ A paired phone reaches none of the routes (`not_for_devices`), and `cloud_refs` 
 Tests: `open_file::a_file_of_a_sync_service_is_listed_resolved_shown_and_copied`,
 `open_file::the_folder_of_a_service_comes_from_the_folder_dialog`, `cloud::tests`, `device_cut::tests`.
 
+## The update of the Android app
+
+The shell of tasks mobile reads the pre-release `android-dev` of this repository, never through the hub: its address is a
+constant, redirects are followed to the download hosts of GitHub only, and no id goes along. A package goes to the
+installer of Android only after a tap, and only when Android reads the same application id, the same signing key and the
+announced, higher version code from the file; that is checked when it is loaded and again before it is installed. The page
+names no address, file or version, it only says which step is next. Looking by itself is off at first. The app asks for
+`REQUEST_INSTALL_PACKAGES`; the person allows it once in the settings of Android, which asks again before every install.
+Tests: `mobile/src/update.rs`, and in `mobile/src/lib.rs` that the manifest asks for nothing else.
+
 ## The mirror for phones (`tasks-hub phone mirror`)
 
 A command of this PC, no route: it pushes what a phone is given to the repository of `mirror` in `config.json`. Only the

@@ -14,25 +14,39 @@
 //! | `link_fetch` | one `GET` or `POST` of a route of the app |
 //! | `link_trigger` | a start the phone confirms behind its lock |
 //! | `github_token`, `github_token_save`, `github_token_forget` | the token the page loads a vault from GitHub with (sealed) |
+//! | `update_state`, `update_opened`, `update_auto`, `update_told` | the installed version; looking by itself (off at first) |
+//! | `update_look`, `update_load`, `update_stop`, `update_allow`, `update_install` | the steps of an update, each by a tap |
 //!
 //! The one request the page makes by itself goes to `api.github.com`, for a vault out of a repository (the vault part,
 //! `ui/src/web/phone.ts`); the policy of `tauri.conf.json` names no other address.
 
 mod token;
+mod update;
 
+use std::path::Path;
 use std::sync::Arc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use appkit_mobile::link::{
     self, AppRoutes, BoxFuture, Limits, Link, LinkError, Method, NetError, SignError, Signer,
 };
 use appkit_mobile::state::{Paired, StateFile};
+use appkit_mobile::update::Package;
 use appkit_mobile::way::{self, PairLink};
 use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder as PluginBuilder, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, State};
+use tauri_plugin_appkit::{PackageFacts, Platform};
 use tokio::sync::Mutex;
 
 use token::Tokens;
+use update::{Phone, UpdateState, Updater};
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
 
 /// The app the link is for: its hub says `tasks-desktop` in `hello`, its routes are below `/api/tasks/`.
 fn routes() -> AppRoutes {
@@ -566,6 +580,106 @@ async fn clipboard_text<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>,
     }
 }
 
+// ── the update ──────────────────────────────────────────────────────────────
+
+/// The Android side of an update, through appkit's plugin; on a desktop (the preview of a developer) there is none, and
+/// no package to update.
+struct AppPhone<R: Runtime>(AppHandle<R>);
+
+impl<R: Runtime> AppPhone<R> {
+    fn ask<T>(
+        &self,
+        question: impl FnOnce(&Platform<R>) -> Result<T, tauri_plugin_appkit::Refused>,
+    ) -> Result<T, &'static str> {
+        let platform = self.0.try_state::<Platform<R>>().ok_or("unsupported")?;
+        question(&platform).map_err(|r| update::word(&r.0))
+    }
+}
+
+fn package_of(facts: PackageFacts) -> Package {
+    Package {
+        id: facts.id,
+        version_code: facts.version_code,
+        certificates: facts.certificates,
+    }
+}
+
+impl<R: Runtime> Phone for AppPhone<R> {
+    fn installed(&self) -> Result<Package, &'static str> {
+        self.ask(|p| p.installed().map(package_of))
+    }
+    fn package_at(&self, path: &Path) -> Result<Package, &'static str> {
+        self.ask(|p| p.package_at(path).map(package_of))
+    }
+    fn may_install(&self) -> Result<bool, &'static str> {
+        self.ask(Platform::may_install)
+    }
+    fn ask_to_install(&self) -> Result<bool, &'static str> {
+        self.ask(Platform::ask_to_install)
+    }
+    fn install(&self, path: &Path) -> Result<(), &'static str> {
+        self.ask(|p| p.install(path))
+    }
+}
+
+/// Where the update stands after a step, or why the step was not done.
+async fn after(updater: &Updater, step: Result<(), &'static str>) -> Result<UpdateState, Failure> {
+    step.map_err(failure)?;
+    Ok(updater.state().await)
+}
+
+#[tauri::command]
+async fn update_state(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    Ok(updater.state().await)
+}
+
+/// The page is there: look by itself, when that is switched on.
+#[tauri::command]
+async fn update_opened(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    updater.opened(now()).await;
+    Ok(updater.state().await)
+}
+
+#[tauri::command]
+async fn update_auto(updater: State<'_, Arc<Updater>>, on: bool) -> Result<UpdateState, Failure> {
+    after(&updater, updater.set_auto(on)).await
+}
+
+#[tauri::command]
+async fn update_told(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    after(&updater, updater.told()).await
+}
+
+#[tauri::command]
+async fn update_look(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    let step = updater.look().await;
+    after(&updater, step).await
+}
+
+#[tauri::command]
+async fn update_load(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    let step = updater.load().await;
+    after(&updater, step).await
+}
+
+#[tauri::command]
+async fn update_stop(updater: State<'_, Arc<Updater>>) -> Result<(), Failure> {
+    updater.stop();
+    Ok(())
+}
+
+#[tauri::command]
+async fn update_allow(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    let step = updater.allow().await;
+    after(&updater, step).await
+}
+
+#[tauri::command]
+async fn update_install(updater: State<'_, Arc<Updater>>) -> Result<UpdateState, Failure> {
+    let step = updater.install().await;
+    after(&updater, step).await
+}
+
 /// The app.
 ///
 /// # Panics
@@ -578,6 +692,13 @@ pub fn run() {
         .plugin(clipboard())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            app.manage(Updater::open(
+                Arc::new(AppPhone(app.handle().clone())),
+                Arc::new(appkit_mobile::net::NetWeb::new().map_err(std::io::Error::other)?),
+                app.package_info().version.to_string(),
+                app.path().app_cache_dir()?.join("update"),
+                dir.join("update.json"),
+            ));
             #[cfg(target_os = "android")]
             let sealer = Arc::new(token::Keystore(app.handle().clone()));
             // The preview of a developer: a key in memory, so the token is gone with the program.
@@ -605,6 +726,15 @@ pub fn run() {
             github_token,
             github_token_save,
             github_token_forget,
+            update_state,
+            update_opened,
+            update_auto,
+            update_told,
+            update_look,
+            update_load,
+            update_stop,
+            update_allow,
+            update_install,
         ])
         .run(tauri::generate_context!())
         .expect("tasks mobile starts");
@@ -707,6 +837,39 @@ mod tests {
             trigger_failure(LinkError::Net(NetError::AnswerLost)).kind,
             "answer_lost"
         );
+    }
+
+    #[test]
+    fn the_manifest_asks_for_what_an_update_needs_and_nothing_else() {
+        // Without it Android shows no setting to allow, and every update ends there.
+        let manifest = include_str!("../gen/android/app/src/main/AndroidManifest.xml");
+        let asked: Vec<&str> = manifest
+            .split("<uses-permission android:name=\"")
+            .skip(1)
+            .filter_map(|rest| rest.split('"').next())
+            .collect();
+        assert_eq!(
+            asked,
+            [
+                "android.permission.INTERNET",
+                "android.permission.REQUEST_INSTALL_PACKAGES"
+            ]
+        );
+    }
+
+    #[test]
+    fn the_signing_script_publishes_what_the_app_looks_for() {
+        let script = include_str!("../../scripts/android-sign-and-upload.ps1");
+        let source = update::SOURCE;
+        for said in [
+            format!("[string]$Repo = '{}'", source.repository),
+            format!("[string]$Tag = '{}'", source.tag),
+            format!("schema = '{}'", source.schema),
+            format!("'{}'", source.record),
+            format!("'{}'", source.sums),
+        ] {
+            assert!(script.contains(&said), "{said}");
+        }
     }
 
     #[test]
