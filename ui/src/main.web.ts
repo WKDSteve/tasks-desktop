@@ -15,7 +15,7 @@ import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadLang, loadStartLang, translate, type Key, type Lang } from './lib/i18n';
+import { detectLang, isLoaded, loadLang, loadStartLang, translate, type Key, type Lang } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { missingLearnView } from './lib/learnViews';
@@ -90,6 +90,11 @@ const styled = putStyle(document, (id) => document.getElementById(id)?.textConte
 styled.catch(() => {});
 // So are the words of the way in; when those of the browser's language are damaged, the other language stands in.
 const worded = loadStartLang(lang).catch(() => {});
+/** The language the page speaks where `asked` is wanted: the other one while the words of `asked` are damaged. */
+const spoken = (asked: Lang): Lang => {
+  const other = asked === 'de' ? 'en' : 'de';
+  return !isLoaded(asked) && isLoaded(other) ? other : asked;
+};
 
 // The engine starts while the person is still choosing a folder.
 const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {
@@ -206,7 +211,7 @@ try {
   sayNoStyle(target, translate(lang, 'web.entry.no_style'));
   throw new Error(`the part "${PAGE_STYLE}" of the page is damaged`, { cause });
 }
-const entryUi = mount(WebEntry, { target, props: { entry, lang, github: new GithubVault() } });
+const entryUi = mount(WebEntry, { target, props: { entry, lang: spoken(lang), github: new GithubVault() } });
 
 let began = false;
 entry.subscribe((state) => {
@@ -348,8 +353,8 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
     ...(from === 'github'
       ? {
           readOnlyWords: (lang: Lang) => ({
-            banner: entryTexts.text(lang, 'web.readonly.github'),
-            refused: entryTexts.text(lang, 'write.read_only_github'),
+            banner: entryTexts.text(spoken(lang), 'web.readonly.github'),
+            refused: entryTexts.text(spoken(lang), 'write.read_only_github'),
           }),
         }
       : {}),
