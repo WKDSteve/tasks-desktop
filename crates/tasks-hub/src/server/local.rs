@@ -45,6 +45,11 @@ const ACTIONS: [(&str, &[&str]); 5] = [
             "setup_vault",
             "setup_example",
             "setup_nvim",
+            // A clone into a folder from the dialog, and the programs that make it.
+            "github_account",
+            "github_choose",
+            "github_job",
+            "github_stop",
             // The folders of sync services on this machine.
             "cloud",
             "cloud_refs",

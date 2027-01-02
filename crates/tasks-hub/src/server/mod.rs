@@ -71,6 +71,7 @@ mod contacts;
 mod crossvault;
 pub(crate) mod device_cut;
 mod events;
+mod github;
 mod history;
 mod learn;
 mod linked;
@@ -180,6 +181,9 @@ pub struct Extras {
     pub agent: Option<Arc<dyn crate::agent::JobIntake>>,
     /// The steps of the first start in the page; none: the page only says what is missing.
     pub first_start: Option<Arc<dyn crate::firststart::FirstStart>>,
+    /// GitHub, asked with the `gh` and `git` of this machine, for a vault from a repository; none: the picker says that
+    /// there is no `gh`.
+    pub github: Option<appkit_hub::github::Github>,
     /// The folders `attach` takes the newest screenshot from (the settings' `attach_dirs`); none: only the clipboard.
     pub attach_dirs: Vec<std::path::PathBuf>,
     /// The folder of the hub's own a file from the page lies in until the engine has taken it; none: this hub takes no
@@ -259,6 +263,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         family,
         agent,
         first_start,
+        github,
         attach_dirs,
         upload_dir,
         upload_max_bytes,
@@ -320,6 +325,7 @@ pub async fn start_with(cfg: ServerConfig, extras: Extras) -> std::io::Result<Ru
         family,
         agent,
         first_start,
+        github: github.map(|g| Arc::new(self::github::GithubVaults::new(g))),
         usage: cfg.usage,
         streams: Arc::new(StreamCounter::default()),
         snapshot_root: snapshot_root.map(Arc::new),
@@ -826,6 +832,22 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             &r("vault_create"),
             post(vault_create).layer(DefaultBodyLimit::max(small)),
         )
+        .route(
+            &r("github_account"),
+            post(self::github::github_account).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("github_choose"),
+            post(self::github::github_choose).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("github_job"),
+            post(self::github::github_job).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
+            &r("github_stop"),
+            post(self::github::github_stop).layer(DefaultBodyLimit::max(small)),
+        )
         .route(&r("setup"), get(self::setup::setup_state))
         .route(
             &r("setup_vault"),
@@ -1087,6 +1109,7 @@ mod tests {
                 family: None,
                 agent: None,
                 first_start: None,
+                github: None,
                 usage: None,
                 streams: Arc::new(StreamCounter::default()),
                 push: None,

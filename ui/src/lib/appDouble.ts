@@ -121,6 +121,18 @@ export class FakeHub {
     if (this.setupRefusal) throw this.setupRefusal;
     return this.setupNext;
   };
+  /** What the picker of GitHub asked, and what the hub answers by route. */
+  githubCalls: [route: string, body: object][] = [];
+  githubAnswers: Record<string, unknown> = {
+    github_account: { login: 'me', repos: [{ name: 'me/notes', private: true, description: null, pushed_at: null }], more: false },
+    github_choose: { job: 'j1' },
+    github_job: { state: 'done' },
+    github_stop: { ok: true },
+  };
+  github = async (route: string, body: object): Promise<unknown> => {
+    this.githubCalls.push([route, body]);
+    return this.githubAnswers[route];
+  };
   setupNvim = async (): Promise<SetupStep> => {
     this.setupCalls.push('nvim');
     if (this.setupRefusal) throw this.setupRefusal;

@@ -48,7 +48,7 @@ import {
 import { addOps, type AddTarget } from './picker';
 import { connectOp, edgeOp, parseGraphOrder, phaseOp, type DepEdge, type EdgeAction, type EdgeKind, type GraphOrder } from './depGraph';
 import { COLUMNS, columnsOf, isColumn, neighbourColumn, placeNear, stepInGroup, type Column, type Move } from './board';
-import { ApiError, offersLocal, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type PromoteAcross, type PromoteTargets, type SheetRunState, type Hello, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
+import { ApiError, offersLocal, type ActivityQuery, type AgentKind, type AgentTab, type AiDesktop, type BoardRequest, type BoardSaved, type CheckAll, type PromoteAcross, type PromoteTargets, type SheetRunState, type GithubRoute, type Hello, type Hub, type HubArea, type HubAreas, type SearchResult, type VaultList } from './api';
 import { cacheableClass, cacheableList, type CachedList, type ListStore } from './cache';
 import type {
   Activity,
@@ -8814,6 +8814,11 @@ export class App {
   /** The folder chosen in the dialog of the system (shown by the hub), or `null`. */
   pickVaultFolder(): Promise<string | null> {
     return this.vaultsState.pick();
+  }
+
+  /** A question of the picker of a repository of GitHub, for the hub. */
+  postGithub(route: GithubRoute, body: object, signal?: AbortSignal): Promise<unknown> {
+    return this.env.hub.github(route, body, signal);
   }
 
   private nextFor: string | null = null;

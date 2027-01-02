@@ -437,6 +437,7 @@ const hintsEn = {
   'hint.form.project.which': 'Switch to another project: its page shows its plans, its target and how far it is.',
   'hint.form.project.attach': 'A plan that belongs to no project yet: chosen and added, it counts towards this project.',
   'hint.form.plan.status': 'Where it stands as a whole: planning (not started), doing (in work) or parked (on hold). Finishing is a step of its own.',
+  'hint.form.setup.github': 'Search a repository of your GitHub account or give its address. The hub clones it into a folder you choose. GitHub is asked only from here on, with the login of gh on this computer.',
   'hint.form.setup.vault_new': 'On: the folder you choose next becomes a new vault, with the first area named below. Off: the folder is an existing vault.',
   'hint.form.setup.shortcut': 'Besides the link in the Start menu, also put one on the desktop that opens this page.',
   'hint.form.repos.group_new': 'The title of a new group of repo tiles, say Work or Plugins.',

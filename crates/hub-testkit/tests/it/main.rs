@@ -19,6 +19,7 @@ mod docmap_route;
 mod dropped_reads;
 mod events;
 mod first_start;
+mod github_vault;
 mod host_engine;
 mod open_file;
 mod promote_across;
