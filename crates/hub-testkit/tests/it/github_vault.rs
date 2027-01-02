@@ -146,6 +146,8 @@ async fn a_hub_without_gh_says_so_and_every_route_wants_the_session_and_a_plain_
         ("github_account", json!({})),
         ("github_choose", choice),
         ("github_job", json!({ "job": "0" })),
+        ("github_sign_in", json!({ "step": "start" })),
+        ("github_sign_in", json!({ "step": "wait", "job": "0" })),
     ] {
         assert_eq!(route(&r, name, &body).await.1["problem"], "no_gh", "{name}");
     }
@@ -158,6 +160,7 @@ async fn a_hub_without_gh_says_so_and_every_route_wants_the_session_and_a_plain_
         "github_choose",
         "github_job",
         "github_stop",
+        "github_sign_in",
     ] {
         let at = format!("/api/tasks/{name}");
         assert_eq!(call(&r, "POST", &at, "{}", false).await.0, 401, "{name}");
@@ -173,7 +176,47 @@ async fn a_hub_without_gh_says_so_and_every_route_wants_the_session_and_a_plain_
     ] {
         assert_eq!(route(&r, "github_choose", &body).await.0, 400, "{body}");
     }
+    for body in [
+        json!({}),
+        json!({ "step": "login" }),
+        json!({ "step": "wait" }),
+        json!({ "step": "start", "hostname": "example.com" }),
+    ] {
+        assert_eq!(route(&r, "github_sign_in", &body).await.0, 400, "{body}");
+    }
     assert!(dialogs(&r).is_empty());
+}
+
+#[tokio::test]
+async fn a_sign_in_tells_the_code_and_the_login_of_gh_never_is() {
+    let at = Scratch::new("github-sign-in");
+    let answers = json!({ "login": {
+        "stderr": format!("! First copy your one-time code: 1A2B-3C4D\n{SECRET}"),
+        "stdout": { "token": SECRET },
+    } });
+    let github = Github::with_programs(Some(gh(at.path(), &answers)), None, at.path());
+    let r = rig_with(
+        "github-sign-in",
+        None,
+        None,
+        InstallOffer::Installed,
+        Some(github),
+        None,
+    )
+    .await;
+    let (status, doc) = route(&r, "github_sign_in", &json!({ "step": "start" })).await;
+    assert_eq!(status, 200, "{doc}");
+    let job = doc["job"].as_str().expect("a name to ask by").to_owned();
+    assert_eq!(doc, json!({ "job": job, "code": "1A2B-3C4D" }));
+    let (_, doc) = route(&r, "github_sign_in", &json!({ "step": "wait", "job": job })).await;
+    assert_eq!(doc, json!({ "state": "done" }));
+    let asked = std::fs::read_to_string(at.path().join("calls.txt")).unwrap();
+    assert_eq!(
+        asked.trim_end(),
+        "auth login --web --hostname github.com --git-protocol https --skip-ssh-key"
+    );
+    let (_, doc) = route(&r, "github_sign_in", &json!({ "step": "stop", "job": "0" })).await;
+    assert_eq!(doc, json!({ "ok": true }));
 }
 
 #[tokio::test]

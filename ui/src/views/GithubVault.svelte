@@ -20,6 +20,7 @@
   const source = githubHubSource({
     post: (route, body, signal) => app.postGithub(route, body, signal),
     chosen: (answer) => onchosen(typeof answer['path'] === 'string' ? answer['path'] : null),
+    signIn: true,
     refusal: (word) => t(Object.hasOwn(REFUSED, word) ? REFUSED[word]! : 'setup.page.vault_failed'),
   });
   const labels = $derived(githubPickerLabels((key) => t(key as Key)));

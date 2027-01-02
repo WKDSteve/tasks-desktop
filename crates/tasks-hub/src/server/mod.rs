@@ -837,6 +837,10 @@ fn app_routes(core: &Arc<Shared>) -> Router<Arc<Shared>> {
             post(self::github::github_account).layer(DefaultBodyLimit::max(small)),
         )
         .route(
+            &r("github_sign_in"),
+            post(self::github::github_sign_in).layer(DefaultBodyLimit::max(small)),
+        )
+        .route(
             &r("github_choose"),
             post(self::github::github_choose).layer(DefaultBodyLimit::max(small)),
         )

@@ -84,6 +84,41 @@ describe('a vault from GitHub', () => {
     expect(reloads).toBe(1);
   });
 
+  it('first start: while nobody is signed in, a click lets the hub sign in, shows the code and then the list', async () => {
+    const made = await firstStart();
+    const { hub } = made;
+    const account = hub.githubAnswers['github_account'];
+    hub.githubAnswers['github_account'] = { problem: 'signed_out' };
+    hub.githubAnswers['github_sign_in'] = { job: 's1', code: '1A2B-3C4D' };
+    const asked = hub.github;
+    let finish: (answer: object) => void = () => {};
+    hub.github = async (route, body) => {
+      const answer = await asked(route, body);
+      if ((body as { step?: string }).step !== 'wait') return answer;
+      return new Promise((resolve) => (finish = resolve));
+    };
+    const root = show(SetupCard, made.app);
+    button(root, 'GitHub …').click();
+    await settled();
+    expect(hub.githubCalls).toEqual([['github_account', {}]]);
+
+    button(root, translate('de', 'kit.github.sign_in')).click();
+    await settled();
+    expect(root.textContent).toContain('1A2B-3C4D');
+    expect(root.querySelector<HTMLAnchorElement>('a[href="https://github.com/login/device"]')?.target).toBe('_blank');
+
+    hub.githubAnswers['github_account'] = account;
+    finish({ state: 'done' });
+    await settled();
+    expect(root.textContent).toContain('me/notes');
+    expect(hub.githubCalls.map(([route, body]) => [route, (body as { step?: string }).step])).toEqual([
+      ['github_account', undefined],
+      ['github_sign_in', 'start'],
+      ['github_sign_in', 'wait'],
+      ['github_account', undefined],
+    ]);
+  });
+
   it('first start: a repository that is no vault is said in words, and the page stays', async () => {
     const made = await firstStart();
     made.hub.githubAnswers['github_job'] = { state: 'failed', problem: 'refused', reason: 'no_vault' };
