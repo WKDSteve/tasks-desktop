@@ -146,7 +146,9 @@ you choose *GitHub …* (below); its CSP lets it reach `https://api.github.com` 
    language, the theme and the columns are the same in every vault; what the page kept before the update goes to the
    first vault opened after it). After a restart of Chrome the click on a vault
    asks Chrome once for access to its folder. The page still reads one folder at a time.
-5. Changes made on disk (Neovim, git, agents) show up when the tab gets focus, or within 30 seconds. Writing from the
+5. Changes made on disk (Neovim, git, agents) show up when the tab gets focus, or within 30 seconds; a big vault (as
+   above) is read again into a second engine, so the page stays usable and shows the change some tens of seconds later.
+   Writing from the
    page (create, set a field, done, move) compares each file with what was read and writes nothing on a conflict.
    Attachments work as in the app: a file, a picture (also pasted with Ctrl+V in the area Lists), a board, a recording;
    finishing or moving a folder task, or making an entry of a list a task, moves its attachments in the folder (the

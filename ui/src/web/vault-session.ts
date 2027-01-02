@@ -133,6 +133,20 @@ function withoutClaims(changes: FolderChanges): FolderChanges {
 
 const nothing = () => {};
 
+/** The sizes and times of the finished tasks among those of the folder: what tells that they are others now. */
+function finishedStamps(stamps: ReadonlyMap<string, string>): string {
+  return signatureOf(new Map([...stamps].filter(([path]) => path.split('/')[1] === 'Backlog')));
+}
+
+/** What a read of the folder found out, besides the files. */
+export interface Reread {
+  /** The finished tasks are not those the session knew (also true when it cannot tell). */
+  finished: boolean;
+}
+
+/** How often `reloadInto` starts over when the page writes under it. */
+const RELOAD_TRIES = 3;
+
 export class VaultSession {
   // Plain fields, no parameter properties: Node runs this file by stripping the types, without a build.
   private readonly deps: SessionDeps;
@@ -150,6 +164,9 @@ export class VaultSession {
   // The engine the session works on: `complete` puts another one, holding the whole vault, in its place.
   private client: SessionClient;
   private partial = false;
+  // The files of the last read taken over, and a count of what changed the engine: a read that ran beside counts on both.
+  private size = 0;
+  private generation = 0;
   // Set while `complete` reads the rest: a write waits for it.
   private completion: Promise<void> | null = null;
 
@@ -281,15 +298,23 @@ export class VaultSession {
     return this.seen ? signatureOf(this.seen) : '';
   }
 
+  /** True when the folder holds so many files that reading it into the engine in use would hold the page up. */
+  get isLarge(): boolean {
+    const { partialAbove } = this.deps;
+    return partialAbove !== undefined && this.size > partialAbove;
+  }
+
   /** Read the folder and replace the VM's copy with it (see `checkVault` for a folder with no area). */
   load(): Promise<MountedVault> {
     return this.exclusive(() => this.read(true));
   }
 
   /** Read the folder again (the watcher saw a change from outside). */
-  async reload(): Promise<void> {
-    await this.exclusive(async () => {
+  async reload(): Promise<Reread> {
+    return this.exclusive(async () => {
+      const known = this.seen;
       await this.read();
+      return { finished: !known || !this.seen || finishedStamps(known) !== finishedStamps(this.seen) };
     });
   }
 
@@ -337,6 +362,8 @@ export class VaultSession {
 
   /** Take over what a read found, once the engine holds it. */
   private adopt(vault: LoadedVault, baseline: Baseline, before: Map<string, string> | null): void {
+    this.generation += 1;
+    this.size = vault.files.size;
     this.baseline = baseline;
     this.seen = before;
     this.skipped = vault.skipped;
@@ -355,11 +382,7 @@ export class VaultSession {
    */
   complete(next: SessionClient, { warm, swapped }: { warm(): Promise<unknown>; swapped(): void }): Promise<void> {
     const run = (async () => {
-      const before = await vaultStamps(this.deps.handle, this.deps.limits).catch(() => null);
-      const vault = await readVaultFolder(this.deps.handle, this.deps.limits);
-      const baseline = await makeBaseline(vault, this.deps.hash);
-      await next.mount(this.deps.root, vault.files);
-      await warm();
+      const { vault, baseline, before } = await this.readBeside(next, warm);
       await this.exclusive(async () => {
         this.client = next;
         this.adopt(vault, baseline, before);
@@ -375,6 +398,39 @@ export class VaultSession {
         this.completion = null;
       });
     return run;
+  }
+
+  /**
+   * Read the folder again into `next`, an engine of its own, as `complete` does, and work on it from then on: the engine in
+   * use goes on answering, and writes go on with it. A write under the read makes the read start over (what it read is
+   * older than the folder); after a few of those the answer is null and nothing is swapped.
+   */
+  async reloadInto(next: SessionClient, { warm, swapped }: { warm(): Promise<unknown>; swapped(): void }): Promise<Reread | null> {
+    for (let tries = 0; tries < RELOAD_TRIES; tries += 1) {
+      await this.idle();
+      const generation = this.generation;
+      const { vault, baseline, before } = await this.readBeside(next, warm);
+      const taken = await this.exclusive(async () => {
+        if (this.generation !== generation) return null;
+        const finished = !this.seen || !before || finishedStamps(this.seen) !== finishedStamps(before);
+        this.client = next;
+        this.adopt(vault, baseline, before);
+        swapped();
+        return { finished };
+      });
+      if (taken) return taken;
+    }
+    return null;
+  }
+
+  /** Read the whole folder into `next` and let it work through it (`warm`), without touching the session. */
+  private async readBeside(next: SessionClient, warm: () => Promise<unknown>) {
+    const before = await vaultStamps(this.deps.handle, this.deps.limits).catch(() => null);
+    const vault = await readVaultFolder(this.deps.handle, this.deps.limits);
+    const baseline = await makeBaseline(vault, this.deps.hash);
+    await next.mount(this.deps.root, vault.files);
+    await warm();
+    return { vault, baseline, before };
   }
 
   /** Read again after a write that did not end as written; a failure is only remembered (`stale`). */
@@ -453,6 +509,7 @@ export class VaultSession {
   }
 
   private async write(request: string): Promise<OpsOutcome> {
+    this.generation += 1;
     const { root } = this.deps;
     if (this.deps.readOnly) {
       return { kind: 'failed', code: 'forbidden', message: 'this folder was opened for reading only (the browser has no folder access to write to)' };

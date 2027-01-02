@@ -40,6 +40,7 @@ import { HANDLES_DB, idbKeyValue, RecentFolders, type DirHandle, type PickerWind
 import { otherFoldersFor, type FolderEngine } from './web/other-folders';
 import type { WritableDirHandle } from 'appkit-web/folder';
 import { guardUnload, localDay, VaultSession } from './web/vault-session';
+import { SwappableEngine } from './web/engine-swap';
 import { FolderVaults, forgetVaultPrefs, takeSwitch, vaultOpened, vaultPrefs } from './web/vault-switch';
 import type { WebHub } from './web/hub';
 import WebEntry from './web/WebEntry.svelte';
@@ -97,11 +98,16 @@ const spoken = (asked: Lang): Lang => {
 };
 
 // The engine starts while the person is still choosing a folder.
-const started: Promise<{ client: WorkerClient; parts: EngineParts }> = (async () => {
+const started: Promise<{ client: WorkerClient; parts: EngineParts; close(): void }> = (async () => {
   const parts = await loadParts((id) => document.getElementById(id)?.textContent ?? null);
-  const client = new WorkerClient(startBlobWorker(parts.worker, { Blob, URL, Worker }, workerUrl));
+  const worker = startBlobWorker(parts.worker, { Blob, URL, Worker }, workerUrl);
+  const client = new WorkerClient(worker);
   await client.init(engineInit(parts));
-  return { client, parts };
+  const close = () => {
+    client.close();
+    worker.terminate();
+  };
+  return { client, parts, close };
 })();
 // A failed start is told where the person looks; this keeps it from being an unhandled rejection too.
 started.catch(() => {});
@@ -249,12 +255,11 @@ entry.subscribe((state) => {
 void entry.start();
 
 async function begin(folder: string | null, name: string, readOnly: boolean, from: VaultSource): Promise<void> {
-  const { client, parts } = await started;
+  const { client, parts, close } = await started;
   const session = vault as VaultSession;
   const lock = parts.bundle.engine;
-  // The engine the page asks: `client`, until the one that holds the whole vault takes its place.
-  let live: WorkerClient = client;
-  const engine = { call: (...args: Parameters<WorkerClient['call']>) => live.call(...args) };
+  // The engine the page asks: `client`, until one that has read the vault beside it takes its place.
+  const engine = new SwappableEngine({ client, close });
 
   const web = createBrowserHub(engine, {
     root: ROOT,
@@ -299,14 +304,37 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
     today: () => localDay(new Date()),
   });
   hub = web;
+  /**
+   * Let `run` read the vault into an engine of its own and swap it in for the one in use, which goes on answering
+   * meanwhile. The engine that was not taken over is ended.
+   */
+  async function besides<T>(run: (next: WorkerClient, hooks: { warm(): Promise<unknown>; swapped(): void }) => Promise<T>): Promise<T> {
+    const spare = await spareEngine();
+    let taken = false;
+    try {
+      return await run(spare.client, {
+        warm: () => spare.client.call('snapshot', null, { root: ROOT, today: localDay(new Date()) }),
+        swapped: () => {
+          taken = true;
+          engine.swap(spare);
+        },
+      });
+    } finally {
+      if (!taken) spare.close();
+    }
+  }
+
   // A static copy of the files cannot be looked at again; to see changes the person chooses the folder again.
   const startWatcher = () => {
     if (readOnly) return;
     watcher = watchFolder(signature, {
       signature: () => session.signature(),
       onChange: async () => {
-        await session.reload();
-        web.notify();
+        // A big vault holds an engine up for tens of seconds. When that way fails, or the page writes all the time, it is
+        // read into the engine in use: that one also takes back the data classes of a folder that cannot be read.
+        const beside = session.isLarge ? await besides((next, hooks) => session.reloadInto(next, hooks)).catch(() => null) : null;
+        const { finished } = beside ?? (await session.reload());
+        web.notify({ finished });
       },
       onError: () => {},
       setTimer: (fn, ms) => window.setInterval(fn, ms),
@@ -449,20 +477,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
       state.toast = { kind, text: entryTexts.text(spoken(state.lang), key) };
     };
     say('web.loading.rest', 'ok');
-    void spareEngine()
-      .then(({ client: spare, close }) =>
-        session
-          .complete(spare, {
-            warm: () => spare.call('snapshot', null, { root: ROOT, today: localDay(new Date()) }),
-            swapped: () => {
-              live = spare;
-            },
-          })
-          .catch((error: unknown) => {
-            close();
-            throw error;
-          }),
-      )
+    void besides((next, hooks) => session.complete(next, hooks))
       .then(
         () => {
           signature = session.knownSignature();

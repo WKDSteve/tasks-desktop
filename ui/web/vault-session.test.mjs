@@ -711,3 +711,74 @@ test('a vault over the file budget is refused at the first read, also when its f
   const session = new VaultSession({ client: client(), handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1, limits: { maxFiles: 2 } });
   await assert.rejects(session.load(), { name: 'FolderLimitError' });
 });
+
+async function large(tree = BIG, extra = {}) {
+  const disk = fakeDisk(tree);
+  const first = client();
+  const session = new VaultSession({ client: first, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1, ...extra });
+  await session.load();
+  await session.complete(client(), { warm: async () => {}, swapped: () => {} });
+  return { disk, session };
+}
+
+test('a vault is large by what the last read found; without a threshold none is', async () => {
+  const { session } = await large();
+  assert.equal(session.isLarge, true);
+  const small = await open();
+  assert.equal(small.session.isLarge, false);
+});
+
+test('a re-read into another engine says whether finished tasks changed', async () => {
+  const { disk, session } = await large();
+  const hooks = { warm: async () => {}, swapped: () => {} };
+
+  disk.write('A/ROADMAP/tasks/a.md', 'open, edited');
+  assert.deepEqual(await session.reloadInto(client(), hooks), { finished: false });
+
+  disk.write('A/Backlog/TASKS/d1.md', 'done 1, edited');
+  const next = client();
+  let swapped = 0;
+  assert.deepEqual(await session.reloadInto(next, { ...hooks, swapped: () => void swapped++ }), { finished: true });
+  assert.deepEqual(next.log, ['mount 3']);
+  assert.equal(swapped, 1);
+});
+
+test('a write under a re-read into another engine goes through at once, and the re-read starts over', async () => {
+  const { disk, session } = await large();
+  const next = client();
+  let reads = 0;
+  let writing;
+  const done = await session.reloadInto(next, {
+    warm: async () => {
+      reads += 1;
+      if (reads === 1) {
+        writing = session.ops(REQUEST);
+        await writing;
+      }
+    },
+    swapped: () => {},
+  });
+  assert.equal(reads, 2, 'what was read before the write is not taken over');
+  assert.notEqual(done, null);
+  assert.equal((await writing).kind, 'done');
+  assert.deepEqual(next.log, ['mount 3', 'mount 3']);
+  assert.ok(disk);
+});
+
+test('a re-read into another engine gives up when writes keep coming', async () => {
+  const { session } = await large();
+  let swapped = 0;
+  const done = await session.reloadInto(client(), {
+    warm: async () => void (await session.ops(REQUEST)),
+    swapped: () => void swapped++,
+  });
+  assert.equal(done, null);
+  assert.equal(swapped, 0);
+});
+
+test('reading again in place says whether finished tasks changed', async () => {
+  const { disk, session } = await large();
+  assert.deepEqual(await session.reload(), { finished: false });
+  disk.write('A/Backlog/TASKS/d3.md', 'done 3');
+  assert.deepEqual(await session.reload(), { finished: true });
+});
