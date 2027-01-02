@@ -513,7 +513,7 @@ A task of the tests.
     await page.goto(pairingLink(config).replace('/#pair=', '/m/#pair='));
     await expect(page.getByTestId('connection')).toHaveAttribute('data-state', 'live');
     await phoneGo(page, 'taskcalendar');
-    await expect(page.getByRole('heading', { name: 'Task calendar' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Task calendar', level: 2 })).toBeVisible();
     await expect(page.locator(`[data-testid="cal-days"] li[data-id="lib.nvim/${slug}"]`)).toHaveAttribute('data-done', 'true');
     await expect(page.getByTestId('cal-no-finished')).toHaveCount(0);
     await expect(page.getByTestId('cal-finished-failed')).toHaveCount(0);
