@@ -253,3 +253,16 @@ describe('the layer time in the month', () => {
     expect(read.root.querySelector('[data-time-import-open]')).toBeNull();
   });
 });
+
+describe('an entry with attachments', () => {
+  const assets: TimeEntryItem['assets'] = [1, 2].map((i) => ({ name: `shot-${i}.png`, kind: 'image', link: `Zeit/TIME/assets/a1/image/shot-${i}.png` }));
+
+  it('is marked in the month, a screen reader hears how many', async () => {
+    const { root } = await show(CAPS, [entry(1, null, null, { title: 'With', assets }), entry(2, null, null, { title: 'Without' })]);
+    const chip = (n: number): HTMLElement => cell(root, TODAY).querySelector<HTMLElement>(`[data-time-entry="Zeit/${TODAY}#${n}"]`)!;
+    await until(() => chip(1) !== null);
+    expect(chip(1).querySelector('.sr-only')!.textContent).toContain(', 2 Anhänge:');
+    expect(chip(1).querySelector('[aria-hidden="true"]')!.textContent).toBe('▤ 📎');
+    expect(chip(2).textContent).not.toMatch(/📎|Anh/);
+  });
+});

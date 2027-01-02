@@ -179,6 +179,8 @@ const viewsDe: Record<ViewKey, string> = {
   'time.sums': 'Summen',
   'time.edited': 'von Hand geändert',
   'time.has_note': 'mit Notiz',
+  'time.has_file': '1 Anhang',
+  'time.has_files': '{n} Anhänge',
   'time.covered': 'überdeckt: zählt keine Minute',
   'time.covered.by': 'überdeckt von {by}: zählt keine Minute',
   'time.counted.part': 'zählt {counted} von {minutes} h',

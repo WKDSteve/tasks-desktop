@@ -179,6 +179,8 @@ const viewsEn = {
   'time.sums': 'Sums',
   'time.edited': 'changed by hand',
   'time.has_note': 'has a note',
+  'time.has_file': '1 attachment',
+  'time.has_files': '{n} attachments',
   'time.covered': 'covered: counts no minute',
   'time.covered.by': 'covered by {by}: counts no minute',
   'time.counted.part': 'counts {counted} of {minutes} h',

@@ -7,7 +7,7 @@ import { removeFile } from './hub';
 
 // A file attached to a calendar entry (capability time_assets) stays with the entry when the entry moves: the engine
 // binds it to a stable key (`aid`), not to its place `#n`. Attach to the later entry (#2), then remove the earlier one
-// so the attached entry becomes #1, and the file is still there. Against the real hub and engine; names are invented.
+// so the attached entry becomes #1, the file is still there, and its block in the plan is marked. Against the real hub and engine; names are invented.
 
 test.use({ locale: 'en-US', viewport: { width: 1400, height: 900 } });
 
@@ -66,6 +66,13 @@ test('a file attached to a calendar entry stays when the entry moves', async ({ 
   await tile.click();
   const moved = page.locator(`[data-worktime-plan="${today()}"] .entry[data-time-entry="lib.nvim/${today()}#1"]`);
   await expect(moved).toBeVisible();
+  // the block says that it carries a file, to the eye and to a screen reader
+  await expect(moved).toHaveAccessibleName(/Noon · 1 attachment/);
+  await expect(moved).toContainText('📎');
+  await expectAccessible(page, 'the plan of a day with an attachment, light');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expectAccessible(page, 'the plan of a day with an attachment, dark');
+  await page.emulateMedia({ colorScheme: 'light' });
   await moved.click();
   await expect(form).toBeVisible();
   await expect(form.locator('[data-time-attach-list]')).toContainText('shot.png', { timeout: 15_000 });

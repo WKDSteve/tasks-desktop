@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 // The note of a calendar entry: read as Markdown with links that open their target, one press makes it the field, and
-// the entries of the calendar and of Worktime say that they have one. Every name is invented.
+// the entries of the calendar and of Worktime say that they have one, and how many attachments. Every name is invented.
 import { flushSync, mount, tick, unmount } from 'svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { make, snapshot } from '../lib/appDouble';
 import type { TimeEntryItem } from '../lib/contract';
 import { task } from '../lib/fixtures';
-import { formOf } from '../lib/timeEntries';
+import { formOf, layoutEntries } from '../lib/timeEntries';
 import TimeEntryDialog from './TimeEntryDialog.svelte';
+import TimeGrid from './TimeGrid.svelte';
 import WorktimeMonth from './WorktimeMonth.svelte';
 
 HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) {
@@ -177,5 +178,38 @@ describe('an entry with a note', () => {
     expect(block(1).textContent).toContain('≡');
     expect(block(2).getAttribute('aria-label')).not.toContain('mit Notiz');
     expect(block(2).textContent).not.toContain('≡');
+  });
+});
+
+describe('an entry with attachments', () => {
+  const DAYS = Array.from({ length: 30 }, (_, i) => `2026-11-${String(i + 1).padStart(2, '0')}`);
+  const files = (n: number): TimeEntryItem['assets'] =>
+    Array.from({ length: n }, (_, i) => ({ name: `shot-${i}.png`, kind: 'image', link: `Zeit/TIME/assets/a1/image/shot-${i}.png` }));
+  const ITEMS = [{ ...entry(1, 'x'), assets: files(2) }, { ...entry(2), assets: files(1) }, { ...entry(3), assets: [] }];
+  const block = (root: HTMLElement, n: number): HTMLElement => root.querySelector<HTMLElement>(`[data-time-entry="Zeit/${DAY}#${n}"]`)!;
+  const says = (root: HTMLElement): void => {
+    expect(block(root, 1).getAttribute('aria-label')).toContain('mit Notiz · 2 Anhänge');
+    expect(block(root, 1).textContent).toMatch(/≡\s*📎/);
+    expect(block(root, 2).getAttribute('aria-label')).toContain('1 Anhang');
+    expect(block(root, 2).textContent).toContain('📎');
+    expect(block(root, 3).getAttribute('aria-label')).not.toContain('Anh');
+    expect(block(root, 3).textContent).not.toContain('📎');
+  };
+
+  it('is marked in the month of Worktime, a screen reader hears how many', async () => {
+    const root = await start();
+    mounted = mount(WorktimeMonth, { target: root, props: { app: made!.app, days: DAYS, items: ITEMS, onday: () => undefined } });
+    await settle();
+    says(root);
+  });
+
+  it('is marked in the hour grid of a day and a week', async () => {
+    const root = await start();
+    mounted = mount(TimeGrid, {
+      target: root,
+      props: { app: made!.app, days: [DAY], meetings: [], marks: new Map(), time: layoutEntries(ITEMS, [DAY]), timeSums: [], studyMinutes: new Map(), timeItems: ITEMS },
+    });
+    await settle();
+    says(root);
   });
 });
