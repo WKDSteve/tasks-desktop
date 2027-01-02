@@ -49,7 +49,7 @@ test('the file stays within its budget, and the long texts are not in the script
   const html = readFileSync(FILE, 'utf8');
   for (const [part, words] of [
     ['text-words-en', 'The browser listed no files in that folder.'],
-    ['text-words-de', 'Diese Seite liest ihn im Browser und schickt nichts irgendwohin.'],
+    ['text-words-de', 'Diese Seite liest ihn im Browser und schickt nichts davon irgendwohin.'],
     ['text-chunk-words', 'Quick lists of short entries, without the weight of a task'],
     ['text-chunk-words', 'Schnelle Listen mit kurzen Einträgen, ohne den Aufwand einer Task'],
     ['text-docs', '# Security of the local server'],

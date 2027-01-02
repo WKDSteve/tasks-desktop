@@ -38,11 +38,11 @@ test('the head has the ground and the colour of the text out of the palette, for
   assert.throws(() => coreStyle(':root { --bg: #fff; }'), /palette has no --text/);
 });
 
-test('the policy forbids every request and every outside source', () => {
-  for (const directive of ["default-src 'none'", "connect-src 'none'", "base-uri 'none'", "form-action 'none'", 'worker-src blob:']) {
+test('the policy lets the page reach api.github.com and no other address, and loads nothing', () => {
+  for (const directive of ["default-src 'none'", 'connect-src https://api.github.com', "base-uri 'none'", "form-action 'none'", 'worker-src blob:']) {
     assert.ok(CSP.includes(directive), directive);
   }
-  assert.ok(!/https?:|\*/.test(CSP), 'no address and no wildcard in the policy');
+  assert.ok(!/https?:|\*/.test(CSP.replace('; connect-src https://api.github.com;', ';')), 'no other address and no wildcard in the policy');
   assert.ok(!CSP.includes("'unsafe-eval'"), 'wasm-unsafe-eval only');
   assert.ok(CSP.split('; ').includes('media-src blob:'), 'a recording plays from bytes the page holds, from nowhere else');
 });
@@ -70,7 +70,8 @@ test('the build refuses a shell that loads something or lacks something', () => 
   bad(good.replace('</head>', '<meta http-equiv="refresh" content="0;url=/x"></head>'), /refresh/, 'a refresh');
   bad(good.replace('<div id="app">', '<p>see https://example.com/x</p><div id="app">'), /URL in the page/, 'an address in the shell');
   bad(good.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/, ''), /CSP meta/, 'no policy');
-  bad(good.replace(/connect-src 'none'/, "connect-src 'self'"), /CSP meta/, 'a policy that lets connections through');
+  bad(good.replace('connect-src https://api.github.com', "connect-src 'self'"), /CSP meta/, 'a policy that lets connections through');
+  bad(good.replace('connect-src https://api.github.com', 'connect-src https://api.github.com https://example.com'), /CSP meta/, 'a policy with a second address');
   bad(good.replace('<script id="wasm"', '<script id="other"'), /part "wasm" is missing/, 'a part is missing');
   bad(good.replace('</body>', '<script>alert(1)</script></body>'), /neither a part nor the module/, 'a stray script');
   bad(good.replace('<script type="module">', '<script type="module">1</script><script type="module">'), /one inline module script, found 2/, 'two modules');

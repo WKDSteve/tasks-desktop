@@ -205,7 +205,7 @@ test('choosing a folder opens it and remembers it', async () => {
   await entry.pick();
   assert.deepEqual(opened, ['vault']);
   const [remembered] = await recent.list();
-  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 12, skipped: [{ path: 'big.md', reason: 'too-large' }], folder: remembered.id, readOnly: false });
+  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 12, skipped: [{ path: 'big.md', reason: 'too-large' }], folder: remembered.id, readOnly: false, from: 'folder' });
   assert.deepEqual(states, ['choose', 'opening', 'open']);
   const list = await recent.list();
   assert.deepEqual(list.map((r) => [r.name, r.lastUsed]), [['vault', 4242]]);
@@ -375,7 +375,7 @@ test('a folder that cannot be remembered is opened all the same', async () => {
   const { entry } = entryOver({ win: SECURE(async () => handle('vault')), recent: failing });
   await entry.start();
   await entry.pick();
-  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 3, skipped: [], folder: null, readOnly: false }, 'no id: nothing is kept for it');
+  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 3, skipped: [], folder: null, readOnly: false, from: 'folder' }, 'no id: nothing is kept for it');
 });
 
 test('the same folder chosen again keeps its id, another folder has another', async () => {
@@ -435,7 +435,7 @@ test('a folder chosen through the input is opened read only and is not remembere
   await entry.start();
   await entry.pick();
   assert.deepEqual(opened, [['vault', true]]);
-  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 2, skipped: [], folder: null, readOnly: true });
+  assert.deepEqual(entry.state, { step: 'open', name: 'vault', files: 2, skipped: [], folder: null, readOnly: true, from: 'folder' });
   assert.deepEqual(states, ['choose', 'opening', 'open']);
   assert.deepEqual(await recent.list(), [], 'there is no handle to keep');
 });
@@ -492,4 +492,17 @@ test('a closed dialog of the input returns to the start page with the notice; th
   assert.equal(withPicker.entry.state.readOnly, false, 'a browser with the picker never takes the input');
   await withPicker.entry.pick();
   assert.deepEqual(opened, [false]);
+});
+
+test('a repository of GitHub is opened read only, is not remembered, and is told apart from a folder', async () => {
+  const opened = [];
+  const { entry, recent } = entryOver({
+    win: { showDirectoryPicker: async () => handle('v'), isSecureContext: true },
+    open: async (h, readOnly) => (opened.push([h.name, readOnly]), { files: 4, skipped: [] }),
+  });
+  await entry.start();
+  await entry.openGithub(handle('notes'));
+  assert.deepEqual(opened, [['notes', true]]);
+  assert.deepEqual(entry.state, { step: 'open', name: 'notes', files: 4, skipped: [], folder: null, readOnly: true, from: 'github' });
+  assert.deepEqual(await recent.list(), []);
 });
