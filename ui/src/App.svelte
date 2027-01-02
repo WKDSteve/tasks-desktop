@@ -483,7 +483,7 @@
   /** Every view that can be opened now: what the engine serves and this variant has. The reference (`lookup`) always. */
   const offered = $derived(
     new Set<string>([
-      ...viewMenu(viewFacts((c) => app.can(c), app.hasHub, app.briefShown), VIEW_GROUPS).flatMap((e) =>
+      ...viewMenu(viewFacts((c) => app.can(c), app.hasHub, app.briefShown && app.briefOffered), VIEW_GROUPS).flatMap((e) =>
         (e.kind === 'view' ? [e] : e.kind === 'submenu' ? e.views : []).filter((v) => !v.disabled).map((v) => v.id),
       ),
       ...[...officeSections, ...learnSections].flatMap((s) => s.views),
@@ -1125,7 +1125,7 @@
           <Lazy {app} load={loadViews} />
         {:else if app.view === 'repos'}
           <Lazy {app} load={() => import('./views/ReposView.svelte')} />
-        {:else if import.meta.env.MODE !== 'web' && app.view === 'brief'}
+        {:else if app.view === 'brief'}
           <Lazy {app} load={() => import('./views/BriefView.svelte')} />
         {:else if app.view === 'machines'}
           <Lazy {app} load={() => import('./views/MachinesView.svelte')} />

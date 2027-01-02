@@ -187,6 +187,18 @@ export function textFigures(inRange: readonly Stretch[]): [TextFigure, number][]
   return out;
 }
 
+/** Figures of the texts that the hub measures itself where it has checkouts; the web variant has only the texts. */
+export const COUNTED = ['commits', 'feat', 'fix', 'perf', 'docs', 'done'] as const;
+export type CountedFigure = (typeof COUNTED)[number];
+
+/** The counts the texts of a span add up to (a stretch that only partly falls into it counts whole). */
+export function textCounts(inRange: readonly Stretch[]): [CountedFigure, number][] {
+  return COUNTED.flatMap((key): [CountedFigure, number][] => {
+    const said = inRange.filter((s) => s.figures[key] !== undefined);
+    return said.length ? [[key, said.reduce((sum, s) => sum + (s.figures[key] as number), 0)]] : [];
+  });
+}
+
 export const KINDS = ['feat', 'fix', 'perf', 'docs', 'other'] as const;
 export type Kind = (typeof KINDS)[number];
 

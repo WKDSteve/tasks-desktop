@@ -42,9 +42,9 @@ describe('viewTabMenu', () => {
     expect(viewMenu(facts(['reorder']), groupsOf('view')).find((e) => e.kind === 'view' && e.id === 'board')).toMatchObject({ disabled: false });
   });
 
-  it('offers the short report only when it is switched on and the page has a hub', () => {
+  it('offers the short report only when the page says so, with or without machine actions', () => {
     const has = (machine: boolean, brief: boolean) => viewMenu(viewFacts(() => true, machine, brief), groupsOf('check')).some((e) => e.kind === 'view' && e.id === 'brief');
-    expect([has(true, true), has(true, false), has(false, true)]).toEqual([true, false, false]);
+    expect([has(true, true), has(true, false), has(false, true)]).toEqual([true, false, true]);
   });
 
   it('knows which views belong to which tab', () => {

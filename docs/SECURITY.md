@@ -1153,9 +1153,15 @@ of it but this image and the folder's last name leaves the hub, and only to the 
 
 ## The short report (`/api/tasks/brief`)
 
-PC only. Headlines are withheld for private areas and for what `brief.rs` (`headlines_allowed`) names.
+The page of the PC, and a paired phone only while it is switched on for phones at the PC and the phone sees every
+area (the texts cannot be cut by area); a phone gets no author addresses. Headlines are withheld for private areas and
+for what `brief.rs` (`headlines_allowed`) names.
 The answer also lists the version tags of the span (names like `1.2` or `v1.2.3-rc.1`), only of repos whose
 headlines are shown. The page adds `/api/tasks/machines` and `/api/tasks/decisions`, both closed to devices.
+
+The web variant answers the same route itself, from the chosen folder only: it asks for the three file names the span
+can have (`ui/src/web/brief-files.ts`, the limits of the hub) and hands on their text. It reads no repository and shows
+a person their own folder, so it has none of the withholding above.
 
 ## The commits of the repositories (`GET /api/tasks/repos/commits`)
 

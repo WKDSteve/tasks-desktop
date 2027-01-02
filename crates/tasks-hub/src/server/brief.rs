@@ -1,5 +1,6 @@
-//! `GET /api/tasks/brief?since=&until=`: the short report of a span (seconds since 1970). The page of the PC only: the
-//! commits, headlines and texts of a span are no business of a phone.
+//! `GET /api/tasks/brief?since=&until=`: the short report of a span (seconds since 1970). For the page of the PC, and for
+//! a paired phone only while the PC switched it on for phones and the phone sees every area
+//! (`phone_view::brief_for_this_phone`); the addresses of other authors stay on the PC.
 
 use std::collections::{BTreeMap, HashSet};
 

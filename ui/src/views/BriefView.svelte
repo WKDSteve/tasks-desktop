@@ -16,6 +16,7 @@
     spanOk,
     stretchesIn,
     summariesIn,
+    textCounts,
     textFigures,
     totals,
     type Brief,
@@ -91,6 +92,9 @@
   const said = $derived(textFigures(stretches));
   const saidOf = (name: 'releases' | 'decisions') => said.find(([key]) => key === name)?.[1] ?? 0;
   const fromTexts = $derived(said.filter(([key]) => (key !== 'releases' || !answer?.brief.releases?.length) && (key !== 'decisions' || !decisionsMeasured)));
+  // Without a hub there are no checkouts and no git log: the counts come from the texts (the web variant).
+  const measured = $derived(app.hasHub);
+  const written = $derived(measured ? [] : textCounts(stretches));
   const uncounted = $derived(answer?.brief.others.reduce((sum, other) => sum + other.commits, 0) ?? 0);
   let mineFailed = $state(false);
   function setMine(address: string, mine: boolean): void {
@@ -141,10 +145,13 @@
       {/each}
 
       <h3>{t('figures')}</h3>
-      <p class="note">{t('landed')}</p>
+      <p class="note">{measured ? t('landed') : t('written')}</p>
       <dl class="figures">
-        {@render figure(t('commits'), KINDS.reduce((sum, kind) => sum + sums[kind], 0))}
-        {#each KINDS as kind (kind)}{@render figure(t(kind), sums[kind])}{/each}
+        {#if measured}
+          {@render figure(t('commits'), KINDS.reduce((sum, kind) => sum + sums[kind], 0))}
+          {#each KINDS as kind (kind)}{@render figure(t(kind), sums[kind])}{/each}
+        {/if}
+        {#each written as [key, value] (key)}{@render figure(key === 'done' ? t('tasks_done') : t(key), value)}{/each}
         {#if answer.brief.tasks}
           {@render figure(t('tasks_done'), answer.brief.tasks.done)}
           {@render figure(t('tasks_new'), answer.brief.tasks.new)}
@@ -189,6 +196,7 @@
         <BriefMore {app} from={answer.from} to={answer.to} releases={answer.brief.releases} rolling={answer.brief.rolling} unread={answer.brief.releasesUnread} textReleases={saidOf('releases')} textDecisions={saidOf('decisions')} onDecisions={(measured) => (decisionsMeasured = measured)} />
       {/key}
 
+      {#if measured}
       <h3>{t('repos')}</h3>
       {#each byCommits as repo (repo.id)}
         <details>
@@ -203,6 +211,7 @@
         <p class="note">{t('none')}</p>
       {/each}
       {#if answer.brief.failed}<p class="note">{t('unread', { n: answer.brief.failed })}</p>{/if}
+      {/if}
     {/if}
   {/if}
 </section>

@@ -29,6 +29,7 @@ import { UPLOAD_DIR, type ClaimsPlace } from './vault-files.ts';
 import { validEntryId, type SourceSide } from './crossvault.ts';
 import type { OtherPromoted, OtherTarget } from './other-folders.ts';
 import { calendarChange, CalendarRefused, eventsQuery, type CalendarFiles } from './calendar-files.ts';
+import { briefDocument, briefSpan } from './brief-files.ts';
 
 /** How a request of `ops` ended (`VaultSession.ops`). */
 export type OpsOutcome =
@@ -1365,6 +1366,15 @@ export function createWebHub(deps: HubDeps): WebHub {
           params['commits'] = true;
         }
         return passOn('activity', params);
+      }
+      case 'brief': {
+        // the short report (`GET /api/tasks/brief` of the hub): its texts only, from the folder itself
+        const q = parseQuery(query, ['since', 'until']);
+        if (typeof q === 'string') return errorBody(400, 'bad_request', q);
+        const span = briefSpan(q.get('since'), q.get('until'));
+        if (typeof span === 'string') return errorBody(400, 'bad_request', span);
+        await deps.idle?.();
+        return respond(200, JSON.stringify(await briefDocument(span.since, span.until, deps.asset)));
       }
       case 'reports': {
         // the reports and reference works (capability `reports`), judged as the hub judges the query

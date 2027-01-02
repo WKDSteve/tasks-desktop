@@ -738,6 +738,11 @@ export class App {
   briefShown = $state(false);
   /** The span the short report was last asked about. */
   briefRange = $state.raw<BriefRange>({ preset: '8h' });
+
+  /** Can this page say anything about a span: with a hub, or from the texts of the folder (the web variant). */
+  get briefOffered(): boolean {
+    return this.hasHub || import.meta.env.MODE === 'web';
+  }
   /**
    * A list that shows several areas sets them apart (lib/areaBands.ts): a head per area where the order keeps the areas
    * together, a band in the area's colour on each row where it mixes them. A trial; off shows the list as before.
@@ -1551,10 +1556,8 @@ export class App {
     this.shortAreas = safe(() => env.prefs.getItem('tasks-desktop.short-areas')) !== 'off';
     this.areaCountsShown = safe(() => env.prefs.getItem('tasks-desktop.area-counts')) !== 'off';
     this.areaSplit = safe(() => env.prefs.getItem('tasks-desktop.area-split')) !== 'off';
-    if (import.meta.env.MODE !== 'web') {
-      this.briefShown = safe(() => env.prefs.getItem('tasks-desktop.brief')) === 'on';
-      this.briefRange = parseRange(safe(() => env.prefs.getItem('tasks-desktop.brief-range')) ?? null);
-    }
+    this.briefShown = safe(() => env.prefs.getItem('tasks-desktop.brief')) === 'on';
+    this.briefRange = parseRange(safe(() => env.prefs.getItem('tasks-desktop.brief-range')) ?? null);
     this.zebra = safe(() => env.prefs.getItem('tasks-desktop.zebra')) === 'on';
     this.copyFormat = readCopyFormat(safe(() => env.prefs.getItem(COPY_FORMAT_KEY)) ?? null);
     this.density = parseDensity(safe(() => env.prefs.getItem('tasks-desktop.density')) ?? null);
@@ -6792,7 +6795,6 @@ export class App {
   }
 
   setBriefShown(on: boolean): void {
-    if (import.meta.env.MODE === 'web') return;
     this.briefShown = on;
     safe(() => this.env.prefs.setItem('tasks-desktop.brief', on ? 'on' : 'off'));
     // A hub that cuts phones by class (a server) keeps nothing of this.
@@ -6800,7 +6802,6 @@ export class App {
   }
 
   setBriefRange(range: BriefRange): void {
-    if (import.meta.env.MODE === 'web') return;
     this.briefRange = range;
     safe(() => this.env.prefs.setItem('tasks-desktop.brief-range', serializeRange(range)));
   }

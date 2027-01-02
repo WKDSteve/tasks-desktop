@@ -177,7 +177,9 @@ writing, data classes and limits: the web variant section under "Layout" and `do
 ## Short report (experimental)
 
 Off until switched on (Settings, "More"), then under **Check**: what a range of time held. Commits and tasks are counted,
-texts come from `ALL/ROADMAP/kurzberichte/<day>.md` in the vault (`tz: +01:00`, `## 14:00 bis 15:00`). PC only.
+texts come from `ALL/ROADMAP/kurzberichte/<day>.md` in the vault (`tz: +01:00`, `## 14:00 bis 15:00`). A paired phone
+can read it when the PC says so and the phone sees every area. The web variant has no repositories to count in: it
+counts from the `Zahlen:` lines of those texts (`commits=3 feat=1 done=2`).
 
 ## Install from a release
 
