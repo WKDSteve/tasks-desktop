@@ -1,10 +1,14 @@
-//! `GET /api/tasks/asset?kind=task|plan|project|path|meeting&id=<area>/<slug>&file=assets/...`: an image file of a
-//! container, for the page to draw in a text, as an icon, a cover or a badge (`crate::assets`).
+//! `GET /api/tasks/asset?kind=task|plan|project|path|meeting|checklist|time&id=<area>/<slug>&file=assets/...`: an image
+//! file of a container, for the page to draw in a text, as an icon, a cover or a badge (`crate::assets`).
 //!
 //! The folder comes from the engine (the `file` of a task, a path or a meeting) or from its layout (a plan or a
 //! project in its folder form), never from the page; the page names only the path below `assets/`, which is checked
 //! before and after every link is followed. The answer is sealed like a meeting's preview (`nosniff`, a CSP with
-//! `sandbox`, `no-store`). A paired phone gets none: what of a container may reach a phone is decided with the phone's
+//! `sandbox`, `no-store`).
+//!
+//! `kind=time` is a day of the calendar (`<area>/<date>`, `<area>/STUDY/<date>`): `file` is
+//! `assets/<aid>/<kind>/<name>` beside the day file, and it is handed on only while the engine lists it as a file of an
+//! entry of that day (`time_file`). A paired phone gets none: what of a container may reach a phone is decided with the phone's
 //! view of it; until then `403 not_for_devices` (fail closed).
 
 use super::*;
@@ -59,6 +63,23 @@ pub(super) fn decoded_file(raw: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
+/// Why a `kind` is refused, and an `id`.
+pub(super) const OWNERS: &str = "kind is task, plan, project, path, meeting, checklist or time";
+pub(super) const OWNER_ID: &str = "id must be <area>/<slug>, or <area>/<date> with kind=time";
+
+/// Whether `id` is one of a container of this kind: `<area>/<slug>`, for the calendar a day.
+pub(super) fn valid_owner_id(owner: Owner, id: &str) -> bool {
+    match owner {
+        Owner::Time => {
+            valid_time_day_id(id)
+                && id
+                    .rsplit_once('/')
+                    .is_some_and(|(_, date)| crate::schedule::day_of(date).is_some())
+        }
+        _ => valid_task_id(id),
+    }
+}
+
 /// The query of `asset`: the owner, its id and the path below `assets/`; `Err`: why it is refused. `file` alone is
 /// percent-decoded (`decoded_file`); `kind` and `id` stay plain text (`parse_query`).
 pub(super) fn asset_request(query: Option<&str>) -> Result<(Owner, String, String), &'static str> {
@@ -92,12 +113,12 @@ pub(super) fn file_request(
     let owner = params
         .get("kind")
         .and_then(|k| Owner::from_word(k))
-        .ok_or("kind is task, plan, project, path, meeting or checklist")?;
+        .ok_or(OWNERS)?;
     let id = params
         .get("id")
-        .filter(|id| valid_task_id(id))
+        .filter(|id| valid_owner_id(owner, id))
         .cloned()
-        .ok_or("id must be <area>/<slug>")?;
+        .ok_or(OWNER_ID)?;
     let file = file_raw
         .and_then(decoded_file)
         .filter(|f| valid(f))
@@ -105,13 +126,62 @@ pub(super) fn file_request(
     Ok((owner, id, file))
 }
 
+/// The day file `day` (`<area>/<date>`, `<area>/STUDY/<date>`) relative to the vault, when `file` is one of an entry of
+/// that day; `Ok(None)`: it is not. Which files an entry has is the engine's to say (`assets` of `tasks.time_entries`,
+/// by the stable key of the entry): a file whose entry is gone, of another day or in a folder of no kind is none.
+#[allow(clippy::result_large_err)]
+async fn time_file(st: &Shared, day: &str, file: &str) -> Result<Option<String>, Response> {
+    let Some((area, rest)) = day.split_once('/') else {
+        return Ok(None);
+    };
+    let (calendar, folder, date) = match rest.strip_prefix("STUDY/") {
+        Some(date) => (Some("study"), "STUDY", date),
+        None => (None, "TIME", rest),
+    };
+    let mut request = json!({ "since": date, "until": date, "area": area });
+    if let Some(calendar) = calendar {
+        request["calendar"] = json!(calendar);
+    }
+    let link = format!("{area}/{folder}/{file}");
+    let listed = |text: &str| {
+        let doc: serde_json::Value = serde_json::from_str(text).unwrap_or_default();
+        doc["items"].as_array().is_some_and(|items| {
+            items
+                .iter()
+                .filter(|entry| entry["day"] == day)
+                .filter_map(|entry| entry["assets"].as_array())
+                .flatten()
+                .any(|asset| asset["link"] == link.as_str())
+        })
+    };
+    // The answer held for the page first: a recording is asked in many parts. A file attached a moment ago is in none
+    // that was held before, so a file it does not name is asked of the engine anew.
+    let key = self::time::time_key(st, "time_entries", &request);
+    let held = ask_held(st, false, &key, Calls::TimeEntries, Some(&request)).await;
+    let answer = match held {
+        Ok(text) if !listed(&text) => ask_as(st, false, Calls::TimeEntries, Some(&request))
+            .await
+            .map(|reply| reply.text.to_string()),
+        other => other,
+    };
+    let found = match answer {
+        Ok(text) => listed(&text),
+        // an area that is not there
+        Err(response) if response.status() == StatusCode::NOT_FOUND => false,
+        Err(response) => return Err(response),
+    };
+    Ok(found.then(|| format!("{area}/{folder}/{date}.md")))
+}
+
 /// The file of the container relative to the vault, when it is in its folder form; `Ok(None)`: it has no folder (or
-/// is not there); `Err`: the answer to send (the engine failed).
+/// is not there); `Err`: the answer to send (the engine failed). `file`: what is asked of it, below its `assets/`; only
+/// a day of the calendar is asked about it, its `assets/` holds those of every day.
 #[allow(clippy::result_large_err)]
 pub(super) async fn container_file(
     st: &Shared,
     owner: Owner,
     id: &str,
+    file: &str,
 ) -> Result<Option<String>, Response> {
     let entry_file = |doc: &serde_json::Value, key: &str| {
         let entry = &doc[key];
@@ -146,6 +216,7 @@ pub(super) async fn container_file(
             let (area, slug) = id.split_once('/').unwrap_or_default();
             Ok(owner.folder_file(area, slug))
         }
+        Owner::Time => time_file(st, id, file).await,
     }
 }
 
@@ -176,7 +247,7 @@ pub(super) async fn asset(
     let Some(vault) = st.rt().vault.clone() else {
         return engine_unavailable(&st);
     };
-    let container = match container_file(&st, owner, &id).await {
+    let container = match container_file(&st, owner, &id, &file).await {
         Ok(Some(file)) => file,
         Ok(None) => return missing(),
         Err(response) => return response,
@@ -240,8 +311,28 @@ mod tests {
             asset_request(Some("kind=meeting&id=a/m&file=assets/c.PNG")),
             Ok((Owner::Meeting, "a/m".to_owned(), "assets/c.PNG".to_owned()))
         );
+        for id in ["a/2026-11-24", "a/STUDY/2026-11-24"] {
+            assert_eq!(
+                asset_request(Some(&format!(
+                    "kind=time&id={id}&file=assets/abc123/images/x.png"
+                ))),
+                Ok((
+                    Owner::Time,
+                    id.to_owned(),
+                    "assets/abc123/images/x.png".to_owned()
+                ))
+            );
+        }
         for bad in [
             "",
+            "kind=time&id=a/t&file=assets/abc123/images/x.png",
+            "kind=time&id=a/TIME/2026-11-24&file=assets/abc123/images/x.png",
+            "kind=time&id=a/STUDY/STUDY/2026-11-24&file=assets/abc123/images/x.png",
+            "kind=time&id=a/2026-02-30&file=assets/abc123/images/x.png",
+            "kind=time&id=../2026-11-24&file=assets/abc123/images/x.png",
+            "kind=time&id=a/2026-11-24&file=assets/abc123/../x.png",
+            "kind=time&id=a/2026-11-24&file=2026-11-24.md",
+            "kind=task&id=a/STUDY/2026-11-24&file=assets/x.png",
             "kind=task&id=a/t",
             "kind=board&id=a/t&file=assets/x.png",
             "kind=task&id=../x&file=assets/x.png",

@@ -120,7 +120,12 @@ pub(super) fn valid_time_entry_id(id: &str) -> bool {
     if n.is_empty() || n.len() > 6 || !n.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
-    let Some((area, rest)) = head.split_once('/') else {
+    valid_time_day_id(head)
+}
+
+/// `<area>/<YYYY-MM-DD>` (a day of the calendar) or `<area>/STUDY/<YYYY-MM-DD>` (one of the private study time).
+pub(super) fn valid_time_day_id(id: &str) -> bool {
+    let Some((area, rest)) = id.split_once('/') else {
         return false;
     };
     let date = rest.strip_prefix("STUDY/").unwrap_or(rest);

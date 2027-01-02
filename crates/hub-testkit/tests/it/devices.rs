@@ -482,6 +482,15 @@ async fn a_phone_reaches_the_routes_of_the_phone_page_and_nothing_else() {
             "GET",
             "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
         ),
+        // the files of a calendar entry, as the entry itself
+        (
+            "GET",
+            "/api/tasks/asset?kind=time&id=alpha.nvim/2026-11-24&file=assets/abc123/images/x.png",
+        ),
+        (
+            "GET",
+            "/api/tasks/media?kind=time&id=alpha.nvim/2026-11-24&file=assets/abc123/videos/x.mp4",
+        ),
         ("GET", "/api/tasks/chapters?id=alpha.nvim/t1"),
         // of the reads over all learning paths a phone has three (`learn_next`, `learn_history`, `learn_questions`)
         ("GET", "/api/tasks/learn_notes"),
@@ -1989,6 +1998,16 @@ async fn a_phone_is_told_nothing_of_an_area_that_is_not_released() {
         (404, json!("not_found")),
         "{doc}"
     );
+    // an entry of the calendar is none of the phone's, in a released area either
+    for id in ["alpha.nvim/2026-11-24", "alpha.nvim/STUDY/2026-11-24"] {
+        let path = format!("/api/tasks/upload?id={id}&n=1&kind=image");
+        let (status, doc) = r.send("POST", &path, &phone, "x").await;
+        assert_eq!(
+            (status, doc["error"]["code"].clone()),
+            (404, json!("not_found")),
+            "{id}: {doc}"
+        );
+    }
 }
 
 /// A phone attaches to a task, and a photo or a voice note to a meeting, nothing else: a meeting with another kind (or
@@ -2787,6 +2806,16 @@ async fn a_route_not_released_for_devices_refuses_a_phone_in_its_handler_too() {
         (
             "GET",
             "/api/tasks/media?kind=task&id=alpha.nvim/t1&file=assets/x.mp4",
+            "",
+        ),
+        (
+            "GET",
+            "/api/tasks/asset?kind=time&id=alpha.nvim/2026-11-24&file=assets/abc123/images/x.png",
+            "",
+        ),
+        (
+            "GET",
+            "/api/tasks/media?kind=time&id=alpha.nvim/2026-11-24&file=assets/abc123/videos/x.mp4",
             "",
         ),
         ("GET", "/api/tasks/chapters?id=alpha.nvim/t1", ""),

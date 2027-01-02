@@ -107,7 +107,7 @@ pub(super) fn time_request(query: Option<&str>) -> Result<serde_json::Value, &'s
 /// so the next question reads it (a change while the engine is asked leaves the answer under the old key, which nobody
 /// asks for again). A window that holds today also names the minute of now: an open entry of today (capability
 /// `time_open_entries`) counts up to now, so its answer is held for that minute only.
-fn time_key(st: &Shared, what: &str, request: &serde_json::Value) -> String {
+pub(super) fn time_key(st: &Shared, what: &str, request: &serde_json::Value) -> String {
     let seen = st.rt().time_seen.load(std::sync::atomic::Ordering::Relaxed);
     let now = jiff::Zoned::now();
     let live = live_minute(

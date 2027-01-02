@@ -1,5 +1,5 @@
 //! The image files of a container (`asset`) against the real engine, over a copy of the fixture vault: a task, a plan,
-//! a learning path and a meeting in their folder form hand on the images below their `assets/`, sealed, and nothing
+//! a learning path and a meeting in their folder form, and the entries of a day of the calendar, hand on the images below their `assets/`, sealed, and nothing
 //! else: not a file outside `assets/`, not a link out of it, not a container without a folder, not a phone. The
 //! recordings there (`media`) are handed on in parts, under the same rules.
 
@@ -495,6 +495,258 @@ async fn a_recording_a_report_links_to_comes_in_parts(hub: &Hub, film: &[u8]) {
     }
 }
 
+/// A hub over `vault` with the real engine, and a page with its session.
+async fn start_hub(
+    vault: &Path,
+    engine: &Arc<CliEngine>,
+    takt: &Arc<Takt>,
+) -> (tasks_hub::server::RunningServer, Hub) {
+    let control = Secret::generate(TOKEN_BYTES).unwrap();
+    let server = start_with(
+        ServerConfig {
+            devices: None,
+            addr: "127.0.0.1:0".parse().unwrap(),
+            limits: Limits {
+                snapshot_max_age: None,
+                ..Limits::default()
+            },
+            clock: Arc::new(ManualClock::new()),
+            pairing_ttl: Duration::from_secs(60),
+            control_secret: control.clone(),
+            instance: Secret::generate(CODE_BYTES).unwrap(),
+            status: HubStatus {
+                engine_ready: true,
+                problem: None,
+                capabilities: Vec::new(),
+            },
+            engine: Some(Arc::clone(engine) as Arc<dyn Engine>),
+            policy: Arc::new(policy()),
+            usage: None,
+            ui: tasks_hub::ui::UiFiles::none(),
+            watch: Some(WatchConfig {
+                vault: vault.to_path_buf(),
+                refresh: RefreshOptions::default(),
+            }),
+        },
+        Extras {
+            takt: Some(Arc::clone(takt) as Arc<dyn tasks_hub::takt::Takt>),
+            ..Extras::default()
+        },
+    )
+    .await
+    .unwrap();
+    let port = server.addr().port();
+    let hub = Hub {
+        port,
+        origin: format!("http://127.0.0.1:{port}"),
+        session: session(port, &control).await,
+    };
+    (server, hub)
+}
+
+/// The files of a calendar entry (`kind=time`, the day names the folder): an image sealed like one of a task, a
+/// recording in parts and in takt, of the work time and of the private study time; and nothing else: no way out of
+/// `assets/`, no key or folder the engine lists no file under, not the file of another day, not one whose folder is a
+/// link out of the vault's own.
+#[tokio::test]
+async fn the_files_of_a_calendar_entry_are_handed_on_sealed_and_nothing_else() {
+    let dir = Scratch::new("real-time-assets");
+    let vault = dir.join("vault");
+    copy_dir(&fixture(), &vault);
+    let home = Scratch::new("real-time-assets-home");
+    let png: &[u8] = b"\x89PNG\r\n\x1a\nnot really";
+    let time = vault.join("lib.nvim").join("TIME");
+    let study = vault.join("lib.nvim").join("STUDY");
+    let day = |lines: &str| format!("---\ndate: 2026-11-24\n---\n\n{lines}\n");
+    let put = |folder: &Path, rel: &str, bytes: &[u8]| {
+        let path = folder.join("assets").join(rel);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    };
+    std::fs::create_dir_all(&time).unwrap();
+    std::fs::create_dir_all(&study).unwrap();
+    std::fs::write(
+        time.join("2026-11-24.md"),
+        day("- 09:00-10:00 work: Walk {aid=abc123}\n- 11:00-12:00 work: Plain"),
+    )
+    .unwrap();
+    std::fs::write(
+        study.join("2026-11-24.md"),
+        day("- 18:00-19:00 training: Read {aid=study1}"),
+    )
+    .unwrap();
+    put(&time, "abc123/screenshots/my shot.png", png);
+    put(&time, "abc123/images/evil.svg", EVIL_SVG.as_bytes());
+    put(&time, "abc123/videos/walk.mp4", b"0123456789");
+    put(&time, "abc123/audio/note.webm", b"0123456789");
+    put(&time, "abc123/transcripts/talk.vtt", b"WEBVTT");
+    put(&time, "abc123/secret/x.png", png);
+    put(&time, "gone99/images/x.png", png);
+    put(&study, "study1/images/page.png", png);
+    let Some(engine) = engine(&vault, &home).await else {
+        return;
+    };
+    let takt = Arc::new(Takt::default());
+    let (server, hub) = start_hub(&vault, &engine, &takt).await;
+
+    for (query, kind, bytes) in [
+        (
+            "kind=time&id=lib.nvim/2026-11-24&file=assets/abc123/screenshots/my%20shot.png",
+            "image/png",
+            png,
+        ),
+        (
+            "kind=time&id=lib.nvim/2026-11-24&file=assets/abc123/images/evil.svg",
+            "image/svg+xml",
+            EVIL_SVG.as_bytes(),
+        ),
+        (
+            "kind=time&id=lib.nvim/STUDY/2026-11-24&file=assets/study1/images/page.png",
+            "image/png",
+            png,
+        ),
+    ] {
+        let (head, body) = hub.get_bytes(&format!("/api/tasks/asset?{query}")).await;
+        assert!(head.starts_with("HTTP/1.1 200"), "{query}: {head}");
+        assert_eq!(body, bytes, "{query}");
+        let of = |name: &str| header_of(&head, name).unwrap_or_default();
+        assert_eq!(of("content-type"), kind, "{query}");
+        assert_eq!(of("x-content-type-options"), "nosniff", "{query}");
+        assert_eq!(of("cache-control"), "no-store", "{query}");
+        assert!(
+            of("content-disposition").starts_with("inline; filename=\""),
+            "{query}: {head}"
+        );
+        let policy = of("content-security-policy");
+        assert!(
+            policy.contains("default-src 'none'") && policy.contains("sandbox"),
+            "{query}: {head}"
+        );
+        let (head, _) = hub
+            .get_bytes_if(&format!("/api/tasks/asset?{query}"), Some(&of("etag")))
+            .await;
+        assert!(head.starts_with("HTTP/1.1 304"), "{query}: {head}");
+    }
+
+    // A file attached a moment ago is there at once, whatever was held of the day before.
+    put(&time, "abc123/images/new.png", png);
+    let new = "/api/tasks/asset?kind=time&id=lib.nvim/2026-11-24&file=assets/abc123/images/new.png";
+    let (head, _) = hub.get_bytes(new).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+
+    // The recordings by their own route, in parts; a sound is one by its folder.
+    let of = |file: &str| {
+        format!("/api/tasks/media?kind=time&id=lib.nvim/2026-11-24&file=assets/abc123/{file}")
+    };
+    let (head, body) = hub
+        .get_bytes_with(&of("videos/walk.mp4"), "Range: bytes=4-\r\n")
+        .await;
+    assert!(head.starts_with("HTTP/1.1 206"), "{head}");
+    assert_eq!(body, b"456789");
+    let (head, _) = hub.get_bytes(&of("audio/note.webm")).await;
+    assert!(head.starts_with("HTTP/1.1 200"), "{head}");
+    assert_eq!(
+        header_of(&head, "content-type").as_deref(),
+        Some("audio/webm")
+    );
+    let call = |file: &str| {
+        json!({ "kind": "time", "id": "lib.nvim/2026-11-24", "file": file, "at_ms": 5 }).to_string()
+    };
+    let (status, doc) = hub
+        .post("/api/tasks/takt", &call("assets/abc123/videos/walk.mp4"))
+        .await;
+    assert_eq!(status, 200, "{doc}");
+    let (status, doc) = hub
+        .post("/api/tasks/takt", &call("assets/gone99/videos/walk.mp4"))
+        .await;
+    assert_eq!(status, 404, "{doc}");
+    assert_eq!(takt.opened.lock().unwrap().len(), 1, "only the entry's own");
+
+    // A kind folder that is a link to a folder elsewhere in the vault: the engine lists what is in it, the hub does not
+    // hand it on.
+    #[cfg(any(unix, windows))]
+    {
+        let elsewhere = vault.join("lib.nvim").join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        std::fs::write(elsewhere.join("x.png"), png).unwrap();
+        let link = time.join("assets").join("abc123").join("badges");
+        #[cfg(windows)]
+        let made = std::os::windows::fs::symlink_dir(&elsewhere, &link);
+        #[cfg(unix)]
+        let made = std::os::unix::fs::symlink(&elsewhere, &link);
+        if made.is_err() {
+            println!("n/a  this account may not make links");
+        }
+    }
+    for (query, code) in [
+        // no file of an entry: a folder of no kind, a key no entry has, the linked folder, none of that name
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/secret/x.png",
+            404,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/gone99/images/x.png",
+            404,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/badges/x.png",
+            404,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/images/none.png",
+            404,
+        ),
+        // the file of another day, calendar or area
+        (
+            "id=lib.nvim/2026-11-25&file=assets/abc123/images/evil.svg",
+            404,
+        ),
+        (
+            "id=lib.nvim/STUDY/2026-11-24&file=assets/abc123/images/evil.svg",
+            404,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/study1/images/page.png",
+            404,
+        ),
+        (
+            "id=no-such-area/2026-11-24&file=assets/abc123/images/evil.svg",
+            404,
+        ),
+        // no kind an image has, no way up, no day
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/transcripts/talk.vtt",
+            400,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/videos/walk.mp4",
+            400,
+        ),
+        ("id=lib.nvim/2026-11-24&file=assets/../2026-11-24.md", 400),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/../gone99/images/x.png",
+            400,
+        ),
+        (
+            "id=lib.nvim/2026-11-24&file=assets/abc123/%2e%2e/gone99/images/x.png",
+            400,
+        ),
+        ("id=lib.nvim/2026-11-24&file=2026-11-24.md", 400),
+        ("id=lib.nvim/alpha&file=assets/abc123/images/evil.svg", 400),
+        ("id=../2026-11-24&file=assets/abc123/images/evil.svg", 400),
+    ] {
+        let (head, _) = hub
+            .get_bytes(&format!("/api/tasks/asset?kind=time&{query}"))
+            .await;
+        assert!(
+            head.starts_with(&format!("HTTP/1.1 {code}")),
+            "{query}: {head}"
+        );
+    }
+    drop(server);
+    settle(&engine).await;
+}
+
 #[tokio::test]
 async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing_else() {
     let dir = Scratch::new("real-assets");
@@ -551,47 +803,8 @@ async fn the_images_below_assets_of_a_container_are_handed_on_sealed_and_nothing
     let Some(engine) = engine(&vault, &home).await else {
         return;
     };
-    let control = Secret::generate(TOKEN_BYTES).unwrap();
     let takt = Arc::new(Takt::default());
-    let server = start_with(
-        ServerConfig {
-            devices: None,
-            addr: "127.0.0.1:0".parse().unwrap(),
-            limits: Limits {
-                snapshot_max_age: None,
-                ..Limits::default()
-            },
-            clock: Arc::new(ManualClock::new()),
-            pairing_ttl: Duration::from_secs(60),
-            control_secret: control.clone(),
-            instance: Secret::generate(CODE_BYTES).unwrap(),
-            status: HubStatus {
-                engine_ready: true,
-                problem: None,
-                capabilities: Vec::new(),
-            },
-            engine: Some(Arc::clone(&engine) as Arc<dyn Engine>),
-            policy: Arc::new(policy()),
-            usage: None,
-            ui: tasks_hub::ui::UiFiles::none(),
-            watch: Some(WatchConfig {
-                vault: vault.clone(),
-                refresh: RefreshOptions::default(),
-            }),
-        },
-        Extras {
-            takt: Some(Arc::clone(&takt) as Arc<dyn tasks_hub::takt::Takt>),
-            ..Extras::default()
-        },
-    )
-    .await
-    .unwrap();
-    let port = server.addr().port();
-    let hub = Hub {
-        port,
-        origin: format!("http://127.0.0.1:{port}"),
-        session: session(port, &control).await,
-    };
+    let (server, hub) = start_hub(&vault, &engine, &takt).await;
 
     // The images of a task, a plan and a path, each with its type, sealed.
     for (query, kind, bytes) in [

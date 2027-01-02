@@ -604,6 +604,10 @@ when such a page is open and answers the calendar's question, the bar of the lay
 (casedesk)*: a day, its week or a span of up to 62 days, summed up or exact, time away, breaks and notes only when ticked;
 the other page asks there first, and the entries are written after *Import* to the dry run.
 
+**Files of an entry.** With an engine that keeps them (`time_assets`), the form of a saved entry lists its files (add, paste,
+drop, *Remove*). The name of a picture opens it larger, that of a video or a sound plays it; another file (a PDF, a
+transcript) is its name only, as with a task. The web variant lists the names and opens none.
+
 **Project and case on an entry.** With an engine that keeps them, the form of a calendar entry offers two more fields. *Project*
 (capability `time_projects`) is a free token (letters, digits, `.`, `_`, `-`, up to 60) the engine checks against no list; the
 projects of the day's entries are offered as suggestions, and a new one is typed, a bad one says so and holds the save. *Case* and
@@ -915,11 +919,12 @@ none; a text that is not one character is said at the field and not taken; *Choo
 emojis to search by name in English or German, and the one chosen is taken as if typed), kept in this browser and put back by *Reset
 everything*. Its `cover` stands in its head. The page reads each image with the session through one route:
 
-- `GET /api/tasks/asset?kind=task|plan|project|path|meeting&id=<area>/<slug>&file=assets/...`: an image of the item
-  in its folder form. The folder is the engine's (the file of a task, a path, a meeting) or the layout's (a plan, a
-  project), never the page's; the path is plain and below `assets/`, also after every link is followed; a picture is at
+- `GET /api/tasks/asset?kind=task|plan|project|path|meeting|checklist|time&id=<area>/<slug>&file=assets/...`: an image of
+  the item in its folder form. `kind=time` with `id=<area>/<date>` (or `<area>/STUDY/<date>`) and
+  `file=assets/<aid>/<kind>/<name>`: an image attached to a calendar entry of that day, as the engine
+  lists it. The folder is the engine's (the file of a task, a path, a meeting) or the layout's (a plan, a project), never the page's; the path is plain and below `assets/`, also after every link is followed; a picture is at
   most 20 MB, a drawing 2 MB (`413 too_large`). `404 no_asset`: none; not for a paired phone (`403 not_for_devices`).
-  The web variant answers the same route by reading the file from the chosen folder.
+  The web variant answers the same route by reading the file from the chosen folder (not `kind=time`).
 - `GET /api/tasks/media?kind=&id=&file=assets/...`: a recording of such an item (`mp4`, `m4v`, `mov`, `webm`, `mkv`,
   `ogv`; `m4a`, `mp3`, `aac`, `ogg`, `oga`, `opus`, `wav`, `flac`, `weba`), found under the same rules. It is read in
   parts: `Range: bytes=<from>-` answers `206` with at most 4 MiB from there (`Content-Range` says which bytes and how

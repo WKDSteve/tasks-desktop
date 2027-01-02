@@ -1,6 +1,7 @@
-//! `GET /api/tasks/media?kind=task|plan|project|path|meeting&id=<area>/<slug>&file=assets/...`: a recording (a video or
-//! a sound) of a container, in parts (`Range`), so the page can play it from any second (`crate::assets`). With
-//! `kind=report` (`id` as in `report`) a recording the text of a report links to, below the `assets/` beside it.
+//! `GET /api/tasks/media?kind=task|plan|project|path|meeting|checklist|time&id=<area>/<slug>&file=assets/...`: a
+//! recording (a video or a sound) of a container, in parts (`Range`), so the page can play it from any second
+//! (`crate::assets`). With `kind=report` (`id` as in `report`) a recording the text of a report links to, below the
+//! `assets/` beside it.
 //!
 //! The checks are those of the images (`super::assets`): the folder comes from the engine or its layout, the page names
 //! only a plain path below `assets/`, judged before and after every link is followed. A recording may be some GiB, so
@@ -236,7 +237,10 @@ pub(super) async fn media(
             crate::assets::valid_media_path,
             NO_RECORDING,
         ) {
-            Ok((owner, id, file)) => (super::assets::container_file(&st, owner, &id).await, file),
+            Ok((owner, id, file)) => (
+                super::assets::container_file(&st, owner, &id, &file).await,
+                file,
+            ),
             Err(why) => return bad(why),
         }
     };

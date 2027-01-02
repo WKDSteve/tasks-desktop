@@ -1627,13 +1627,17 @@ Tested against the real engine (`real_meetings.rs`) and in the guard matrix (`de
 
 One data route behind a session (in the security matrix), not released for a paired phone (the guard keeps it from a
 device, the handler refuses one again with `403 not_for_devices`). The query is plain (`parse_query`): `kind` one of
-`task`, `plan`, `project`, `path`, `meeting`, an id `<area>/<slug>`, and `file` a path that starts with `assets/`, has
-plain parts (no `..`, `.`, empty part, root, drive, colon, backslash or control character) and an image kind
+`task`, `plan`, `project`, `path`, `meeting`, `checklist`, `time`, an id `<area>/<slug>` (for `time` a day,
+`<area>/<date>` or `<area>/STUDY/<date>`), and `file` a path that starts with `assets/`, has plain parts (no `..`, `.`, empty part, root, drive, colon, backslash or control character) and an image kind
 (`png`, `jpg`, `jpeg`, `webp`, `gif`, `svg`), or the strokes of a board (`assets/boards/<name>.ink.json`, given as
 `application/json` with the same seal); anything else is `400` before the engine is asked. The folder is never the
 page's: for a task, a path and a meeting it is the folder of the `file` the engine names, and only when the engine says
 the item is in its folder form (`folder: true`), so the folder of all plain tasks is no item's; for a plan and a project
-it is `<area>/ROADMAP/plans|projects/<slug>/`. Once every link is followed (`canonicalize`) the file must lie below
+it is `<area>/ROADMAP/plans|projects/<slug>/`, for an entry of a checklist `_list-<list>/<slug>/`. The files of a calendar
+entry (`time`) lie beside the day file, `<area>/TIME|STUDY/assets/<aid>/<kind>/<name>`, and that `assets/` holds those of
+every entry of the calendar: a file is handed on only while the engine lists it (`assets` of `tasks.time_entries`) for an
+entry of the day asked, so a file whose entry is gone, of another day, or in a folder that is no kind is `404`
+(`time_file`, tested with the engine in `real_assets.rs`). Once every link is followed (`canonicalize`) the file must lie below
 `assets/` of that folder, and the folder inside the vault. A picture is at most 20 MB, a drawing 2 MB (`413`). The bytes
 are passed on as they are, with their media type by the kind, `nosniff`, `default-src 'none'; style-src
 'unsafe-inline'; sandbox` and `no-store`: opened on its own an SVG runs nothing.

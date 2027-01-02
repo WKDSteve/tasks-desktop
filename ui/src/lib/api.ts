@@ -657,7 +657,8 @@ export function queryPath(path: string): string {
     .replace(/%2F/gi, '/');
 }
 
-export type AssetOwner = 'task' | 'plan' | 'project' | 'path' | 'meeting' | 'checklist';
+/** `time`: a day of the calendar (`<area>/<date>`, `<area>/STUDY/<date>`), for the files of its entries. */
+export type AssetOwner = 'task' | 'plan' | 'project' | 'path' | 'meeting' | 'checklist' | 'time';
 
 /** The question of `checklist`: the list, the engine's filter (days of `created`, a tag, words, the state) and a page. */
 export interface ChecklistQuery {
@@ -1619,13 +1620,12 @@ export class Hub extends HubClient<Snapshot> {
   }
 
   /**
-   * An image below `assets/` of a container (`asset`: a task, plan, project, path or meeting), read with the session
+   * An image below `assets/` of a container (`asset`: its kinds are `AssetOwner`), read with the session
    * (an `<img src>` would not send it); `null` when it has no such image, it is too large, or it cannot be read.
    */
   async asset(kind: AssetOwner, id: string, file: string, held?: string): Promise<AssetAnswer> {
-    const plain = (text: string) => encodeURIComponent(text).replace(/%2F/gi, '/');
     try {
-      const path = `/api/tasks/asset?kind=${kind}&id=${plain(id)}&file=${plain(file)}`;
+      const path = `/api/tasks/asset?kind=${kind}&id=${queryPath(id)}&file=${queryPath(file)}`;
       // `held`: the tag of the picture the page has; the same bytes answer 304 and the page keeps it.
       const response = await this.request(path, held ? { headers: { 'If-None-Match': held } } : undefined);
       if (response.status === 304) return 'same';
@@ -1641,8 +1641,7 @@ export class Hub extends HubClient<Snapshot> {
    * together; a `<video src>` would not send the session.
    */
   media(kind: AssetOwner, id: string, file: string, headers: Record<string, string>, signal: AbortSignal): Promise<Response> {
-    const plain = (text: string) => encodeURIComponent(text).replace(/%2F/gi, '/');
-    return this.request(`/api/tasks/media?kind=${kind}&id=${plain(id)}&file=${plain(file)}`, { headers, signal });
+    return this.request(`/api/tasks/media?kind=${kind}&id=${queryPath(id)}&file=${queryPath(file)}`, { headers, signal });
   }
 
   /** One contact with its text and its notes (`tasks.contact`). */

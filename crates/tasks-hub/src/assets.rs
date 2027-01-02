@@ -1,4 +1,4 @@
-//! The image files of a container (task, plan, project, learning path, meeting) below the `assets/` of its folder,
+//! The image files of a container (task, plan, project, learning path, meeting, day of the calendar) below the `assets/` of its folder,
 //! as the page draws them in a text, as an icon, a cover or a badge (concept "Lernplan" 11.3, E12).
 //!
 //! Only a file the container's folder holds is read: the address is a plain relative path below `assets/` (no `..`,
@@ -24,6 +24,9 @@ pub enum Owner {
     Meeting,
     /// An entry of a checklist (`_list-<list>/<slug>`, capability `checklists`).
     Checklist,
+    /// A day of the calendar (`<area>/<date>`, the private study time `<area>/STUDY/<date>`): the files of its entries,
+    /// `assets/<aid>/<kind>/<name>` beside the day file (capability `time_assets`).
+    Time,
 }
 
 impl Owner {
@@ -37,6 +40,7 @@ impl Owner {
             "path" => Self::Path,
             "meeting" => Self::Meeting,
             "checklist" => Self::Checklist,
+            "time" => Self::Time,
             _ => return None,
         })
     }
@@ -79,12 +83,18 @@ pub fn content_type(file: &str) -> Option<&'static str> {
 }
 
 /// The media type of a recording (a video or a sound) by its kind; `None`: not one the page may play. A `.webm` in
-/// `assets/audio/` is a sound (what the page records there), anywhere else a video. Only kinds an upload may have.
+/// `assets/audio/` (`assets/<aid>/audio/` of a calendar entry) is a sound (what the page records there), anywhere else
+/// a video. Only kinds an upload may have.
 #[must_use]
 pub fn media_type(file: &str) -> Option<&'static str> {
     let ext = file.rsplit_once('.')?.1.to_ascii_lowercase();
+    let parts: Vec<&str> = file.split('/').collect();
+    let sounds = matches!(
+        parts.as_slice(),
+        ["assets", "audio", _, ..] | ["assets", _, "audio", _]
+    );
     Some(match ext.as_str() {
-        "webm" if file.starts_with("assets/audio/") => "audio/webm",
+        "webm" if sounds => "audio/webm",
         "webm" => "video/webm",
         "mp4" | "m4v" => "video/mp4",
         "mov" => "video/quicktime",
@@ -423,6 +433,8 @@ mod tests {
     fn a_webm_is_a_sound_only_where_the_sounds_lie() {
         for (file, kind) in [
             ("assets/audio/note.webm", Some("audio/webm")),
+            ("assets/abc123/audio/note.webm", Some("audio/webm")),
+            ("assets/abc123/videos/call.webm", Some("video/webm")),
             ("assets/videos/call.webm", Some("video/webm")),
             ("assets/call.WEBM", Some("video/webm")),
             ("assets/audio/note.m4a", Some("audio/mp4")),
@@ -477,6 +489,12 @@ mod tests {
     #[test]
     fn the_kinds_and_the_folders_of_the_owners() {
         assert_eq!(Owner::from_word("path"), Some(Owner::Path));
+        assert_eq!(Owner::from_word("time"), Some(Owner::Time));
+        assert_eq!(
+            Owner::Time.folder_file("a", "2026-11-24"),
+            None,
+            "which files are an entry's is the engine's to say"
+        );
         assert_eq!(Owner::from_word("board"), None);
         assert_eq!(
             Owner::Plan.folder_file("a", "p").as_deref(),

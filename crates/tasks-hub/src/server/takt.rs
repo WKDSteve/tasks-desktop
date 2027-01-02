@@ -53,10 +53,10 @@ pub(super) async fn takt_open(
     };
     let text = |key: &str| map.get(key).and_then(serde_json::Value::as_str);
     let Some(owner) = text("kind").and_then(Owner::from_word) else {
-        return bad("kind is task, plan, project, path, meeting or checklist");
+        return bad(super::assets::OWNERS);
     };
-    let Some(id) = text("id").filter(|id| valid_task_id(id)) else {
-        return bad("id must be <area>/<slug>");
+    let Some(id) = text("id").filter(|id| super::assets::valid_owner_id(owner, id)) else {
+        return bad(super::assets::OWNER_ID);
     };
     let Some(file) = text("file").filter(|f| assets::valid_media_path(f)) else {
         return bad("file is a video or a sound below assets/");
@@ -72,7 +72,7 @@ pub(super) async fn takt_open(
     let Some(vault) = st.rt().vault.clone() else {
         return engine_unavailable(&st);
     };
-    let container = match super::assets::container_file(&st, owner, id).await {
+    let container = match super::assets::container_file(&st, owner, id, file).await {
         Ok(Some(found)) => found,
         Ok(None) => return missing(),
         Err(response) => return response,

@@ -50,6 +50,11 @@
   let player: { leadTo(seconds: number): void } | undefined = $state();
 
   const file = $derived(place?.file ?? null);
+  /**
+   * A recording of a calendar entry: the engine knows no chapters of it, and the note of the entry plays no link to a
+   * place in it, so neither is offered.
+   */
+  const ofTime = $derived(kind === 'time');
 
   // Another recording (or none): what was held is given back, a read under way is ended, the new one is read.
   $effect(() => {
@@ -120,7 +125,7 @@
   async function askChapters(): Promise<void> {
     asked?.abort();
     const wanted = file;
-    if (wanted === null || !app.can('chapters')) return;
+    if (wanted === null || ofTime || !app.can('chapters')) return;
     const stop = new AbortController();
     asked = stop;
     try {
@@ -273,7 +278,7 @@
   // such a field the player says so. A recording whose name the reader would not take back gets no button: a link
   // nobody can open is never offered.
   let anchor: HTMLElement | undefined = $state();
-  const linkable = $derived(file !== null && stampLink(file, 0) !== null);
+  const linkable = $derived(!ofTime && file !== null && stampLink(file, 0) !== null);
   function insertStamp(seconds: number): void {
     const link = file === null ? null : stampLink(file, seconds);
     const root = anchor?.parentElement;

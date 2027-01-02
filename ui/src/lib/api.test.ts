@@ -154,9 +154,12 @@ describe('the images of a container', () => {
     }) as typeof fetch);
     expect(await hub.asset('task', 'a/t', 'assets/mein bild.png')).not.toBeNull();
     await hub.asset('path', 'a/p', 'assets/images/übersicht.svg');
+    // the hub takes no such character plain (`decoded_file`)
+    await hub.asset('time', 'a/STUDY/2026-11-24', "assets/abc123/images/it's (1).png");
     expect(urls.map((u) => u.slice(u.indexOf('/api/')))).toEqual([
       '/api/tasks/asset?kind=task&id=a/t&file=assets/mein%20bild.png',
       '/api/tasks/asset?kind=path&id=a/p&file=assets/images/%C3%BCbersicht.svg',
+      '/api/tasks/asset?kind=time&id=a/STUDY/2026-11-24&file=assets/abc123/images/it%27s%20%281%29.png',
     ]);
   });
 });

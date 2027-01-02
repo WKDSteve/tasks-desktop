@@ -9,6 +9,8 @@
   import Blocks from 'appkit-ui/Blocks.svelte';
   import LeaveAsk from 'appkit-ui/LeaveAsk.svelte';
   import type { RefInline } from 'appkit-ui/markdown';
+  import ImageViewer from './ImageViewer.svelte';
+  import Lazy from './Lazy.svelte';
   import type { App } from '../lib/app.svelte';
   import type { PathDocument, Paths, TimeAsset, TimeEntryItem } from '../lib/contract';
   import { kindOfFile, type AssetKind } from '../lib/capture';
@@ -19,6 +21,9 @@
   import { translate, type Key } from '../lib/i18n';
   import { calendarGrid } from '../lib/calendarGrid.svelte';
   import { stepOf } from '../lib/gridStep';
+  import { givePictureBack, pictureOf } from '../lib/pictures';
+  import { askFor, type RecordingAsk } from '../lib/recordingAsk';
+  import { timeAssetPlace, type TimeAssetPlace } from '../lib/timeAssets';
   import { noteLines, noteRefs, type NoteTarget } from '../lib/noteLinks';
   import { openEnd } from '../lib/timeEnd';
   import {
@@ -337,6 +342,50 @@
     // the entry the dialog shows changed: start the list from what the read gave
     liveAssets = entry?.assets ? [...entry.assets] : [];
   });
+
+  // Opening one: a picture in the viewer, a recording in the player, as the files of a task. A file neither shows (a
+  // PDF, a transcript) is its name alone, as there. The web variant reads no file of an entry, so it offers no button.
+  const placeOf = (asset: TimeAsset): TimeAssetPlace | null =>
+    import.meta.env.MODE === 'web' || entry === null ? null : timeAssetPlace(entry.id, asset);
+  let viewing = $state<{ url: string; alt: string } | null>(null);
+  let playing = $state<RecordingAsk | null>(null);
+  /** The day whose recording was last played: the player stays for it after it was shut. */
+  let played = $state<string | null>(null);
+  /** The file that could not be shown, said in the list. */
+  let unshown = $state<string | null>(null);
+  /** The picture asked for last: an answer of one before it is dropped. */
+  let wanted = 0;
+  function closeImage(): void {
+    wanted += 1;
+    const shown = viewing;
+    viewing = null;
+    if (shown) givePictureBack(shown.url);
+  }
+  async function openAsset(asset: TimeAsset, place: TimeAssetPlace): Promise<void> {
+    closeImage();
+    unshown = null;
+    if (place.opens === 'recording') {
+      played = place.owner;
+      playing = askFor(playing, place.file, 0);
+      return;
+    }
+    const ask = wanted;
+    const answer = await app.asset('time', place.owner, place.file);
+    const url = answer !== null && answer !== 'same' ? await pictureOf(answer.blob, place.file) : null;
+    if (ask !== wanted) {
+      if (url) givePictureBack(url);
+    } else if (url === null) unshown = markHidden(asset.name);
+    else viewing = { url, alt: markHidden(asset.name) };
+  }
+  // Another entry, or the form shut: what was open of this one goes with it.
+  $effect(() => {
+    void draft;
+    return () => {
+      closeImage();
+      playing = null;
+      unshown = null;
+    };
+  });
   async function refreshAssets(): Promise<void> {
     if (entry === null || form === null) return;
     const read = await (study
@@ -379,6 +428,7 @@
   }
   async function removeAsset(asset: TimeAsset): Promise<void> {
     if (entry === null || !canRemoveAttachment) return;
+    unshown = null;
     await app.write([{ op: 'time_detach', id: entry.id, name: asset.name, kind: asset.kind }], { undoable: false });
     await refreshAssets();
   }
@@ -665,9 +715,14 @@
             {:else}
               <ul class="assets" data-time-attach-list>
                 {#each liveAssets as asset (asset.kind + '/' + asset.name)}
+                  {@const place = placeOf(asset)}
                   <li>
                     <span class="kind">{assetKindLabel(asset.kind)}</span>
-                    <span class="name">{asset.name}</span>
+                    {#if place !== null}
+                      <button type="button" class="name open" aria-haspopup="dialog" aria-label={ta('time.attach.open_one', { name: markHidden(asset.name) })} onclick={() => void openAsset(asset, place)} data-time-attach-open>{markHidden(asset.name)}</button>
+                    {:else}
+                      <span class="name">{markHidden(asset.name)}</span>
+                    {/if}
                     {#if canRemoveAttachment}
                       <button type="button" class="link danger" onclick={() => void removeAsset(asset)} aria-label={ta('time.attach.remove_one', { name: asset.name })} data-time-attach-remove>{ta('time.attach.remove')}</button>
                     {/if}
@@ -675,6 +730,7 @@
                 {/each}
               </ul>
             {/if}
+            {#if unshown !== null}<p class="bad" role="alert" data-time-attach-unshown>{ta('time.attach.open_failed', { name: unshown })}</p>{/if}
             {#if canAddAttachment}
               <!-- svelte-ignore a11y_no_static_element_interactions -->
               <div class="dropzone" class:over={dragOver} ondragover={(e) => { e.preventDefault(); dragOver = true; }} ondragleave={() => (dragOver = false)} ondrop={onDrop}>
@@ -702,7 +758,16 @@
       </div>
     </form>
   {/if}
+  {#if played !== null}
+    <!-- In the dialog: what lies outside a modal one cannot be reached. -->
+    <Lazy
+      {app}
+      load={() => import('./RecordingPlayer.svelte')}
+      extra={{ kind: 'time' as const, owner: played, place: playing, onclose: () => (playing = null) }}
+    />
+  {/if}
 </dialog>
+<ImageViewer image={viewing} close={closeImage} label={{ close: t('image.close'), view: t('image.view'), window: t('image.window') }} />
 
 <style>
   dialog {
@@ -844,6 +909,18 @@
     flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .assets .open {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  .assets .open:hover {
+    text-decoration: underline;
   }
   .assets .link.danger {
     color: var(--bad);
