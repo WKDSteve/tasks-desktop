@@ -48,8 +48,8 @@ test('the file stays within its budget, and the long texts are not in the script
   expect(statSync(FILE).size).toBeLessThanOrEqual(BUDGET);
   const html = readFileSync(FILE, 'utf8');
   for (const [part, words] of [
-    ['text-words-en', 'The browser listed no files in that folder.'],
-    ['text-words-de', 'Diese Seite liest ihn im Browser und schickt nichts davon irgendwohin.'],
+    ['text-words-en', 'The browser did not allow access to that vault folder.'],
+    ['text-words-de', 'Der Browser hat den Zugriff auf diesen Vault-Ordner nicht erlaubt.'],
     ['text-chunk-words', 'Quick lists of short entries, without the weight of a task'],
     ['text-chunk-words', 'Schnelle Listen mit kurzen Einträgen, ohne den Aufwand einer Task'],
     ['text-docs', '# Security of the local server'],
