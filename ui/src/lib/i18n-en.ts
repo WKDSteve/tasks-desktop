@@ -792,50 +792,11 @@ const en = {
   'state.needs_pairing.limited':
     'Too many pairing attempts just now. Wait a minute, then run the command below and open the new link.',
   'web.entry.no_style': 'The page could not load its look: the file is damaged or incomplete. Load it again, or download it anew.',
-  'web.entry.title': 'Open a vault',
-  'web.entry.lead':
-    'Choose the folder of your vault. This page reads it in your browser and sends nothing anywhere.',
-  'web.entry.pick': 'Choose folder ...',
-  'web.entry.recent': 'Used before',
-  'web.entry.open': 'Open',
-  'web.entry.allow': 'Allow access',
-  'web.entry.allow_hint': 'The browser asks again for a folder after it was restarted.',
-  'web.entry.forget': 'Forget',
   'web.vault.denied': 'The browser did not allow access to that vault folder.',
   'web.vault.gone': 'That vault folder is not there any more.',
-  'web.entry.state.granted': 'ready',
-  'web.entry.state.prompt': 'needs your permission',
-  'web.entry.state.denied': 'not allowed',
-  'web.entry.state.gone': 'not found',
-  'web.entry.opening': 'Reading {name} ...',
-  'web.entry.starting': 'Reading the folders used before ...',
-  'web.entry.skipped': '{count} files were left out (too large or not readable).',
-  'web.entry.readonly':
-    'This browser cannot write into a folder. You can read and search the vault here; to change tasks use Chrome or Edge, Neovim or the app. Choose the folder again whenever you want to see newer files.',
   'web.readonly.banner':
     'Read only: this browser gave the page a copy of the folder, so nothing can be saved. Choose the folder again to see newer files; to change tasks use Chrome or Edge.',
   'write.read_only': 'Nothing was saved: this page shows the vault read only in this browser. Use Chrome or Edge, Neovim or the app to change tasks.',
-  'web.entry.unsupported.missing':
-    'This browser cannot choose a folder (neither the File System Access API nor a folder input is there). Use Chrome or Edge.',
-  'web.entry.unsupported.insecure':
-    'This page is not in a secure context, so the browser will not let it read a folder. Open it from a file on your disk or over https.',
-  'web.entry.notice.cancelled': 'No folder was chosen.',
-  'web.entry.notice.empty': 'The browser listed no files in that folder. Is it empty? Choose the vault folder.',
-  'web.entry.notice.no_paths':
-    'This browser gave single files, not a folder (Safari on an iPhone or iPad does so). Open the page in a browser on a computer.',
-  'web.entry.notice.blocked':
-    'The browser or a policy of your organisation does not allow choosing a folder here.',
-  'web.entry.notice.failed': 'The folder could not be opened: {detail}',
-  'web.entry.notice.denied': 'Access was not allowed. Allow it, or choose the folder again.',
-  'web.entry.notice.gone': 'The folder is not there any more. Choose it again.',
-  'web.entry.notice.switch_allow': 'The browser asks again for "{detail}". One click on "Allow access" in its row opens it.',
-  'web.entry.notice.recent_failed':
-    'The folders used before could not be read (the browser did not answer). Choose the folder again.',
-  'web.entry.notice.limit': 'The folder is too large to read: {detail}',
-  'web.entry.notice.no_areas':
-    'This folder holds no area (a folder with ROADMAP or Backlog in it), so there would be nothing to show. Choose the vault folder itself, the one that holds the areas.',
-  'web.entry.notice.no_areas_below':
-    'This folder holds no area (a folder with ROADMAP or Backlog in it). The folder "{detail}" inside it looks like the vault: choose that one.',
   'state.unavailable.title': 'The hub is up, the engine is not',
   'state.unavailable.body': 'The hub cannot reach tasks.nvim. Problem code:',
   'state.offline.title': 'The hub is not reachable',

@@ -311,7 +311,8 @@ the engine's worker, and the one constant markup of the sandbox frame the pictur
 **The web page is weaker than the hub in one respect.** The hub keeps the file outside the vault because the vault is
 synced and changed by pull requests; the page can only read the folder it was given, so a change to `areas.json` that
 arrives with a pull releases an area for this browser's cache and exports. What that can reach is the browser's own storage
-for this page and the files the person asks to save; nothing leaves the machine by itself (`connect-src 'none'`). Review a
+for this page and the files the person asks to save; nothing leaves the machine by itself (`connect-src` names `https://api.github.com` alone,
+and nothing of a vault is ever sent there: "A vault from GitHub in the web variant"). Review a
 change to `areas.json` as you review code.
 
 **Chrome gives every page opened from disk the same origin (`file://`).** Measured with two different local HTML files in
@@ -1028,7 +1029,7 @@ file `tasks-vault.json`, holds plain files in plain folders (a link is not follo
 dialog writes nothing. A hub that has a vault answers `409`, as the other steps of the first start do. The route needs
 a session and counts as a mutation; a paired phone does not reach it.
 
-## A vault from a repository of GitHub (`POST /api/tasks/github_account`, `github_choose`, `github_job`, `github_stop`)
+## A vault from a repository of GitHub (`POST /api/tasks/github_account`, `github_sign_in`, `github_choose`, `github_job`, `github_stop`)
 
 *GitHub …* stands beside the folder dialog, in the first start and in the dialog Vaults. Nothing is asked before the
 click. The hub asks `gh` on its machine who is signed in and which repositories they can open, and clones with `git`;
@@ -1036,6 +1037,12 @@ both are appkit's (`appkit_hub::github`, its `SECURITY.md`, "A repository of Git
 prints a token, and what `gh` and `git` say on stderr becomes one word. Test:
 `github_vault::the_account_is_told_and_the_login_of_gh_never_is` (a `gh` that says a token where it should not; no answer
 of the hub holds it, and `gh` is never asked for its login).
+
+`github_sign_in` lets `gh` sign in after a click: `{ step: "start" }`, then `wait` or `stop` with the job. The hub starts
+`gh auth login` for github.com with fixed arguments and tells the page one thing of what it says, the one-time code in the
+form GitHub gives it; the page names the address `https://github.com/login/device` itself. The person types the code at
+GitHub, in their own browser, and the login stays with `gh`. Stop, a page that no longer asks and 15 minutes end it. Test:
+`github_vault::a_sign_in_tells_the_code_and_the_login_of_gh_never_is`.
 
 `github_choose` takes `{ repo, step }`: an address on github.com and one of `choose`, `existing`, `clone`. The page names
 no folder: a new clone goes into the folder the person chooses in the dialog of the system, beside what is there, and a
@@ -1045,9 +1052,26 @@ first start the hub keeps the folder as its vault and names no path; a hub that 
 path to the page, as `vault_pick` does, and the person adds it with `vaults/add`. A choice that is given up
 (`github_stop`), or that nobody asks for during a minute, ends, and its clone goes.
 
-The files of a repository can be somebody else's: they are read as those of any vault, and nothing in them is run. The four
+The files of a repository can be somebody else's: they are read as those of any vault, and nothing in them is run. The five
 routes need a session and count as mutations; a paired phone does not reach them, and a hub that runs as a server
 offers none. `TASKS_DESKTOP_NO_GH` (any value) turns them off: they answer `no_gh`.
+
+### A vault from GitHub in the web variant
+
+The page without a hub reads the repository itself, from `https://api.github.com`, the only address in its `connect-src`
+(`ui/web/pack.mjs`; the packer refuses a second one). It only reads, with a token the person types, and the vault is shown
+read only. What it sends is the token, the name of the repository and the ids of its files; nothing of a folder that is
+open goes there.
+
+- **The token** is in the memory of the page and ends with it (`ui/src/web/github-vault.ts`): not in `localStorage`,
+  `sessionStorage`, IndexedDB or the address. Every page opened from disk shares one origin in Chrome, so what is stored
+  there another HTML file could read. The link to GitHub asks for a fine-grained token with *Contents: read* only.
+- **The files** are checked against the blob id Git has for them, take the same limits and the same selection as a folder,
+  and are data: nothing in them is run.
+- **The limit.** A policy in the page cannot be made wider by a click, so it allows the address from the start. That
+  nothing is asked before the person chose *GitHub …* and typed a token is held by the page's code. A script that got into
+  the page could therefore send data to GitHub, where before it could send none; what keeps a script out is unchanged
+  (`script-src`, Trusted Types, markup of a vault as text). `ui/e2e-web/github.spec.ts` checks the order and the storage.
 
 ## Showing the vault folder, choosing a folder and making a new vault (`POST /api/tasks/vault_reveal`, `POST /api/tasks/vault_pick`, `POST /api/tasks/vault_create`)
 
@@ -1447,8 +1471,8 @@ memory only, so nothing of a foreign calendar is on disk or in git because of th
   link again. What a phone has read stays on it as the phone page keeps it: taking a source back does not reach it there
   before its next question.
 - **In the web variant** (`ui/src/web/calendar-files.ts`, the same two routes answered in the page) a source is a file
-  the person chose in the browser's own dialog; a path or a link is not taken, and the policy of the page stays
-  `connect-src 'none'`. The browser keeps the handle, the name and the symbol in IndexedDB (`tasks-web-calendars`, per
+  the person chose in the browser's own dialog; a path or a link is not taken, and the policy of the page names
+  no address of a calendar (`connect-src https://api.github.com`, for a vault on GitHub only). The browser keeps the handle, the name and the symbol in IndexedDB (`tasks-web-calendars`, per
   folder), never the text or an event; *Forget* of a folder takes them away. Handles are not told apart between pages
   from disk (they share the origin `file://`), as those of the folders are not. A file inside the open folder is refused,
   and so is one whose place the browser cannot tell.

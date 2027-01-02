@@ -64,7 +64,7 @@
       ...(conn === 'live' || conn === 'reconnecting' || app.hubState !== 'here' ? {} : { say: said }),
     });
     if (app.readOnly)
-      list.push({ id: 'readonly', label: t('footer.write'), text: t('footer.readonly'), tone: 'warn', popover: readonly, say: t('web.readonly.banner') });
+      list.push({ id: 'readonly', label: t('footer.write'), text: t('footer.readonly'), tone: 'warn', popover: readonly, say: app.readOnlyWhy.banner });
     if (syncLines.length > 0)
       list.push({
         id: 'sync',
@@ -104,7 +104,7 @@
 </script>
 
 {#snippet stale()}<p class="status-text">{t('state.stale', { age })}</p>{/snippet}
-{#snippet readonly()}<p class="status-text">{t('web.readonly.banner')}</p>{/snippet}
+{#snippet readonly()}<p class="status-text">{app.readOnlyWhy.banner}</p>{/snippet}
 {#snippet behind()}<VaultSyncText {app} />{/snippet}
 {#snippet copied(close: () => void)}<Lazy {app} load={() => import('./SyncCopies.svelte')} extra={{ close }} />{/snippet}
 {#snippet claims()}<p class="status-text">{app.claimsFresh.text(app.lang)}</p>{/snippet}

@@ -109,7 +109,7 @@ test('a chosen .ics file stands in the calendar, with its age, and is read again
 
   // nothing of it is in the folder, and nothing was asked of the network
   expect(await disk(page)).toEqual(before);
-  expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain("connect-src 'none'");
+  expect(await page.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content')).toContain('connect-src https://api.github.com;');
   expect(watch.requests ?? []).toEqual([]);
   expect(await violations(page)).toEqual([]);
 });

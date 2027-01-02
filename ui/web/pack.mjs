@@ -7,8 +7,8 @@
 // Out: <out>/tasks.html and <out>/SHA256SUMS. Everything is in the file: the script inline, the four parts of the engine
 //      (worker, WASM, Lua sources, vim shim), the style (src/web/page-style.ts puts it into the page) and the long texts
 //      (documents, reference, emoji names: web/text-parts.mjs) gzip-compressed as base64, and a
-//      Content-Security-Policy as a meta tag that forbids every request. The page is opened from disk (file://) and
-//      needs no server.
+//      Content-Security-Policy as a meta tag that forbids every request but one to api.github.com. The page is opened
+//      from disk (file://) and needs no server.
 //
 // The packing and the check are the kit's (appkit-web/pack); this names what the tasks page carries: its parts,
 // the policy of a page that runs an engine (WASM, a worker from a blob), its title. The build refuses a file whose shell
@@ -26,6 +26,7 @@ import {
   CSP_WASM_WORKER,
   readDist as readKitDist,
   verifyShell as verifyKitShell,
+  withGithub,
   writePage,
 } from 'appkit-web/pack';
 import { PART_IDS } from 'appkit-web/lua-client';
@@ -64,20 +65,22 @@ export function coreStyle(palette = readFileSync(join(ui, 'src', 'palette.css'),
 }
 
 /**
- * Nothing may leave the page: no request of any kind; scripts and styles only inline; workers only from blob:. A string
+ * The page loads nothing and may reach one address, https://api.github.com, for a vault that is a repository there
+ * (src/web/github-vault.ts). The policy allows it from the start; that nothing is asked before the person chose "GitHub"
+ * and typed a token is held by that code and by e2e-web/. Scripts and styles only inline; workers only from blob:. A string
  * reaches no HTML or script sink: Svelte's policy (its templates) and the page's own (src/web/trusted-types.ts).
  */
 // (`media-src blob:`: a recording of the folder plays from bytes the page holds, as its pictures are shown)
-export const CSP = `${CSP_WASM_WORKER}; media-src blob:; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
+export const CSP = `${withGithub(CSP_WASM_WORKER)}; media-src blob:; require-trusted-types-for 'script'; trusted-types svelte-trusted-html tasks-web`;
 
 /** The single file. `parts` maps each id of PAGE_PART_IDS but the one of the style (`css`) to its bytes. */
 export function assemble({ css, js, parts, build }) {
-  return assemblePage({ css: coreStyle(), js, partIds: PAGE_PART_IDS, parts: { [STYLE_PART_ID]: Buffer.from(css, 'utf8'), ...parts }, csp: CSP, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
+  return assemblePage({ css: coreStyle(), js, partIds: PAGE_PART_IDS, parts: { [STYLE_PART_ID]: Buffer.from(css, 'utf8'), ...parts }, csp: CSP, github: true, title: 'tasks', comment: `tasks-desktop web variant, build ${build}\n\n${noticesText(readLock())}\n` });
 }
 
 /** What the page without the contents of its scripts and styles may not hold; empty when it is fine. */
 export function verifyShell(html) {
-  return verifyKitShell(html, { partIds: PAGE_PART_IDS });
+  return verifyKitShell(html, { partIds: PAGE_PART_IDS, github: true });
 }
 
 /** The script and the style `vite build --mode web` made, found through its index. */

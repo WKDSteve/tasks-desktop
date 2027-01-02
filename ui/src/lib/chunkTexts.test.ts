@@ -16,8 +16,9 @@ import { timeExportTexts } from './timeExportTexts';
 import { foreignTexts } from './foreignTexts';
 import { answerTexts } from './answerTexts';
 import { pendingAttachmentsTexts } from './pendingAttachmentsTexts';
+import { entryTexts } from '../web/entry-texts';
 
-const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, exportAsk: exportAskTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, timeTypes: timeTypesTexts, timeTypesDialog: timeTypesDialogTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts };
+const ALL: Record<string, ChunkTexts<string>> = { badges: badgeTexts, exportAsk: exportAskTexts, rewards: rewardTexts, competences: competenceTexts, evidence: evidenceTexts, learnScope: learnScopeTexts, worktime: worktimeTexts, worktimeFigures: worktimeFigureTexts, timeExport: timeExportTexts, timeTypes: timeTypesTexts, timeTypesDialog: timeTypesDialogTexts, foreign: foreignTexts, answer: answerTexts, pendingAttachments: pendingAttachmentsTexts, webEntry: entryTexts };
 
 describe('chunkTexts', () => {
   it('fills placeholders and falls back to the words of the page', () => {

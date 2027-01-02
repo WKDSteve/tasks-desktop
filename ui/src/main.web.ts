@@ -15,7 +15,7 @@ import { App as AppState, type Env } from './lib/app.svelte';
 import { indexedDbStore } from './lib/cache';
 import { browserNotifier } from './lib/deskNotice';
 import { copyText, printSheet, saveText } from './lib/exportDom';
-import { detectLang, loadLang, loadStartLang, translate, type Key } from './lib/i18n';
+import { detectLang, loadLang, loadStartLang, translate, type Key, type Lang } from './lib/i18n';
 import { logo } from './lib/logo';
 import { trackHistory } from './lib/trackHistory.svelte';
 import { missingLearnView } from './lib/learnViews';
@@ -33,7 +33,9 @@ import { pageTrust } from './web/trusted-types';
 import { pageCache } from './web/page-cache';
 import { forgetList } from './web/scoped-cache';
 import { CalendarFiles, CALENDARS_DB, canPickFile, forgetCalendars, type FilePickerWindow, type FolderOfFile } from './web/calendar-files';
-import { Entry } from './web/entry';
+import { Entry, type VaultSource } from './web/entry';
+import { GithubVault } from './web/github-vault';
+import { entryTexts } from './web/entry-texts';
 import { HANDLES_DB, idbKeyValue, RecentFolders, type DirHandle, type PickerWindow } from './web/folder';
 import { otherFoldersFor, type FolderEngine } from './web/other-folders';
 import type { WritableDirHandle } from 'appkit-web/folder';
@@ -204,18 +206,18 @@ try {
   sayNoStyle(target, translate(lang, 'web.entry.no_style'));
   throw new Error(`the part "${PAGE_STYLE}" of the page is damaged`, { cause });
 }
-const entryUi = mount(WebEntry, { target, props: { entry, lang } });
+const entryUi = mount(WebEntry, { target, props: { entry, lang, github: new GithubVault() } });
 
 let began = false;
 entry.subscribe((state) => {
   if (state.step === 'open' && !began) {
     began = true;
-    void begin(state.folder, state.name, state.readOnly);
+    void begin(state.folder, state.name, state.readOnly, state.from);
   }
 });
 void entry.start();
 
-async function begin(folder: string | null, name: string, readOnly: boolean): Promise<void> {
+async function begin(folder: string | null, name: string, readOnly: boolean, from: VaultSource): Promise<void> {
   const { client, parts } = await started;
   const session = vault as VaultSession;
   const lock = parts.bundle.engine;
@@ -343,6 +345,14 @@ async function begin(folder: string | null, name: string, readOnly: boolean): Pr
       return picked.kind === 'picked' ? (picked.handle as unknown as SnapshotDir) : null;
     }),
     readOnly,
+    ...(from === 'github'
+      ? {
+          readOnlyWords: (lang: Lang) => ({
+            banner: entryTexts.text(lang, 'web.readonly.github'),
+            refused: entryTexts.text(lang, 'write.read_only_github'),
+          }),
+        }
+      : {}),
     out: {
       save: (name, text, type) => saveText(document, name, text, type),
       copy: (text) => copyText(navigator.clipboard, text),

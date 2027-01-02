@@ -499,6 +499,8 @@ export interface Env {
    * back to the files. The page says so and every change is refused with that reason.
    */
   readOnly?: boolean;
+  /** With `readOnly`, where the browser is not the reason: the sentence of the status and the one of a refused change. */
+  readOnlyWords?: (lang: Lang) => { banner: string; refused: string };
   /**
    * Open the page again in a window of its own, at the fragment `route` (route.ts); false when the browser refused
    * (a blocked popup). Left out where the page cannot open windows: a task then cannot be detached.
@@ -1300,6 +1302,15 @@ export class App {
   readonly mode: 'web' | null;
   /** The vault is shown only (`Env.readOnly`): a banner says so, a change is refused with the reason. */
   readonly readOnly: boolean;
+  /** Why nothing can be saved in a vault that is shown only: the sentence of the status, and the one of a refused change. */
+  get readOnlyWhy(): { banner: string; refused: string } {
+    return (
+      this.env.readOnlyWords?.(this.lang) ?? {
+        banner: translate(this.lang, 'web.readonly.banner'),
+        refused: translate(this.lang, 'write.read_only'),
+      }
+    );
+  }
   /**
    * The controls that change a task are not to be used now: a write is under way, or the page shows the vault read
    * only. What the views lock (`disabled`, `readonly`, `draggable`) reads this, not `saving`.
@@ -2128,6 +2139,10 @@ export class App {
   say(kind: Toast['kind'], key: string, params: Record<string, string | number> = {}, undo?: Op[]): void {
     const text = translate(this.lang, key as Key, params);
     this.toast = { kind, text, ...(undo ? { undo } : {}) };
+  }
+
+  #sayReadOnly(): void {
+    this.toast = { kind: 'error', text: this.readOnlyWhy.refused };
   }
 
   dismissToast(): void {
@@ -3663,7 +3678,7 @@ export class App {
   ): Promise<Result | null> {
     // Every way to change a task ends here (keys, palette, menus, drops): refused with the reason, nothing is sent.
     if (this.readOnly) {
-      if (this.phase === 'ready') this.say('error', 'write.read_only');
+      if (this.phase === 'ready') this.#sayReadOnly();
       return null;
     }
     this.lastWriteUnsent = false;
@@ -3729,7 +3744,7 @@ export class App {
         this.readContactsOf(refused);
         this.say('error', 'write.conflict');
       } else if (error instanceof ApiError && error.code === 'read_only') {
-        this.say('error', 'write.read_only');
+        this.#sayReadOnly();
       } else if (error instanceof ApiError && error.code === 'attach_no_folders') {
         // The hub reads no folder for the newest screenshot unless its settings name some.
         this.say('error', 'attach.no_folders');
@@ -4314,7 +4329,7 @@ export class App {
     toArea: string,
     signal?: AbortSignal,
   ): Promise<{ kind: 'ok'; move: MovePlan } | { kind: 'refused'; message: string } | { kind: 'unknown' }> {
-    if (this.readOnly) return { kind: 'refused', message: translate(this.lang, 'write.read_only') };
+    if (this.readOnly) return { kind: 'refused', message: this.readOnlyWhy.refused };
     try {
       const result = await this.env.hub.ops(
         { client_op_id: this.opId(), dry_run: true, ops: asClaimant([{ op: 'move_area', id, to_area: toArea }], this.tasks, this.claimName) },
@@ -5175,7 +5190,7 @@ export class App {
    */
   async previewBulkMove(toArea: string, ids: readonly string[] = this.marks): Promise<MoveCheck[] | null> {
     if (this.readOnly) {
-      this.say('error', 'write.read_only');
+      this.#sayReadOnly();
       return null;
     }
     const ops = bulkMoveOps(this.tasks, ids, toArea);
@@ -5421,7 +5436,7 @@ export class App {
    */
   private refusedReadOnly(): boolean {
     if (!this.readOnly || this.phase !== 'ready') return false;
-    this.say('error', 'write.read_only');
+    this.#sayReadOnly();
     return true;
   }
 
@@ -6669,7 +6684,7 @@ export class App {
     if (answer.outcome === 'exists' && answer.id !== undefined) return { kind: 'exists', id: answer.id };
     if (answer.outcome !== 'would_create') return { kind: 'refused', why: answer.outcome };
     // Nothing could be created in a vault that is read only: said here, not after the form was filled in.
-    if (this.readOnly) return { kind: 'refused', why: translate(this.lang, 'write.read_only') };
+    if (this.readOnly) return { kind: 'refused', why: this.readOnlyWhy.refused };
     const fill = fillOfFinding(read.doc, this.lang);
     this.closeIntent();
     const { title, area, ...rest } = fill;
@@ -7112,7 +7127,7 @@ export class App {
    */
   async promoteAcross(id: string, etag: string, vault: string, area: string): Promise<PromoteAcross | ApiError | null> {
     if (this.readOnly) {
-      this.say('error', 'write.read_only');
+      this.#sayReadOnly();
       return null;
     }
     if (this.saving || this.phase !== 'ready') return null;

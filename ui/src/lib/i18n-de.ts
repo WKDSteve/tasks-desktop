@@ -795,50 +795,11 @@ const de: Record<MainKey, string> = {
   'state.needs_pairing.limited':
     'Gerade zu viele Kopplungsversuche. Warte eine Minute, führe dann den Befehl unten aus und öffne den neuen Link.',
   'web.entry.no_style': 'Die Seite konnte ihr Aussehen nicht laden: Die Datei ist beschädigt oder unvollständig. Bitte noch einmal laden oder neu herunterladen.',
-  'web.entry.title': 'Vault öffnen',
-  'web.entry.lead':
-    'Wähle den Ordner deines Vaults. Diese Seite liest ihn im Browser und schickt nichts irgendwohin.',
-  'web.entry.pick': 'Ordner wählen ...',
-  'web.entry.recent': 'Zuletzt genutzt',
-  'web.entry.open': 'Öffnen',
-  'web.entry.allow': 'Zugriff erlauben',
-  'web.entry.allow_hint': 'Nach einem Neustart des Browsers fragt er für einen Ordner erneut.',
-  'web.entry.forget': 'Vergessen',
   'web.vault.denied': 'Der Browser hat den Zugriff auf diesen Vault-Ordner nicht erlaubt.',
   'web.vault.gone': 'Diesen Vault-Ordner gibt es nicht mehr.',
-  'web.entry.state.granted': 'bereit',
-  'web.entry.state.prompt': 'braucht deine Erlaubnis',
-  'web.entry.state.denied': 'nicht erlaubt',
-  'web.entry.state.gone': 'nicht gefunden',
-  'web.entry.opening': 'Lese {name} ...',
-  'web.entry.starting': 'Lese die zuletzt genutzten Ordner ...',
-  'web.entry.skipped': '{count} Dateien wurden ausgelassen (zu groß oder nicht lesbar).',
-  'web.entry.readonly':
-    'Dieser Browser kann nicht in einen Ordner schreiben. Hier lässt sich der Vault lesen und durchsuchen; zum Ändern von Tasks Chrome oder Edge, Neovim oder die App nehmen. Den Ordner neu wählen, um neuere Dateien zu sehen.',
   'web.readonly.banner':
     'Nur lesen: Dieser Browser gibt der Seite eine Kopie des Ordners, deshalb lässt sich nichts speichern. Den Ordner neu wählen, um neuere Dateien zu sehen; zum Ändern Chrome oder Edge nehmen.',
   'write.read_only': 'Nichts gespeichert: In diesem Browser zeigt die Seite den Vault nur lesend. Zum Ändern Chrome oder Edge, Neovim oder die App nehmen.',
-  'web.entry.unsupported.missing':
-    'Dieser Browser kann keinen Ordner wählen (weder die File System Access API noch ein Eingabefeld für Ordner ist da). Nimm Chrome oder Edge.',
-  'web.entry.unsupported.insecure':
-    'Diese Seite läuft nicht in einem sicheren Kontext, darum lässt der Browser sie keinen Ordner lesen. Öffne sie aus einer Datei auf deiner Platte oder über https.',
-  'web.entry.notice.cancelled': 'Es wurde kein Ordner gewählt.',
-  'web.entry.notice.empty': 'Der Browser hat in diesem Ordner keine Dateien gemeldet. Ist er leer? Wähle den Vault-Ordner.',
-  'web.entry.notice.no_paths':
-    'Dieser Browser hat einzelne Dateien statt eines Ordners übergeben (so macht es Safari auf iPhone und iPad). Öffne die Seite in einem Browser auf einem Computer.',
-  'web.entry.notice.blocked':
-    'Der Browser oder eine Richtlinie deiner Organisation erlaubt hier keine Ordnerwahl.',
-  'web.entry.notice.failed': 'Der Ordner ließ sich nicht öffnen: {detail}',
-  'web.entry.notice.denied': 'Der Zugriff wurde nicht erlaubt. Erlaube ihn oder wähle den Ordner neu.',
-  'web.entry.notice.gone': 'Der Ordner ist nicht mehr da. Wähle ihn neu.',
-  'web.entry.notice.switch_allow': 'Der Browser fragt für „{detail}“ erneut. Ein Klick auf „Zugriff erlauben“ in seiner Zeile öffnet ihn.',
-  'web.entry.notice.recent_failed':
-    'Die zuletzt genutzten Ordner ließen sich nicht lesen (der Browser hat nicht geantwortet). Wähle den Ordner neu.',
-  'web.entry.notice.limit': 'Der Ordner ist zu groß zum Lesen: {detail}',
-  'web.entry.notice.no_areas':
-    'Dieser Ordner enthält keinen Bereich (einen Ordner mit ROADMAP oder Backlog darin), es gäbe also nichts anzuzeigen. Wähle den Vault-Ordner selbst, den, der die Bereiche enthält.',
-  'web.entry.notice.no_areas_below':
-    'Dieser Ordner enthält keinen Bereich (einen Ordner mit ROADMAP oder Backlog darin). Der Ordner „{detail}“ darin sieht wie der Vault aus: wähle diesen.',
   'state.unavailable.title': 'Der Hub läuft, die Engine nicht',
   'state.unavailable.body': 'Der Hub erreicht tasks.nvim nicht. Problem-Code:',
   'state.offline.title': 'Der Hub ist nicht erreichbar',

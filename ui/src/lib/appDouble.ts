@@ -1743,6 +1743,7 @@ export function make(
     now?: number;
     mode?: 'web';
     readOnly?: boolean;
+    readOnlyWords?: Env['readOnlyWords'];
     openWindow?: (route: string) => boolean;
     askSession?: (onLate?: (token: string) => void) => Promise<string | null>;
     visible?: () => boolean;
@@ -1802,6 +1803,7 @@ export function make(
     reload: () => void (reloads += 1),
     ...(overrides.mode ? { mode: overrides.mode } : {}),
     ...(overrides.readOnly ? { readOnly: true } : {}),
+    ...(overrides.readOnlyWords ? { readOnlyWords: overrides.readOnlyWords } : {}),
     ...(overrides.openWindow ? { openWindow: overrides.openWindow } : {}),
     ...(overrides.work ? { work: overrides.work } : {}),
     ...(overrides.askSession ? { askSession: overrides.askSession } : {}),
