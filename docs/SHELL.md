@@ -119,7 +119,8 @@ window.
 
 - **A hidden window on the hub.** The shell makes a second window at the start, hidden, on `/?window=capture` with its
   own one-time pairing code (`window::open_capture`). It is made in every mode, the login's `--background` included, so
-  the hotkey works without the main window. The page reads the query (`ui/src/lib/captureWindow.ts`,
+  the hotkey works without the main window. Windows that share a WebView2 profile need the same browser arguments;
+  the kit keeps them (`appkit_core::webview_args`). The page reads the query (`ui/src/lib/captureWindow.ts`,
   `isCaptureWindow`) and draws the capture dialog alone — no menu, no rail, no view (`ui/src/App.svelte`).
 - **The hotkey.** The accelerator is `shortcut` in the hub's `config.json` (the way the `global-shortcut` plugin spells
   it, e.g. `Ctrl+Alt+T`; the German modifier names `Strg`/`Umschalt` are read too), or the default `Ctrl+Alt+T`

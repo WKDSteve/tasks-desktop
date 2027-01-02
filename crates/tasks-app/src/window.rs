@@ -41,32 +41,37 @@ pub struct Shell {
     pub smoke: bool,
 }
 
+/// The WebView2 arguments the windows of this run were made with, per profile: every later one gets the first one's, or
+/// WebView2 refuses it (`appkit_core::webview_args`).
+#[cfg(windows)]
+static WEBVIEW_ARGS: appkit_core::webview_args::WebviewArgs =
+    appkit_core::webview_args::WebviewArgs::new();
+
+/// The WebView2 arguments of a window the shell makes itself on `profile`. The smoke run asks for one switch more: the
+/// page of `main` opens a window without a click there, which the popup blocker refuses. Only with a profile of the
+/// run's own, since the person's shell may be open on the other one. The first switch is the one wry sets when none is
+/// named. The windows the page opens inherit `main`'s environment and need nothing here.
+#[cfg(windows)]
+fn with_args<'a, R: Runtime, M: Manager<R>>(
+    builder: WebviewWindowBuilder<'a, R, M>,
+    shell: Shell,
+    profile: Option<&Path>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    let wanted = (shell.smoke && profile.is_some()).then_some(
+        "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-popup-blocking",
+    );
+    match WEBVIEW_ARGS.for_window(profile, wanted) {
+        Some(args) => builder.additional_browser_args(&args),
+        None => builder,
+    }
+}
+
 /// Open the window `main` on the page of the hub, with `code` handed to the page before it runs; its WebView2 profile
 /// in `profile` if given (`crate::keep`), else the shell's own. The windows the page opens share the profile of `main`.
 ///
 /// # Errors
 ///
 /// The code is no pairing code, or the window cannot be made.
-/// The WebView2 arguments the smoke run gives a window that shares a profile of the run's own, so its page may open a
-/// window without a click (the popup blocker would refuse it). Every webview on one user-data-folder must be made with
-/// the SAME arguments, or WebView2 refuses the next one ("Class not registered", `0x8007139F`): `main` and the capture
-/// window both take them; the detached windows the page opens inherit `main`'s environment and need nothing here. The
-/// first switch is the one wry sets when none is named.
-#[cfg(windows)]
-fn smoke_args<'a, R: Runtime, M: Manager<R>>(
-    builder: WebviewWindowBuilder<'a, R, M>,
-    shell: Shell,
-    has_profile: bool,
-) -> WebviewWindowBuilder<'a, R, M> {
-    if shell.smoke && has_profile {
-        builder.additional_browser_args(
-            "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --disable-popup-blocking",
-        )
-    } else {
-        builder
-    }
-}
-
 pub fn open_main<R: Runtime, M: Manager<R>>(
     app: &M,
     shell: Shell,
@@ -81,11 +86,8 @@ pub fn open_main<R: Runtime, M: Manager<R>>(
         .inner_size(1280.0, 860.0)
         .min_inner_size(480.0, 400.0)
         .initialization_script(init);
-    // The page opens a window without a click there, which the popup blocker of WebView2 refuses. The first switch is the
-    // one wry sets when none is named. Only with a profile of the run's own: two windows on one profile need the same
-    // switches, and the person's shell may be open.
     #[cfg(windows)]
-    let builder = smoke_args(builder, shell, profile.is_some());
+    let builder = with_args(builder, shell, profile);
     let app = app.app_handle().clone();
     guarded(
         builder,
@@ -121,10 +123,8 @@ pub fn open_capture<R: Runtime, M: Manager<R>>(
         .min_inner_size(360.0, 320.0)
         .visible(false)
         .initialization_script(init);
-    // The same WebView2 switches as `main` when the profile is shared: a second webview on one user-data-folder must
-    // be made with the same arguments (`smoke_args`).
     #[cfg(windows)]
-    let builder = smoke_args(builder, shell, profile.is_some());
+    let builder = with_args(builder, shell, profile);
     let handle = app.app_handle().clone();
     guarded(
         builder,

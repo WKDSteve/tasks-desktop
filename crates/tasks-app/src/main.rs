@@ -130,10 +130,10 @@ fn run(program: PathBuf, smoke: bool, background: bool) -> i32 {
                 }
             }
             // The hidden quick-capture window is made once the event loop runs (`RunEvent::Ready`), not here: creating a
-            // second WebView2 window inside `setup`, before the first has finished coming up, fails on Windows ("Class
-            // not registered", 0x8007139F; the detached windows the page opens are made while the loop runs, for the
-            // same reason). Its own one-time pairing code is asked for now, from the running hub, and kept for then. In
-            // every mode (the hotkey works without the main window too, as in the login's background run).
+            // second WebView2 window inside `setup`, before the first has finished coming up, fails on Windows
+            // (0x8007139F, `appkit_core::webview_args`; the detached windows the page opens are made while the loop
+            // runs, for the same reason). Its own one-time pairing code is asked for now, from the running hub, and kept
+            // for then. In every mode (the hotkey works without the main window too, as in the login's background run).
             let (_, cap_code) = tauri::async_runtime::block_on(tasks_hub::app::window_pairing())?;
             app.manage(std::sync::Mutex::new(Some(CapturePending {
                 port,
