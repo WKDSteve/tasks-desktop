@@ -207,6 +207,16 @@ test("hygiene: check-lock-age runs through appkit ci-kit/lock-age, not by steps 
   assert.ok(!list.some((s) => /actions\/cache\/|check-lock-age\.py/.test(s)), "an inline lock-age step is left");
 });
 
+test("hygiene: the job has time for the lock-age step without the cached dates", () => {
+  // Run 53238543224: GitHub had dropped the cache, the checker asks for one crate in 1.05 s, and the job ended at its limit.
+  const lock = readFileSync(fileURLToPath(new URL("../Cargo.lock", import.meta.url)), "utf8");
+  const crates = lock.match(/^source = "registry\+/gm)?.length ?? 0;
+  assert.ok(crates > 0, "no crate found in Cargo.lock");
+  const limit = Number(jobText("hygiene").match(/^ {4}timeout-minutes: (\d+)$/m)?.[1]);
+  const needed = Math.ceil((crates * 1.05) / 60) + 5; // and five minutes for the other steps and slow answers
+  assert.ok(limit >= needed, `hygiene may run ${limit} min, ${crates} crates need ${needed}`);
+});
+
 test("rust: both cargo test steps run with --no-fail-fast, so a red test binary does not hide the ones after it", () => {
   // Run 46222081843: push.rs was red and hid the red search_route.rs behind it until the next run.
   const list = steps("rust");
