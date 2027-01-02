@@ -3,7 +3,7 @@
 # (read) and `tasks-ops/1` (write), see docs/CONTRACT.md in tasks.nvim.
 # Every checkout is pinned by commit; CI reads `commit` and `lib_commit`.
 repo       = https://github.com/WKDSteve/tasks.nvim
-commit     = 226ed551631aaa3f9383ff33e31cad832497877a
+commit     = aa6ef96b1bac6cefd07fd6399b89383a1f1c3a5e
 lib_repo   = https://github.com/WKDSteve/lib.nvim
 lib_commit = 425316dbb80d1c23661d782d03686bdb01f32e95
 
