@@ -41,4 +41,36 @@ Invoke-Case 'a keystore inside the repository is refused' @{} @('-Keystore', (Jo
 Invoke-Case 'the variable of the app names the keystore' @{ TASKS_ANDROID_DEV_KEYSTORE = (Join-Path $repo 'Cargo.toml') } @() 'lies inside this repository'
 Invoke-Case 'else the shared one does' @{ TESTING_ANDROID_DEV_KEYSTORE = (Join-Path $repo 'Cargo.toml') } @() 'lies inside this repository'
 
+# -Upload with the short id of a commit: GitHub finds its runs by the full id only, as the fake `gh` here does. The run
+# ends at the APK that is not there, so nothing is signed or published.
+$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { Join-Path $env:LOCALAPPDATA 'Android\Sdk' }
+if (-not (Get-ChildItem -Path (Join-Path $sdk 'build-tools\*\apksigner.bat') -ErrorAction SilentlyContinue)) {
+  Write-Line 'n/a  -Upload with a short commit id: no Android build-tools on this machine'
+} else {
+  $work = Join-Path ([IO.Path]::GetTempPath()) ('tasks-sign-test-' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+  $tiny = Join-Path $work 'repo'
+  $fake = Join-Path $work 'bin'
+  $null = New-Item -ItemType Directory -Force (Join-Path $tiny 'scripts'), $fake
+  try {
+    Copy-Item -LiteralPath $script -Destination (Join-Path $tiny 'scripts')
+    Set-Content -LiteralPath (Join-Path $work 'no.jks') -Value 'not a keystore'
+    Set-Content -LiteralPath (Join-Path $fake 'gh.ps1') -Value @'
+switch ("$($args[0]) $($args[1])") {
+  'run list' { if ("$args " -match '--commit [0-9a-f]{40} ') { '[{"status":"completed","conclusion":"success"}]' } else { '[]' } }
+  'release view' { 'release not found'; exit 1 }
+}
+exit 0
+'@
+    & git -C $tiny init -q -b main
+    $tree = (& git -C $tiny write-tree).Trim()
+    $commit = (& git -C $tiny -c user.name=t -c user.email=t@example.invalid commit-tree $tree -m 'fake').Trim()
+    & git -C $tiny update-ref refs/heads/main $commit
+    & git -C $tiny remote add origin $tiny
+    $script = Join-Path $tiny 'scripts\android-sign-and-upload.ps1'
+    Invoke-Case '-Upload with the short id of a commit finds its green CI' @{ PATH = "$fake;$env:PATH" } `
+      @('-Keystore', (Join-Path $work 'no.jks'), '-Apk', (Join-Path $work 'none.apk'), '-Sha', $commit.Substring(0, 7), '-OutDir', (Join-Path $work 'out'), '-Upload') `
+      "none.apk' does not exist"
+  } finally { Remove-Item -LiteralPath $work -Recurse -Force -ErrorAction SilentlyContinue }
+}
+
 if ($failed) { Write-Line "$failed failed"; exit 1 }
