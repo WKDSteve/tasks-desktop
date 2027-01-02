@@ -107,6 +107,7 @@ return {
         "engine",
         "web-test",
         "web-build",
+        "phone-build",
         "web-e2e",
         "sheets",
       },
@@ -243,6 +244,8 @@ return {
         env = engine_env,
         timeout = "10m",
       },
+      -- the vault part of the Android app (ui/src/web/phone.ts), which e2e-web/phone-vault.spec.ts opens
+      ["phone-build"] = { run = { pnpm, "--dir", "ui", "phone:build" }, env = engine_env, timeout = "5m" },
       ["web-e2e"] = { run = { pnpm, "--dir", "ui", "web:e2e" }, env = engine_env, timeout = "30m" },
       -- the sheets of the job sheets of ci.yml (tools/browser-profile.py: without live, perf and CI_EXCLUDED), strict
       sheets = { run = { "python", "tools/browser-profile.py", "run-sheets" }, timeout = "40m" },

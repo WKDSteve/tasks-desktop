@@ -11,7 +11,9 @@ folder, which is emptied first. Every command is run with an argument list, neve
 
 With --shell it builds the page of the Android app instead: the commit of mobile/mobile.lock (which has to be on main
 of its repository, unless --source is given), `pnpm build:shell`, into
-mobile/dist-page/ (what mobile/tauri.conf.json embeds). The hub's page and its pin are not touched.
+mobile/dist-page/ (what mobile/tauri.conf.json embeds). The hub's page and its pin are not touched. Beside the page goes the vault part
+(ui/src/web/phone.ts, `pnpm phone:build` in ui/) as `vault/`: with it the app reads a vault out of a repository on
+GitHub, without a PC.
 
 Exit 0: built. Exit 1: a step failed (said on stderr). Exit 2: mobile.lock cannot be read.
 """
@@ -32,6 +34,8 @@ REPO = re.compile(r"^https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 # The files of the page; anything else in the build is not taken.
 TOP_FILES = ("index.html", "manifest.webmanifest", "sw.js")
 SUB_DIRS = ("assets", "icons")
+# The vault part of the Android app (ui/web/phone-pack.mjs, PHONE_FILES); anything else there is not taken.
+VAULT_FILES = ("NOTICES.txt", "engine.json", "engine.wasm", "shim.txt", "vault.js", "worker.js")
 TIMEOUT_S = 600
 
 
@@ -112,6 +116,15 @@ def copy_page(dist, out):
     return copied
 
 
+def copy_vault(built, out):
+    """Copy the vault part from `built` to `out`/vault; a file that is missing is an error."""
+    target_dir = Path(out) / "vault"
+    target_dir.mkdir()
+    for name in VAULT_FILES:
+        shutil.copy2(Path(built) / name, target_dir / name)
+    return [f"vault/{name}" for name in VAULT_FILES]
+
+
 def on_main(src, commit):
     """Whether `commit` is part of the main branch of the clone's origin."""
     asked = subprocess.run(["git", "merge-base", "--is-ancestor", commit, "origin/main"], cwd=src, capture_output=True)
@@ -160,6 +173,11 @@ def main(argv=None):
         run(["pnpm", "install", "--frozen-lockfile"], src)
         run(["pnpm", script], src, build_env(src))
         copied = copy_page(src / dist, out)
+        if args.shell:
+            ui = ROOT / "ui"
+            run(["pnpm", "install", "--frozen-lockfile"], ui)
+            run(["pnpm", "phone:build"], ui)
+            copied += copy_vault(ui / "dist-phone", out)
     except (OSError, subprocess.SubprocessError) as error:
         print(f"build-mobile: {error}", file=sys.stderr)
         return 1

@@ -1,11 +1,20 @@
 # tasks mobile: the Android app
 
 The app is a small Tauri shell (`mobile/`) around the [phone page](https://github.com/WKDSteve/tasks-mobile) (its build
-`--mode shell`, the commit in `mobile/mobile.lock`). The page reaches the network nowhere itself: the shell holds the
+`--mode shell`, the commit in `mobile/mobile.lock`). Paired, the page reaches the network nowhere itself: the shell holds the
 way to the hub, the device keys (Android Keystore) and the session, and the page asks it. It pairs with `tasks-hub` over
 Tailscale, shows *Today* and the other lists the page has, and keeps no answer on the phone. It has no photos, voice
 notes, push messages or self-update yet. The app id is `io.github.wkdsteve.tasks`, so it installs beside testing mobil.
 The page in the browser (`/m/`, see the README) is unchanged and keeps working.
+
+## Without a PC: a vault from GitHub
+
+Not paired, the app can load a vault out of a repository on GitHub and show it, to read only. For that the build puts
+a second part beside the page (`vault/`: `ui/src/web/phone.ts`, the engine of the web variant and its worker; `pnpm
+phone:build` in `ui/`). The engine comes from the checkouts of tasks.nvim and lib.nvim in `REPOS_DIR`, at the
+commits of `engine.lock`. It is the one part that reaches the network from the page, and only `api.github.com`
+(`connect-src` in `mobile/tauri.conf.json`). The token rests with the shell, sealed by the Keystore (`mobile/src/token.rs`).
+Only released areas are downloaded. How to use it: [docs/USAGE.md of tasks-mobile](https://github.com/WKDSteve/tasks-mobile/blob/main/docs/USAGE.md#a-vault-from-github).
 
 ## Build, sign and publish
 

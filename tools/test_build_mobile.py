@@ -121,6 +121,21 @@ class CopyPage(unittest.TestCase):
             self.assertFalse((out / "stale.js").exists())
             self.assertFalse((out / "secret.txt").exists())
 
+    def test_the_vault_part_goes_beside_the_page_of_the_app_whole_or_not_at_all(self):
+        with tempfile.TemporaryDirectory() as d:
+            built, out = Path(d) / "dist-phone", Path(d) / "out"
+            built.mkdir()
+            out.mkdir()
+            for name in build_mobile.VAULT_FILES:
+                (built / name).write_text(name, encoding="utf-8")
+            (built / "other.js").write_text("x", encoding="utf-8")
+            self.assertEqual(build_mobile.copy_vault(built, out), [f"vault/{n}" for n in build_mobile.VAULT_FILES])
+            self.assertEqual(sorted(p.name for p in (out / "vault").iterdir()), sorted(build_mobile.VAULT_FILES))
+            (built / "worker.js").unlink()
+            build_mobile.remove_tree(out / "vault")
+            with self.assertRaises(FileNotFoundError):
+                build_mobile.copy_vault(built, out)
+
     def test_refuses_a_build_without_index(self):
         with tempfile.TemporaryDirectory() as d:
             with self.assertRaises(FileNotFoundError):

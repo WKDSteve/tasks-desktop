@@ -436,6 +436,7 @@ jobs:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.tool_cache }}/ms-playwright
         run: |
           pnpm web:build
+          pnpm phone:build
           node ../tools/run-with-temp.mjs -- pnpm web:e2e
 
   # The test sheets (TESTS/sheets, the apps of .testing.lua): every sheet of the browser engine, each against a hub of

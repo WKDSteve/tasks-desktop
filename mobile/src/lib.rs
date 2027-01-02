@@ -13,6 +13,12 @@
 //! | `phone_forget` | remove the pairing and both keys from the phone |
 //! | `link_fetch` | one `GET` or `POST` of a route of the app |
 //! | `link_trigger` | a start the phone confirms behind its lock |
+//! | `github_token`, `github_token_save`, `github_token_forget` | the token the page loads a vault from GitHub with (sealed) |
+//!
+//! The one request the page makes by itself goes to `api.github.com`, for a vault out of a repository (the vault part,
+//! `ui/src/web/phone.ts`); the policy of `tauri.conf.json` names no other address.
+
+mod token;
 
 use std::sync::Arc;
 
@@ -25,6 +31,8 @@ use serde::{Deserialize, Serialize};
 use tauri::plugin::{Builder as PluginBuilder, PluginHandle, TauriPlugin};
 use tauri::{AppHandle, Manager, Runtime, State};
 use tokio::sync::Mutex;
+
+use token::Tokens;
 
 /// The app the link is for: its hub says `tasks-desktop` in `hello`, its routes are below `/api/tasks/`.
 fn routes() -> AppRoutes {
@@ -364,11 +372,43 @@ async fn phone_forget<R: Runtime>(
     shell: State<'_, Shell>,
 ) -> Result<(), Failure> {
     let mut slot = shell.link.lock().await;
-    if wipe(&app, &shell, &mut slot).await.is_empty() {
+    let left = wipe(&app, &shell, &mut slot).await;
+    // Only here, not in `wipe`: a hub that lets the phone go says nothing about the vault out of a repository.
+    let token_gone = with_tokens(&app, Tokens::forget).await.is_ok();
+    if left.is_empty() && token_gone {
         Ok(())
     } else {
         Err(failure("failed"))
     }
+}
+
+// ── the token of GitHub ─────────────────────────────────────────────────────
+
+/// Ask the kept token something, off the async runtime: the Keystore blocks.
+async fn with_tokens<R: Runtime, T: Send + 'static>(
+    app: &AppHandle<R>,
+    ask: impl FnOnce(&Tokens) -> Result<T, &'static str> + Send + 'static,
+) -> Result<T, Failure> {
+    let tokens = Arc::clone(&app.state::<Arc<Tokens>>());
+    tauri::async_runtime::spawn_blocking(move || ask(&tokens))
+        .await
+        .unwrap_or(Err("failed"))
+        .map_err(failure)
+}
+
+#[tauri::command]
+async fn github_token<R: Runtime>(app: AppHandle<R>) -> Result<Option<String>, Failure> {
+    with_tokens(&app, Tokens::load).await
+}
+
+#[tauri::command]
+async fn github_token_save<R: Runtime>(app: AppHandle<R>, token: String) -> Result<(), Failure> {
+    with_tokens(&app, move |tokens| tokens.save(&token)).await
+}
+
+#[tauri::command]
+async fn github_token_forget<R: Runtime>(app: AppHandle<R>) -> Result<(), Failure> {
+    with_tokens(&app, Tokens::forget).await
 }
 
 /// The hub does not take this phone any more (revoked, or another hub answers): the phone forgets all of it and pairs
@@ -538,6 +578,12 @@ pub fn run() {
         .plugin(clipboard())
         .setup(|app| {
             let dir = app.path().app_data_dir()?;
+            #[cfg(target_os = "android")]
+            let sealer = Arc::new(token::Keystore(app.handle().clone()));
+            // The preview of a developer: a key in memory, so the token is gone with the program.
+            #[cfg(not(target_os = "android"))]
+            let sealer = Arc::new(appkit_mobile::secret::SoftwareSealer::default());
+            app.manage(Arc::new(Tokens::new(&dir, sealer)));
             app.manage(Shell {
                 state_file: StateFile::new(dir.join("pairing.json")),
                 transport: Arc::new(
@@ -556,6 +602,9 @@ pub fn run() {
             link_fetch,
             link_trigger,
             clipboard_text,
+            github_token,
+            github_token_save,
+            github_token_forget,
         ])
         .run(tauri::generate_context!())
         .expect("tasks mobile starts");

@@ -89,6 +89,21 @@ const web = defineConfig({
   test,
 });
 
+// `vite build --mode phone` builds the vault part of the phone app (src/web/phone.ts): one module, no page. The page of
+// tasks-mobile imports it from `vault/vault.js`; web/phone-pack.mjs puts the files of the engine beside it.
+const phone = defineConfig({
+  resolve,
+  base: './',
+  build: {
+    outDir: 'dist-phone',
+    target: 'baseline-widely-available',
+    sourcemap: false,
+    lib: { entry: 'src/web/phone.ts', formats: ['es'], fileName: () => 'vault.js' },
+    rollupOptions: { output: { codeSplitting: false } },
+  },
+  test,
+});
+
 // The page is served by the hub on a fixed origin. Nothing is inlined: no
 // data: URL, no inline script (the CSP of the shell allows 'self' only).
 const hub = defineConfig({
@@ -110,4 +125,4 @@ const hub = defineConfig({
   test,
 });
 
-export default ({ mode }: { mode: string }) => (mode === 'web' ? web : hub);
+export default ({ mode }: { mode: string }) => (mode === 'web' ? web : mode === 'phone' ? phone : hub);
