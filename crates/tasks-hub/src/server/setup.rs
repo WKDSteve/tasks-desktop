@@ -6,7 +6,7 @@ use super::*;
 /// The problems of the start that the step for Neovim fixes.
 const NVIM_PROBLEMS: [&str; 3] = ["nvim_not_found", "nvim_too_old", "nvim_probe_failed"];
 
-fn first_start_unavailable() -> Response {
+pub(super) fn first_start_unavailable() -> Response {
     error_body(
         StatusCode::NOT_FOUND,
         "setup_unavailable",

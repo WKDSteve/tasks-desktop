@@ -5,6 +5,7 @@
   import type { App } from '../lib/app.svelte';
   import { translate, type Key } from '../lib/i18n';
   import FieldError from 'appkit-ui/FieldError.svelte';
+  import GithubVault from './GithubVault.svelte';
   import { Incomplete, invalidAttrs } from '../lib/incomplete.svelte';
 
   // `only: 'install'`: the installation alone (the dialog of the Help menu of a hub that is set up).
@@ -15,6 +16,7 @@
   const program = $derived(setup.info?.program ?? 'nvim');
   let newVault = $state(false);
   let area = $state('');
+  let github = $state(false);
   // A new vault without the name of its first area says so at the field, with the focus there
   // (lib/incomplete.svelte.ts); the button is locked only while the hub is asked (`setup.busy`).
   const incomplete = new Incomplete<'area'>();
@@ -46,6 +48,9 @@
           <button type="button" class="primary" disabled={setup.busy} onclick={() => void setup.chooseVault(null)}
             >{t('setup.page.vault_choose')}</button
           >
+          <button type="button" disabled={setup.busy} data-hint={t('hint.form.setup.github')} onclick={() => (github = true)}
+            >{t('setup.page.github')}</button
+          >
           <label data-hint={t('hint.form.setup.vault_new')}><input type="checkbox" bind:checked={newVault} /> {t('setup.page.vault_new')}</label>
         </div>
         {#if newVault}
@@ -60,6 +65,7 @@
             <FieldError id="setup-area-error" text={areaMissing ? t('form.area_required') : null} />
           </div>
         {/if}
+        <GithubVault {app} open={github} onchosen={() => setup.githubChosen()} onclose={() => (github = false)} />
         {#if setup.info.example}
           <!-- The example the engine brings: copied into an empty folder of the person's choice, never opened where it lies. -->
           <div class="example" id="setup-example">

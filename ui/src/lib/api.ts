@@ -79,6 +79,7 @@ import { parseRepoStatus, type RepoStatus } from './repoStatus';
 import { parseVaultSync, type VaultSync } from './vaultSync';
 import type { About } from './about';
 import { parseMarker } from './marker';
+import type { GithubHub } from 'appkit-ui/github';
 import { ApiError, failure, HubClient, offersLocal, textOf, type Hello, type SnapshotResult as KitSnapshotResult } from 'appkit-ui/client';
 
 // The transport (the bearer token, the refusal, the pairing code, hello, the snapshot with its tag, rescan) is the
@@ -678,6 +679,9 @@ function withQuery(path: string, query: object): string {
     .map(([key, value]) => `${key}=${encodeURIComponent(String(value))}`);
   return parts.length > 0 ? `${path}?${parts.join('&')}` : path;
 }
+
+/** A route of the choice of a repository of GitHub. */
+export type GithubRoute = Parameters<GithubHub['post']>[0];
 
 export class Hub extends HubClient<Snapshot> {
   constructor(fetchFn: typeof fetch, base: string = '') {
@@ -1406,6 +1410,11 @@ export class Hub extends HubClient<Snapshot> {
   async pickVaultFolder(): Promise<string | null> {
     const doc = await this.postJson<{ path: string | null }>('/api/tasks/vault_pick', {});
     return typeof doc.path === 'string' && doc.path !== '' ? doc.path : null;
+  }
+
+  /** The routes of the choice of a repository of GitHub, as the picker of the kit asks them (`githubHubSource`). */
+  github(route: GithubRoute, body: object, signal?: AbortSignal): Promise<unknown> {
+    return this.postJson<unknown>(`/api/tasks/${route}`, body, signal);
   }
 
   /** What the page of the first start shows: what stops the engine, what is offered about the installation. */

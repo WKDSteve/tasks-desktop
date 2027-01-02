@@ -20,7 +20,7 @@ use tasks_hub::server::{
 };
 
 /// The hub's side of the steps, as a record of what was asked: no settings, no install, no engine.
-struct FakeFirstStart {
+pub(crate) struct FakeFirstStart {
     calls: Mutex<Vec<String>>,
     offer: InstallOffer,
     /// The program the file dialog "returns" (`None`: closed).
@@ -103,11 +103,11 @@ impl FirstStart for FakeFirstStart {
     }
 }
 
-struct Rig {
+pub(crate) struct Rig {
     server: RunningServer,
     first: Arc<FakeFirstStart>,
     log: PathBuf,
-    folder: PathBuf,
+    pub(crate) folder: PathBuf,
     token: String,
     _base: Scratch,
 }
@@ -119,6 +119,18 @@ async fn rig(
     problem: Option<&'static str>,
     pick: Option<&str>,
     offer: InstallOffer,
+) -> Rig {
+    rig_with(name, problem, pick, offer, None, None).await
+}
+
+/// As [`rig`]; `github`: what the hub asks GitHub with, `repos_dir`: the folder of the checkouts.
+pub(crate) async fn rig_with(
+    name: &str,
+    problem: Option<&'static str>,
+    pick: Option<&str>,
+    offer: InstallOffer,
+    github: Option<appkit_hub::github::Github>,
+    repos_dir: Option<PathBuf>,
 ) -> Rig {
     let base = Scratch::new(&format!("first-start-{name}"));
     let folder = base.join("my vault");
@@ -177,6 +189,8 @@ async fn rig(
         Extras {
             opener: Some(opener as Arc<dyn FileOpener>),
             first_start: Some(Arc::clone(&first) as Arc<dyn FirstStart>),
+            github,
+            snapshot_root: repos_dir,
             ..Extras::default()
         },
     )
@@ -228,7 +242,13 @@ async fn pair(server: &RunningServer, control: &Secret) -> String {
         .to_owned()
 }
 
-async fn call(r: &Rig, method: &str, route: &str, body: &str, session: bool) -> (u16, Value) {
+pub(crate) async fn call(
+    r: &Rig,
+    method: &str,
+    route: &str,
+    body: &str,
+    session: bool,
+) -> (u16, Value) {
     let auth = format!("Bearer {}", r.token);
     let origin = format!("http://127.0.0.1:{}", r.server.addr().port());
     let mut headers: Vec<(&str, &str)> = vec![("Origin", &origin)];
@@ -247,15 +267,15 @@ async fn call(r: &Rig, method: &str, route: &str, body: &str, session: bool) -> 
     )
 }
 
-async fn post(r: &Rig, route: &str, body: &str) -> (u16, Value) {
+pub(crate) async fn post(r: &Rig, route: &str, body: &str) -> (u16, Value) {
     call(r, "POST", route, body, true).await
 }
 
-fn calls(r: &Rig) -> Vec<String> {
+pub(crate) fn calls(r: &Rig) -> Vec<String> {
     r.first.calls.lock().unwrap().clone()
 }
 
-fn dialogs(r: &Rig) -> Vec<String> {
+pub(crate) fn dialogs(r: &Rig) -> Vec<String> {
     std::fs::read_to_string(&r.log)
         .map(|t| t.lines().map(str::to_owned).collect())
         .unwrap_or_default()
@@ -552,4 +572,9 @@ async fn the_example_is_never_copied_over_something_and_a_closed_dialog_writes_n
     let ready = rig("example-ready", None, None, InstallOffer::Installed).await;
     assert_eq!(post(&ready, "/api/tasks/setup_example", "{}").await.0, 409);
     assert!(dialogs(&ready).is_empty());
+}
+
+/// The next `set_vault` is refused (`github_vault`).
+pub(crate) fn refuse_the_next_vault(r: &Rig) {
+    *r.first.refuse_vault.lock().unwrap() = 1;
 }

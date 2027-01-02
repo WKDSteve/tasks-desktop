@@ -1028,6 +1028,27 @@ file `tasks-vault.json`, holds plain files in plain folders (a link is not follo
 dialog writes nothing. A hub that has a vault answers `409`, as the other steps of the first start do. The route needs
 a session and counts as a mutation; a paired phone does not reach it.
 
+## A vault from a repository of GitHub (`POST /api/tasks/github_account`, `github_choose`, `github_job`, `github_stop`)
+
+*GitHub …* stands beside the folder dialog, in the first start and in the dialog Vaults. Nothing is asked before the
+click. The hub asks `gh` on its machine who is signed in and which repositories they can open, and clones with `git`;
+both are appkit's (`appkit_hub::github`, its `SECURITY.md`, "A repository of GitHub"): the login stays with `gh`, no call
+prints a token, and what `gh` and `git` say on stderr becomes one word. Test:
+`github_vault::the_account_is_told_and_the_login_of_gh_never_is` (a `gh` that says a token where it should not; no answer
+of the hub holds it, and `gh` is never asked for its login).
+
+`github_choose` takes `{ repo, step }`: an address on github.com and one of `choose`, `existing`, `clone`. The page names
+no folder: a new clone goes into the folder the person chooses in the dialog of the system, beside what is there, and a
+clone that is there is looked for in `REPOS_DIR` only. A clone is kept only when it is a vault (the marker file, or an
+area with `ROADMAP/tasks`; no link is followed); one that is not leaves nothing behind. `github_job` tells the end: in the
+first start the hub keeps the folder as its vault and names no path; a hub that has a vault changes nothing and gives the
+path to the page, as `vault_pick` does, and the person adds it with `vaults/add`. A choice that is given up
+(`github_stop`), or that nobody asks for during a minute, ends, and its clone goes.
+
+The files of a repository can be somebody else's: they are read as those of any vault, and nothing in them is run. The four
+routes need a session and count as mutations; a paired phone does not reach them, and a hub that runs as a server
+offers none. `TASKS_DESKTOP_NO_GH` (any value) turns them off: they answer `no_gh`.
+
 ## Showing the vault folder, choosing a folder and making a new vault (`POST /api/tasks/vault_reveal`, `POST /api/tasks/vault_pick`, `POST /api/tasks/vault_create`)
 
 `vault_reveal` takes `{}` (any field is refused): the page names no folder. The hub shows the folder of the vault it reads in

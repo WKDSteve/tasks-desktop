@@ -84,6 +84,11 @@ export class SetupState {
     return this.step(() => this.host.setupVault(area), 'setup.page.vault_failed');
   }
 
+  /** The hub reads a repository of GitHub as its vault now (`GithubVault.svelte`). */
+  githubChosen(): void {
+    this.host.reload();
+  }
+
   /** The folder dialog for a copy of the example vault: the hub copies it into the empty folder that is chosen. */
   chooseExample(): Promise<void> {
     return this.step(() => this.host.setupExample(), 'setup.page.example_failed');

@@ -18,7 +18,7 @@ const NEXT_ROWS: &str = "_Telemetry/history/2027-01.jsonl";
 const TASK: &str = "a.nvim/ROADMAP/tasks/x.md";
 const MONTHS: [&str; 2] = [ROWS, NEXT_ROWS];
 
-fn git_program() -> PathBuf {
+pub(crate) fn git_program() -> PathBuf {
     let name = if cfg!(windows) { "git.exe" } else { "git" };
     std::env::split_paths(&std::env::var_os("PATH").expect("a PATH"))
         .map(|dir| dir.join(name))
