@@ -30,9 +30,9 @@ import type { CallResult } from 'appkit-web/lua-vm';
 import type { MountedVault } from './entry.ts';
 import type { AssetRead, DataClass, OpsOutcome, RecordingFile } from './hub.ts';
 import type { DirHandleLike, FileHandleLike, WritableDirHandle } from 'appkit-web/folder';
-import { readFileAt, safeName, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
+import { FolderLimitError, readFileAt, safeName, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
 import { makeBaseline, type Baseline, type Hash } from 'appkit-web/write-back';
-import { assertVault, backlogOver, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadedVault, type LoadLimits } from './vault-files.ts';
+import { assertVault, backlogCount, DEFAULT_LIMITS, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadedVault, type LoadLimits } from './vault-files.ts';
 import { writeBack } from './write-back.ts';
 
 /** What the session needs of the worker's client. */
@@ -298,12 +298,18 @@ export class VaultSession {
     try {
       const { partialAbove, limits } = this.deps;
       // A folder that cannot be listed is the read's to report, not this look's.
-      const leaveBacklog = first && partialAbove !== undefined && (await backlogOver(this.deps.handle, partialAbove).catch(() => false));
+      const most = limits?.maxFiles ?? DEFAULT_LIMITS.maxFiles;
+      const finished = first && partialAbove !== undefined ? await backlogCount(this.deps.handle, most).catch(() => 0) : 0;
+      const leaveBacklog = partialAbove !== undefined && finished > partialAbove;
       // Before the read, not after: what changes while the folder is read must differ from what the watcher compares to.
       // A partial read takes none: the watcher starts after `complete`.
       let before = leaveBacklog ? null : await vaultStamps(this.deps.handle, limits).catch(() => null);
       let vault = await readVaultFolder(this.deps.handle, limits, { leaveBacklog });
       let partial = leaveBacklog;
+      // The budget holds for the whole vault: one that would fail behind the first picture is refused before it.
+      if (partial && vault.files.size + finished > most) {
+        throw new FolderLimitError('maxFiles', `the folder holds more than ${most} files to read`);
+      }
       if (first && this.deps.checkVault) {
         try {
           assertVault(vault.files);

@@ -705,3 +705,9 @@ test('a folder with only finished tasks is a vault, read as a whole', async () =
   assert.equal(session.isPartial, false);
   assert.deepEqual(c.log, ['mount 2']);
 });
+
+test('a vault over the file budget is refused at the first read, also when its finished tasks would be read later', async () => {
+  const disk = fakeDisk(BIG);
+  const session = new VaultSession({ client: client(), handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1, limits: { maxFiles: 2 } });
+  await assert.rejects(session.load(), { name: 'FolderLimitError' });
+});

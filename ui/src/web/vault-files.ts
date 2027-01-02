@@ -256,15 +256,15 @@ function isBacklog(path: string): boolean {
 }
 
 /**
- * Whether the `Backlog/` folders of the areas hold more than `above` task files: then the page reads them after its first
- * picture. It lists names only (no content, no size) and stops as soon as the answer is yes.
+ * How many task files the `Backlog/` folders of the areas hold: with many of them the page reads them after its first
+ * picture. It lists names only (no content, no size) and stops at `stopAbove` (the answer is then `stopAbove + 1`).
  */
-export async function backlogOver(root: DirHandleLike, above: number): Promise<boolean> {
+export async function backlogCount(root: DirHandleLike, stopAbove: number = DEFAULT_LIMITS.maxFiles): Promise<number> {
   let count = 0;
   const walk = async (dir: DirHandleLike): Promise<boolean> => {
     for await (const entry of dir.values()) {
       if (entry.kind === 'file') {
-        if (entry.name.toLowerCase().endsWith('.md') && ++count > above) return true;
+        if (entry.name.toLowerCase().endsWith('.md') && ++count > stopAbove) return true;
       } else if (safeName(entry.name) && (await walk(entry))) return true;
     }
     return false;
@@ -272,10 +272,10 @@ export async function backlogOver(root: DirHandleLike, above: number): Promise<b
   for await (const area of root.values()) {
     if (area.kind !== 'directory' || !areaName(area.name)) continue;
     for await (const entry of area.values()) {
-      if (entry.kind === 'directory' && entry.name === BACKLOG_DIR && (await walk(entry))) return true;
+      if (entry.kind === 'directory' && entry.name === BACKLOG_DIR && (await walk(entry))) return count;
     }
   }
-  return false;
+  return count;
 }
 
 /**
