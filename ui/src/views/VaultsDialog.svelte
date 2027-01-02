@@ -12,6 +12,7 @@
   import { translate, type Key } from '../lib/i18n';
   import { markHidden } from '../lib/text';
   import Info from 'appkit-ui/Info.svelte';
+  import GithubVault from './GithubVault.svelte';
   import Toast from './Toast.svelte';
 
   let { app }: { app: App } = $props();
@@ -30,6 +31,15 @@
     if (app.managingVaults && !dialog.open) dialog.showModal();
     if (!app.managingVaults && dialog.open) dialog.close();
   });
+
+  /** A repository of GitHub fills the form like a folder of the dialog; its name is proposed, never written over one. */
+  let github = $state(false);
+  function fromGithub(folder: string | null): void {
+    if (folder === null) return;
+    path = folder;
+    create = false;
+    if (name.trim() === '') name = (folder.split(/[\\/]/).pop() ?? '').slice(0, 40);
+  }
 
   /** The dialog of the system fills the field; a closed dialog leaves what is typed there. */
   async function pick(): Promise<void> {
@@ -231,6 +241,9 @@
             disabled={app.vaultBusy}
             onclick={() => void pick()}>{t('vaults.pick')}</button
           >
+          <button type="button" class="pick" data-hint={t('hint.form.setup.github')} disabled={app.vaultBusy} onclick={() => (github = true)}
+            >{t('setup.page.github')}</button
+          >
         </span>
       </label>
       <FieldError id="vaults-path-error" text={pathMissing ? t('form.folder_required') : null} />
@@ -263,6 +276,8 @@
        otherwise). -->
   <Toast {app} />
 </dialog>
+<!-- Beside the dialog, not in it: a modal of its own over it. -->
+<GithubVault {app} open={github} onchosen={fromGithub} onclose={() => (github = false)} />
 
 <style>
   dialog {

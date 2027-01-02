@@ -310,6 +310,7 @@ async fn rig_with(name: &str, with_admin: bool, policy: Arc<AreaPolicy>) -> Rig 
                 family: None,
                 agent: None,
                 first_start: None,
+                github: None,
                 all_vaults: None,
                 other_vaults: None,
                 sheet_run: None,

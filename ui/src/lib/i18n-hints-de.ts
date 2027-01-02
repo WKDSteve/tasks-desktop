@@ -437,6 +437,7 @@ const hintsDe: Record<HintKey, string> = {
   'hint.form.project.which': 'Zu einem anderen Projekt wechseln: seine Seite zeigt seine Pläne, sein Ziel und wie weit es ist.',
   'hint.form.project.attach': 'Ein Plan, der noch zu keinem Projekt gehört: gewählt und hinzugefügt, zählt er zu diesem Projekt.',
   'hint.form.plan.status': 'Wo es als Ganzes steht: in Planung (noch nicht begonnen), läuft (in Arbeit) oder zurückgestellt (ruht). Erledigen ist ein eigener Schritt.',
+  'hint.form.setup.github': 'Ein Repository deines GitHub-Kontos suchen oder seine Adresse angeben. Der Hub klont es in einen Ordner, den du wählst. GitHub wird erst jetzt gefragt, mit der Anmeldung von gh auf diesem Rechner.',
   'hint.form.setup.vault_new': 'An: der Ordner, den du als Nächstes wählst, wird ein neuer Vault mit dem unten genannten ersten Bereich. Aus: der Ordner ist ein bestehender Vault.',
   'hint.form.setup.shortcut': 'Neben dem Link im Startmenü auch einen auf dem Desktop anlegen, der diese Seite öffnet.',
   'hint.form.repos.group_new': 'Der Titel einer neuen Gruppe von Repo-Kacheln, etwa Arbeit oder Plugins.',

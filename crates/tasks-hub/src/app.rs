@@ -1030,7 +1030,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         env.get("PATH").map(std::ffi::OsString::as_os_str),
     );
     // `TASKS_DESKTOP_NO_GH` (any value): GitHub is never asked, the view shows the checkouts only.
-    let repo_tools = if env.get("TASKS_DESKTOP_NO_GH").is_some() {
+    let no_gh = env.get("TASKS_DESKTOP_NO_GH").is_some();
+    let repo_tools = if no_gh {
         repo_tools.without_gh()
     } else {
         repo_tools
@@ -1101,6 +1102,8 @@ pub async fn serve(opts: ServeOptions) -> Result<(), String> {
         opener: Some(Arc::clone(&opener) as Arc<dyn crate::editor::FileOpener>),
         // Its steps are dialogs on the screen of the machine: a server is set up by its settings.
         first_start: (!crate::released::is_server(&env)).then(|| Arc::clone(&first_start)),
+        github: (!no_gh && !crate::released::is_server(&env))
+            .then(|| appkit_hub::github::Github::new("tasks-hub")),
         login: Some(Arc::new(crate::loginentry::SystemLoginEntry)),
         keep_running: Some(Arc::new(
             crate::keeprunning::SettingsFile::new(dir.clone())

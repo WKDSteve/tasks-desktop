@@ -237,6 +237,29 @@ fn copy_files(from: &Path, to: &Path, files: &[std::path::PathBuf]) -> Result<()
     Ok(())
 }
 
+/// Does `dir` look like a vault: the marker file, or an area with a folder of tasks (`<area>/ROADMAP/tasks`)? Plain files
+/// and folders only, no link is followed: it is asked of a repository somebody else may have made.
+#[must_use]
+pub fn is_vault(dir: &Path) -> bool {
+    let plain_dir = |p: &Path| std::fs::symlink_metadata(p).is_ok_and(|m| m.is_dir());
+    if std::fs::symlink_metadata(dir.join(MARKER)).is_ok_and(|m| m.is_file()) {
+        return true;
+    }
+    std::fs::read_dir(dir).is_ok_and(|entries| {
+        entries.filter_map(Result::ok).any(|entry| {
+            let area = entry.path();
+            let roadmap = area.join("ROADMAP");
+            entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| valid_area_name(name).is_ok())
+                && plain_dir(&area)
+                && plain_dir(&roadmap)
+                && plain_dir(&roadmap.join("tasks"))
+        })
+    })
+}
+
 /// Is `dir` a plain folder that holds exactly one plain folder called `name`, and nothing else? Gives that folder.
 fn only_folder(dir: &Path, name: &str) -> Option<std::path::PathBuf> {
     let mut entries = std::fs::read_dir(dir).ok()?;
@@ -416,6 +439,28 @@ mod tests {
                 .code,
             "no_example"
         );
+    }
+
+    #[test]
+    fn a_vault_has_the_marker_or_an_area_with_tasks() {
+        let dir = scratch("is-vault");
+        let is = |name: &str, folder: Option<&str>, file: Option<&str>| {
+            let at = dir.join(name);
+            std::fs::create_dir_all(at.join(folder.unwrap_or(""))).unwrap();
+            if let Some(file) = file {
+                std::fs::write(at.join(file), "{}").unwrap();
+            }
+            is_vault(&at)
+        };
+        assert!(is("marker", None, Some(MARKER)));
+        assert!(is("area", Some("alpha/ROADMAP/tasks"), None));
+        assert!(!is("empty", None, Some("README.md")));
+        // A plugin with a roadmap in its docs, tasks at the top, and what no area may be called.
+        assert!(!is("docs", Some("docs/ROADMAP"), None));
+        assert!(!is("top", Some("ROADMAP/tasks"), None));
+        assert!(!is("hidden", Some(".git/ROADMAP/tasks"), None));
+        assert!(!is("folder", Some(MARKER), None));
+        assert!(!is_vault(&dir.join("none")));
     }
 
     #[test]
