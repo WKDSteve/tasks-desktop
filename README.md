@@ -135,7 +135,9 @@ you choose *GitHub …* (below); its CSP lets it reach `https://api.github.com` 
    `assets/` folder (the attachments of a task, a meeting, an entry of a list) it notes only the name, size and time,
    never the content, except the boards of the drawing surface. A folder with no area
    (the folder above the vault, or one area) is refused with a notice that names a folder inside it that looks like the
-   vault, instead of an empty vault. After a restart of Chrome, press "Allow
+   vault, instead of an empty vault. With more than 1500 files of finished tasks (the `Backlog/` of the areas) the page
+   shows the open ones first and reads the whole vault behind that, into a second engine: a message says so, figures and
+   history are complete once it says "Everything is read.", and a change made before that waits for it. After a restart of Chrome, press "Allow
    access" once for the folder used last. Project > "Open another vault ..." goes back to this first screen, where
    another folder is chosen or one is forgotten (taken off the list).
 4. Switching vaults: the menu Project lists the vault folders used before (five at most, by folder name), the one read

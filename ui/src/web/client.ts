@@ -35,7 +35,7 @@ export interface BrowserHubOptions {
 }
 
 /** The hub of the page: the routes of the Rust hub over the engine in the worker. */
-export function createBrowserHub(client: WorkerClient, opts: BrowserHubOptions): WebHub {
+export function createBrowserHub(client: Pick<WorkerClient, 'call'>, opts: BrowserHubOptions): WebHub {
   return createWebHub({
     call: (method, request) => client.call(method, request, { root: opts.root }),
     version: opts.version,

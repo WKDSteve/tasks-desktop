@@ -32,7 +32,7 @@ import type { AssetRead, DataClass, OpsOutcome, RecordingFile } from './hub.ts';
 import type { DirHandleLike, FileHandleLike, WritableDirHandle } from 'appkit-web/folder';
 import { readFileAt, safeName, signatureOf, stampText, type FolderChanges, type SkippedFile } from 'appkit-web/folder-files';
 import { makeBaseline, type Baseline, type Hash } from 'appkit-web/write-back';
-import { assertVault, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadLimits } from './vault-files.ts';
+import { assertVault, backlogOver, isGitOrClaims, readVaultFolder, vaultStamps, type ClaimsPlace, type LoadedVault, type LoadLimits } from './vault-files.ts';
 import { writeBack } from './write-back.ts';
 
 /** What the session needs of the worker's client. */
@@ -67,6 +67,11 @@ export interface SessionDeps {
    * mechanics read flat folders and leave it off.
    */
   checkVault?: boolean;
+  /**
+   * The first read leaves the finished tasks (`Backlog/` of the areas) out when there are more than this many files in
+   * them: the page draws its first picture from the rest and `complete` reads all of it. Without: everything at once.
+   */
+  partialAbove?: number;
   /**
    * Told what the page knows of the folder after a write, and after the session read the folder again by itself (a write
    * that did not go through): the watcher must not report the page's own work as a change from outside, and must report
@@ -142,9 +147,20 @@ export class VaultSession {
   private tail: Promise<void> = Promise.resolve();
   private busy = 0;
   private writing = 0;
+  // The engine the session works on: `complete` puts another one, holding the whole vault, in its place.
+  private client: SessionClient;
+  private partial = false;
+  // Set while `complete` reads the rest: a write waits for it.
+  private completion: Promise<void> | null = null;
 
   constructor(deps: SessionDeps) {
     this.deps = deps;
+    this.client = deps.client;
+  }
+
+  /** True while the engine holds the vault without its finished tasks. */
+  get isPartial(): boolean {
+    return this.partial;
   }
 
   /** The files of the folder as the page knows them (a copy; for tests and the status line). */
@@ -280,21 +296,30 @@ export class VaultSession {
   /** `first`: the folder was just chosen, so it must look like a vault (a reload takes what is there). */
   private async read(first = false): Promise<MountedVault> {
     try {
+      const { partialAbove, limits } = this.deps;
+      // A folder that cannot be listed is the read's to report, not this look's.
+      const leaveBacklog = first && partialAbove !== undefined && (await backlogOver(this.deps.handle, partialAbove).catch(() => false));
       // Before the read, not after: what changes while the folder is read must differ from what the watcher compares to.
-      const before = await vaultStamps(this.deps.handle, this.deps.limits).catch(() => null);
-      const vault = await readVaultFolder(this.deps.handle, this.deps.limits);
-      if (first && this.deps.checkVault) assertVault(vault.files);
+      // A partial read takes none: the watcher starts after `complete`.
+      let before = leaveBacklog ? null : await vaultStamps(this.deps.handle, limits).catch(() => null);
+      let vault = await readVaultFolder(this.deps.handle, limits, { leaveBacklog });
+      let partial = leaveBacklog;
+      if (first && this.deps.checkVault) {
+        try {
+          assertVault(vault.files);
+        } catch (error) {
+          // Only finished tasks: the whole vault says whether it is one.
+          if (!partial) throw error;
+          before = await vaultStamps(this.deps.handle, limits).catch(() => null);
+          vault = await readVaultFolder(this.deps.handle, limits);
+          partial = false;
+          assertVault(vault.files);
+        }
+      }
       const baseline = await makeBaseline(vault, this.deps.hash);
-      const files = await this.deps.client.mount(this.deps.root, vault.files);
-      this.baseline = baseline;
-      this.seen = before;
-      this.skipped = vault.skipped;
-      this.seriesLeft = vault.seriesLeft;
-      // A folder that came through an input may hand over no hidden file at all: without one, no claim seen says nothing.
-      const hidden = [...vault.files.keys()].some(isGitOrClaims);
-      this.claims = this.deps.readOnly && vault.claims === 'folder' && !hidden ? 'unreadable' : vault.claims;
-      this.stale = false;
-      this.setClasses(classesOfVault(vault.files, vault.skipped));
+      const files = await this.client.mount(this.deps.root, vault.files);
+      this.adopt(vault, baseline, before);
+      this.partial = partial;
       return { files, skipped: vault.skipped };
     } catch (error) {
       this.stale = true;
@@ -302,6 +327,48 @@ export class VaultSession {
       this.setClasses(NO_CLASSES);
       throw error;
     }
+  }
+
+  /** Take over what a read found, once the engine holds it. */
+  private adopt(vault: LoadedVault, baseline: Baseline, before: Map<string, string> | null): void {
+    this.baseline = baseline;
+    this.seen = before;
+    this.skipped = vault.skipped;
+    this.seriesLeft = vault.seriesLeft;
+    // A folder that came through an input may hand over no hidden file at all: without one, no claim seen says nothing.
+    const hidden = [...vault.files.keys()].some(isGitOrClaims);
+    this.claims = this.deps.readOnly && vault.claims === 'folder' && !hidden ? 'unreadable' : vault.claims;
+    this.stale = false;
+    this.setClasses(classesOfVault(vault.files, vault.skipped));
+  }
+
+  /**
+   * After a partial first read: read the whole vault into `next`, an engine of its own (the one in use stays free for the
+   * page meanwhile), `warm` it, and work on it from then on; `swapped` is told in the same moment. Writes wait until this
+   * ends. When it fails, the session is stale: the next write reads the whole folder into the engine in use.
+   */
+  complete(next: SessionClient, { warm, swapped }: { warm(): Promise<unknown>; swapped(): void }): Promise<void> {
+    const run = (async () => {
+      const before = await vaultStamps(this.deps.handle, this.deps.limits).catch(() => null);
+      const vault = await readVaultFolder(this.deps.handle, this.deps.limits);
+      const baseline = await makeBaseline(vault, this.deps.hash);
+      await next.mount(this.deps.root, vault.files);
+      await warm();
+      await this.exclusive(async () => {
+        this.client = next;
+        this.adopt(vault, baseline, before);
+        this.partial = false;
+        swapped();
+      });
+    })();
+    this.completion = run
+      .catch(() => {
+        this.stale = true;
+      })
+      .then(() => {
+        this.completion = null;
+      });
+    return run;
   }
 
   /** Read again after a write that did not end as written; a failure is only remembered (`stale`). */
@@ -338,6 +405,8 @@ export class VaultSession {
   async ops(request: string): Promise<OpsOutcome> {
     this.writing += 1;
     try {
+      // Only when there is one: an await of nothing would let a re-read asked after this write go first.
+      if (this.completion) await this.completion;
       return await this.exclusive(() => this.write(request));
     } finally {
       this.writing -= 1;
@@ -351,22 +420,25 @@ export class VaultSession {
    * whatever came of it.
    */
   async upload(files: Map<string, Uint8Array>, request: string): Promise<OpsOutcome> {
-    const { client } = this.deps;
-    if (!client.stage || !client.unstage) {
+    if (!this.client.stage || !this.client.unstage) {
       return { kind: 'failed', code: 'forbidden', message: 'this page takes no files' };
     }
     this.writing += 1;
     try {
+      // Only when there is one: an await of nothing would let a re-read asked after this write go first.
+      if (this.completion) await this.completion;
       return await this.exclusive(async () => {
+        const client = this.client;
+        if (!client.stage || !client.unstage) return { kind: 'failed', code: 'forbidden', message: 'this page takes no files' };
         try {
-          await client.stage?.(files);
+          await client.stage(files);
         } catch (error) {
           return { kind: 'failed', code: 'io', message: `the file could not be handed to the engine: ${describe(error)}` };
         }
         try {
           return await this.write(request);
         } finally {
-          await client.unstage?.([...files.keys()]).catch(() => undefined);
+          await client.unstage([...files.keys()]).catch(() => undefined);
         }
       });
     } finally {
@@ -375,7 +447,7 @@ export class VaultSession {
   }
 
   private async write(request: string): Promise<OpsOutcome> {
-    const { client, root } = this.deps;
+    const { root } = this.deps;
     if (this.deps.readOnly) {
       return { kind: 'failed', code: 'forbidden', message: 'this folder was opened for reading only (the browser has no folder access to write to)' };
     }
@@ -386,6 +458,8 @@ export class VaultSession {
         return { kind: 'failed', code: 'io', message: `the folder could not be read: ${describe(error)}` };
       }
     }
+    // After the read above: it may have been the first one of the whole vault.
+    const client = this.client;
     const asked = JSON.parse(request) as { dry_run?: unknown; ops?: unknown };
     const dry = asked.dry_run === true;
     const records = Array.isArray(asked.ops) && asked.ops.some((op) => (op as { op?: unknown } | null)?.op === 'history_record');

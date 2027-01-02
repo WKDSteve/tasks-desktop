@@ -900,7 +900,7 @@ export interface WebHub {
    * `classes` the data classes changed too (a `classes` event, which the Rust hub never sends): the page also asks for
    * the areas again, and with them the classes its cache and its exports rest on.
    */
-  notify(change?: { classes?: boolean }): void;
+  notify(change?: { classes?: boolean; finished?: boolean }): void;
   /** End every open event stream. */
   close(): void;
 }
@@ -2160,6 +2160,8 @@ export function createWebHub(deps: HubDeps): WebHub {
       // The vault was read again: the texts of the search are those of before.
       forgetTexts();
       tell(change?.classes ? 'event: classes\ndata: {}\n\n' : 'event: resync\ndata: {}\n\n');
+      // The finished tasks are others: what shows them asks again (a resync alone leaves their lists as they are).
+      if (change?.finished) tell('event: finished\ndata: {}\n\n');
     },
     close: () => {
       for (const controller of [...streams]) {

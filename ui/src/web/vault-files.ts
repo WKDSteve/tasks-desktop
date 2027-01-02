@@ -246,10 +246,53 @@ export const VAULT_WRITES: FolderSelection = {
   },
 };
 
-/** Read the vault in `root` into memory. Throws `FolderLimitError` when it is over a budget. */
-export async function readVaultFolder(root: DirHandleLike, limits: Partial<LoadLimits> = {}): Promise<LoadedVault> {
+/** The folder of the finished tasks of an area. */
+const BACKLOG_DIR = 'Backlog';
+
+/** Whether `path` is the `Backlog/` of an area (`<area>/Backlog`). */
+function isBacklog(path: string): boolean {
+  const segments = path.split('/');
+  return segments.length === 2 && segments[1] === BACKLOG_DIR;
+}
+
+/**
+ * Whether the `Backlog/` folders of the areas hold more than `above` task files: then the page reads them after its first
+ * picture. It lists names only (no content, no size) and stops as soon as the answer is yes.
+ */
+export async function backlogOver(root: DirHandleLike, above: number): Promise<boolean> {
+  let count = 0;
+  const walk = async (dir: DirHandleLike): Promise<boolean> => {
+    for await (const entry of dir.values()) {
+      if (entry.kind === 'file') {
+        if (entry.name.toLowerCase().endsWith('.md') && ++count > above) return true;
+      } else if (safeName(entry.name) && (await walk(entry))) return true;
+    }
+    return false;
+  };
+  for await (const area of root.values()) {
+    if (area.kind !== 'directory' || !areaName(area.name)) continue;
+    for await (const entry of area.values()) {
+      if (entry.kind === 'directory' && entry.name === BACKLOG_DIR && (await walk(entry))) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Read the vault in `root` into memory. Throws `FolderLimitError` when it is over a budget. `leaveBacklog`: without the
+ * `Backlog/` of the areas (the finished tasks); what is read then is not the whole vault and must not be written from.
+ */
+export async function readVaultFolder(
+  root: DirHandleLike,
+  limits: Partial<LoadLimits> = {},
+  { leaveBacklog = false }: { leaveBacklog?: boolean } = {},
+): Promise<LoadedVault> {
   const lim = { ...DEFAULT_LIMITS, ...limits };
-  const out: LoadedVault = { ...(await readFolder(root, vaultSelection(lim.maxFileBytes), lim)), seriesLeft: [], claims: 'folder' };
+  const whole = vaultSelection(lim.maxFileBytes);
+  const selection: FolderSelection = leaveBacklog
+    ? { ...whole, dir: (path, siblings) => (isBacklog(path) ? false : whole.dir(path, siblings)) }
+    : whole;
+  const out: LoadedVault = { ...(await readFolder(root, selection, lim)), seriesLeft: [], claims: 'folder' };
 
   /**
    * The series of the figures, after everything else and within limits of its own: whatever is wrong with it is noted in

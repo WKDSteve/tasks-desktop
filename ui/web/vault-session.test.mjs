@@ -615,3 +615,93 @@ test('a month of the history that was not read stops only the request that write
   assert.equal((await session.ops(record)).kind, 'done');
   assert.equal(disk.read(path), 'small and more');
 });
+
+const BIG = { 'A/ROADMAP/tasks/a.md': 'open', 'A/Backlog/TASKS/d1.md': 'done 1', 'A/Backlog/TASKS/d2.md': 'done 2' };
+
+/** A second engine as `complete` takes it, and the hooks with what happened in which order. */
+function spare() {
+  const next = client();
+  const order = [];
+  return {
+    next,
+    order,
+    hooks: {
+      warm: async () => void order.push('warm'),
+      swapped: () => void order.push('swapped'),
+    },
+  };
+}
+
+test('a first read of a vault with many finished tasks leaves them out, and complete reads them into the other engine', async () => {
+  const disk = fakeDisk(BIG);
+  const first = client();
+  const session = new VaultSession({ client: first, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1 });
+  await session.load();
+  assert.equal(session.isPartial, true);
+  assert.deepEqual(first.log, ['mount 1']);
+  assert.equal(session.knownSignature(), '', 'nothing to watch the folder with yet');
+
+  const { next, order, hooks } = spare();
+  await session.complete(next, hooks);
+  assert.equal(session.isPartial, false);
+  assert.deepEqual(next.log, ['mount 3']);
+  assert.deepEqual(order, ['warm', 'swapped']);
+  assert.notEqual(session.knownSignature(), '');
+  assert.equal(session.known().size, 3);
+});
+
+test('few finished tasks are read at once', async () => {
+  const disk = fakeDisk(BIG);
+  const c = client();
+  const session = new VaultSession({ client: c, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 2 });
+  await session.load();
+  assert.equal(session.isPartial, false);
+  assert.deepEqual(c.log, ['mount 3']);
+});
+
+test('a write waits until the whole vault is read, and then goes to the engine that holds it', async () => {
+  const disk = fakeDisk(BIG);
+  const first = client();
+  const session = new VaultSession({ client: first, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1 });
+  await session.load();
+  first.log.length = 0;
+
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const { next, hooks } = spare();
+  const done = session.complete(next, { ...hooks, warm: () => held });
+  const write = session.ops(REQUEST);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  assert.deepEqual(first.log, [], 'nothing is written over a vault read in part');
+  assert.equal(session.isWriting, true);
+  release();
+  await done;
+  await write;
+  assert.deepEqual(first.log, []);
+  assert.ok(next.log.includes('call ops 2026-10-29'), next.log.join());
+});
+
+test('when reading the rest fails, the next write reads the whole folder first', async () => {
+  const disk = fakeDisk(BIG);
+  const first = client();
+  const session = new VaultSession({ client: first, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1 });
+  await session.load();
+  first.log.length = 0;
+
+  const { next, hooks } = spare();
+  next.failMount = true;
+  await assert.rejects(session.complete(next, hooks));
+  assert.equal(session.isStale, true);
+  await session.ops(REQUEST);
+  assert.equal(first.log[0], 'mount 3');
+  assert.equal(session.isPartial, false);
+});
+
+test('a folder with only finished tasks is a vault, read as a whole', async () => {
+  const disk = fakeDisk({ 'A/Backlog/TASKS/d1.md': 'done', 'A/Backlog/TASKS/d2.md': 'done' });
+  const c = client();
+  const session = new VaultSession({ client: c, handle: disk.root, root: '/vault', today: () => '2026-10-29', partialAbove: 1, checkVault: true });
+  await session.load();
+  assert.equal(session.isPartial, false);
+  assert.deepEqual(c.log, ['mount 2']);
+});

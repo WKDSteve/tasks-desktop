@@ -148,6 +148,31 @@ async function openFolderEngine(handle: DirHandle): Promise<FolderEngine> {
   }
 }
 
+/**
+ * With more finished tasks than this the page draws its first picture without them and reads the whole vault behind it,
+ * into a second engine (`VaultSession.complete`): an engine that takes in a big vault answers nothing else for tens of
+ * seconds.
+ */
+const PARTIAL_ABOVE = 1500;
+
+/** An engine of its own, for the whole vault of a page that started without its finished tasks. */
+async function spareEngine(): Promise<{ client: WorkerClient; close(): void }> {
+  const parts = await loadParts((id) => document.getElementById(id)?.textContent ?? null);
+  const worker = startBlobWorker(parts.worker, { Blob, URL, Worker }, workerUrl);
+  const client = new WorkerClient(worker);
+  const close = () => {
+    client.close();
+    worker.terminate();
+  };
+  try {
+    await client.init(engineInit(parts));
+  } catch (error) {
+    close();
+    throw error;
+  }
+  return { client, close };
+}
+
 // The vault the person opened: the folder, its copy in the engine and what the page knows of the files on disk.
 let vault: VaultSession | null = null;
 // The signature of the folder as the page knows it (taken before it was read): where the look at the folder starts.
@@ -176,6 +201,7 @@ const entry = new Entry({
       readOnly,
       checkVault: true,
       root: ROOT,
+      partialAbove: PARTIAL_ABOVE,
       today: () => localDay(new Date()),
       onSignature: (known) => watcher?.accept(known),
       // The decisions of `areas.json` changed (or it could not be read): the app asks for the areas again.
@@ -226,8 +252,11 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
   const { client, parts } = await started;
   const session = vault as VaultSession;
   const lock = parts.bundle.engine;
+  // The engine the page asks: `client`, until the one that holds the whole vault takes its place.
+  let live: WorkerClient = client;
+  const engine = { call: (...args: Parameters<WorkerClient['call']>) => live.call(...args) };
 
-  const web = createBrowserHub(client, {
+  const web = createBrowserHub(engine, {
     root: ROOT,
     // The class of each area, from the `areas.json` of the folder as the session read it last.
     classes: (area) => session.classOf(area),
@@ -271,7 +300,8 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
   });
   hub = web;
   // A static copy of the files cannot be looked at again; to see changes the person chooses the folder again.
-  if (!readOnly) {
+  const startWatcher = () => {
+    if (readOnly) return;
     watcher = watchFolder(signature, {
       signature: () => session.signature(),
       onChange: async () => {
@@ -293,7 +323,9 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
         };
       },
     });
-  }
+  };
+  // A partial vault has nothing to compare the folder with yet: its watcher starts once everything is read.
+  if (!session.isPartial) startWatcher();
 
   const work = new Work();
   const fetchFn = work.watch(web.fetch);
@@ -399,7 +431,7 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
       readOnly,
       call: async (method, params) => {
         await session.idle();
-        const answer = await client.call(method, JSON.stringify({ params }), { root: ROOT });
+        const answer = await engine.call(method, JSON.stringify({ params }), { root: ROOT });
         const doc = JSON.parse(answer.text) as Record<string, unknown>;
         if (answer.code !== null) throw new Error(String(doc['message'] ?? answer.code));
         return doc;
@@ -411,6 +443,36 @@ async function begin(folder: string | null, name: string, readOnly: boolean, fro
       ask: dialogAsk(document, words, name),
       words,
     });
+  }
+  if (session.isPartial) {
+    const say = (key: Parameters<typeof entryTexts.text>[1], kind: 'ok' | 'error') => {
+      state.toast = { kind, text: entryTexts.text(spoken(state.lang), key) };
+    };
+    say('web.loading.rest', 'ok');
+    void spareEngine()
+      .then(({ client: spare, close }) =>
+        session
+          .complete(spare, {
+            warm: () => spare.call('snapshot', null, { root: ROOT, today: localDay(new Date()) }),
+            swapped: () => {
+              live = spare;
+            },
+          })
+          .catch((error: unknown) => {
+            close();
+            throw error;
+          }),
+      )
+      .then(
+        () => {
+          signature = session.knownSignature();
+          // The lists and figures are asked again, and what shows finished tasks: there were none until now.
+          web.notify({ finished: true });
+          say('web.loading.done', 'ok');
+        },
+        () => say('web.loading.failed', 'error'),
+      )
+      .finally(startWatcher);
   }
   // A link to a view of the tab Learning plans not built yet, pasted into the open page: the history leaves it.
   window.addEventListener('hashchange', () => {

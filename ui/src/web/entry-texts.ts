@@ -41,6 +41,9 @@ const EN = {
   'web.entry.github.too_large': 'it is too large to read in the browser.',
   'web.readonly.github': 'Read only: the page shows a repository on GitHub as it was when you opened it. Load the page again for newer files; to change tasks open a clone as a folder.',
   'write.read_only_github': 'Nothing was saved: this page shows a repository on GitHub, read only. To change tasks open a clone as a folder, or use Neovim or the app.',
+  'web.loading.rest': 'Finished tasks are still being read. Figures and history are complete in a moment; a change waits until then.',
+  'web.loading.done': 'Everything is read.',
+  'web.loading.failed': 'The finished tasks could not be read in the background; the next change reads the whole folder again.',
 };
 
 const DE: typeof EN = {
@@ -80,6 +83,9 @@ const DE: typeof EN = {
   'web.entry.github.too_large': 'es ist zu groß, um es im Browser zu lesen.',
   'web.readonly.github': 'Nur lesen: Die Seite zeigt den Stand eines Repositorys auf GitHub, wie er beim Öffnen war. Für neuere Dateien die Seite neu laden; zum Ändern einen Klon als Ordner öffnen.',
   'write.read_only_github': 'Nichts gespeichert: Die Seite zeigt ein Repository auf GitHub nur lesend. Zum Ändern einen Klon als Ordner öffnen, Neovim oder die App nehmen.',
+  'web.loading.rest': 'Erledigte Tasks werden noch gelesen. Zahlen und Verlauf sind gleich vollständig; eine Änderung wartet so lange.',
+  'web.loading.done': 'Alles ist gelesen.',
+  'web.loading.failed': 'Die erledigten Tasks ließen sich im Hintergrund nicht lesen; die nächste Änderung liest den ganzen Ordner neu.',
 };
 
 export type EntryKey = keyof typeof EN;
