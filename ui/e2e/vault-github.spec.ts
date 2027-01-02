@@ -10,7 +10,7 @@ import { endOwn, linkOf, startOwn } from './own-hub';
 import { removeTree, tempDir } from '../web/tmp.mjs';
 
 // The button "GitHub" where a vault is chosen, in the page of the real hub. GitHub is never asked in a test: the page's
-// four questions are answered here, in the form the hub answers them (crates/hub-testkit/tests/it/github_vault.rs).
+// questions are answered here, in the form the hub answers them (crates/hub-testkit/tests/it/github_vault.rs).
 
 test.use({ locale: 'en-US' });
 
@@ -97,6 +97,51 @@ test('the dialog Vaults takes the folder of a repository of GitHub into its form
     await expect(dialog).toBeVisible();
   } finally {
     await endOwn(hub);
+    removeTree(root, { retries: 30, delay: 200 });
+  }
+});
+
+test('while nobody is signed in, the picker signs in with a code for GitHub and then shows the repositories; axe', async ({ page }) => {
+  test.slow();
+  const root = tempDir('github-sign-in');
+  const config = join(root, 'config');
+  mkdirSync(config);
+  const port = await freePort();
+  const child = await startEmpty(config, port);
+  try {
+    await watchViolations(page);
+    let signedIn = false;
+    const asked: string[] = [];
+    await page.route('**/api/tasks/github_*', async (route) => {
+      const name = new URL(route.request().url()).pathname.split('/').pop() ?? '';
+      const step = (route.request().postDataJSON() as { step?: string }).step;
+      asked.push(step ? `${name} ${step}` : name);
+      if (name === 'github_account') return route.fulfill({ json: signedIn ? { login: 'me', repos: REPOS, more: false } : { problem: 'signed_out' } });
+      if (step === 'start') return route.fulfill({ json: { job: 's1', code: '1A2B-3C4D' } });
+      if (step === 'stop') return route.fulfill({ json: { ok: true } });
+      // As the hub: the answer waits a while and then says that GitHub still waits.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return route.fulfill({ json: { state: signedIn ? 'done' : 'working' } });
+    });
+    await page.goto(linkOf(config, port));
+    await page.getByRole('button', { name: 'GitHub …' }).click({ timeout: 15_000 });
+    const picker = page.getByRole('dialog', { name: 'Repository on GitHub' });
+    await expect(picker.getByText('Nobody is signed in to GitHub')).toBeVisible();
+    expect(asked).toEqual(['github_account']);
+    await picker.getByRole('button', { name: 'Sign in to GitHub' }).click();
+    await expect(picker.getByText('1A2B-3C4D')).toBeVisible();
+    await expect(picker.getByRole('link', { name: 'Open github.com/login/device' })).toHaveAttribute('href', 'https://github.com/login/device');
+    await expectAccessible(page, 'the one-time code for GitHub');
+
+    // Stop ends it in the hub too, and the button is there again.
+    await picker.getByRole('button', { name: 'Stop' }).click();
+    await expect.poll(() => asked.at(-1)).toBe('github_sign_in stop');
+    await picker.getByRole('button', { name: 'Sign in to GitHub' }).click();
+    await expect(picker.getByText('1A2B-3C4D')).toBeVisible();
+    signedIn = true;
+    await expect(picker.getByRole('button', { name: /me\/notes-vault/ })).toBeVisible();
+  } finally {
+    await endOwn({ child, origin: '' });
     removeTree(root, { retries: 30, delay: 200 });
   }
 });
