@@ -2,4 +2,4 @@
 # `tools/build-mobile.py --shell` into mobile/dist-page/. Separate from ../mobile.lock: the page the hub serves under
 # /m/ moves on its own.
 repo   = https://github.com/WKDSteve/tasks-mobile
-commit = 5411347ded8fbd4f8beb1d99802a34beeb036837
+commit = e7a10f8fa78e857c1d1d02f7337eaa77a73e6644
