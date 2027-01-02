@@ -233,11 +233,23 @@ fn probe(main: tauri::WebviewWindow) {
             }
             std::thread::sleep(Duration::from_millis(250));
         }
+        // The first line before the windows are asked: a stuck event loop would block the questions, not this.
         eprintln!(
             "smoke: not every window held a session after {} s ({} open)",
             SMOKE_LIMIT.as_secs(),
             main.app_handle().webview_windows().len()
         );
+        let windows = main
+            .app_handle()
+            .webview_windows()
+            .into_iter()
+            .map(|(label, window)| window::SmokeWindow {
+                label,
+                title: window.title().unwrap_or_default(),
+                url: window.url().map(String::from).unwrap_or_default(),
+            })
+            .collect();
+        eprintln!("{}", window::smoke_report(windows));
         main.app_handle().exit(1);
     });
 }

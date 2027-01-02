@@ -48,18 +48,29 @@ pub fn pairing(origin: &str, code: &str) -> Option<String> {
     ))
 }
 
-/// What `--smoke` runs in its windows again and again: the title says whether the page holds a session. The shell
-/// reads it through the title (no IPC). A window that is still empty (`about:blank`) does not count: it may see the
-/// session of the page that opened it already. Only the smoke test runs it.
+/// What `--smoke` runs in its windows again and again: the title says whether the page holds a session, and if it does
+/// not, how far it got ([`SMOKE_WAITING`]: its load state, whether the code was handed over, and what it shows, which is
+/// where a refusal of the hub stands). The shell reads it through the title (no IPC). A window that is still empty
+/// (`about:blank`) does not count: it may see the session of the page that opened it already. Never the code or the
+/// session themselves. Only the smoke test runs it.
 #[must_use]
 pub fn smoke_probe() -> String {
     format!(
-        "(() => {{ try {{ if (window.location.protocol === 'http:' && window.sessionStorage.getItem('{SESSION_KEY}') !== null) document.title = '{SMOKE_PAIRED}'; }} catch {{}} }})();"
+        "(() => {{ try {{ if (window.location.protocol !== 'http:') return; \
+         const store = window.sessionStorage; \
+         if (store.getItem('{SESSION_KEY}') !== null) {{ document.title = '{SMOKE_PAIRED}'; return; }} \
+         const shown = ((document.body && document.body.innerText) || '').replace(/\\s+/g, ' ').trim().slice(0, 200); \
+         document.title = '{SMOKE_WAITING}: ' + document.readyState + ', code ' \
+         + (store.getItem('{HANDED_KEY}') === null ? 'not handed over' : 'handed over') \
+         + ', the page shows: ' + shown; }} catch {{}} }})();"
     )
 }
 
 /// The title [`smoke_probe`] gives a page that holds a session.
 pub const SMOKE_PAIRED: &str = "tasks-app smoke: paired";
+
+/// How the title of [`smoke_probe`] begins for a page that holds no session (yet).
+pub const SMOKE_WAITING: &str = "tasks-app smoke: waiting";
 
 /// The title the quick-capture page sets once its dialog is done (created or cancelled): by it the shell hides the
 /// capture window and reloads it (`window::open_capture`, `window::guarded`). It matches `ui/src/lib/captureWindow.ts`
@@ -105,6 +116,10 @@ mod tests {
     fn the_probe_sets_the_title_it_is_read_by() {
         assert!(smoke_probe().contains(SMOKE_PAIRED));
         assert!(smoke_probe().contains(SESSION_KEY));
+        assert!(smoke_probe().contains(SMOKE_WAITING));
+        // It says whether the code arrived, never what it is.
+        assert!(smoke_probe().contains(HANDED_KEY));
+        assert!(!smoke_probe().contains(PAIR_GLOBAL));
     }
 
     #[test]

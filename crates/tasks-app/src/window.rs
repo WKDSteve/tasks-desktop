@@ -7,6 +7,7 @@
 //! board drags cards with HTML drag and drop, which the handler of the shell would take away on Windows). Back and
 //! forward by Alt+arrow and the mouse buttons 4 and 5 are WebView2's own and stay on.
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
@@ -30,6 +31,47 @@ pub const DETACHED_PREFIX: &str = "window-";
 pub const CAPTURE: &str = "capture";
 
 static NEXT: AtomicUsize = AtomicUsize::new(1);
+
+/// `--smoke`: what the page of each window last said about itself through its title ([`script::smoke_probe`]), by label.
+static SMOKE_SAID: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+
+/// One window of a smoke run, for [`smoke_report`].
+pub struct SmokeWindow {
+    pub label: String,
+    pub title: String,
+    pub url: String,
+}
+
+/// What a smoke run that gave up says about its windows: one line each, by label, with the window's title, its address
+/// and whether its page holds a session.
+#[must_use]
+pub fn smoke_report(mut windows: Vec<SmokeWindow>) -> String {
+    let said = SMOKE_SAID
+        .lock()
+        .map(|said| said.clone())
+        .unwrap_or_default();
+    windows.sort_by(|a, b| a.label.cmp(&b.label));
+    windows
+        .iter()
+        .map(|window| smoke_line(window, said.get(&window.label).map(String::as_str)))
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+fn smoke_line(window: &SmokeWindow, said: Option<&str>) -> String {
+    let SmokeWindow { label, title, url } = window;
+    let session = match said {
+        Some(said) if said == script::SMOKE_PAIRED => "holds a session".to_owned(),
+        Some(said) => {
+            let detail = said
+                .trim_start_matches(script::SMOKE_WAITING)
+                .trim_start_matches(": ");
+            format!("no session; {detail}")
+        }
+        None => "no answer from its page (not loaded, or not the page of the hub)".to_owned(),
+    };
+    format!("smoke: {label} (title {title:?}, {url}): {session}")
+}
 
 /// What the windows of one run share.
 #[derive(Debug, Clone, Copy)]
@@ -293,6 +335,15 @@ fn guarded<'a, R: Runtime, M: Manager<R>>(
             Nav::Refuse => NewWindowResponse::Deny,
         })
         .on_document_title_changed(move |window, title| {
+            let waiting = title.starts_with(script::SMOKE_WAITING);
+            if shell.smoke && (waiting || title == script::SMOKE_PAIRED) {
+                if let Ok(mut said) = SMOKE_SAID.lock() {
+                    said.insert(window.label().to_owned(), title.clone());
+                }
+                if waiting {
+                    return;
+                }
+            }
             if capture {
                 // The capture window: its page sets this title when its dialog is done. Put the window away and reload
                 // it, so the next hotkey finds a fresh, empty dialog; the session in its storage survives the reload,
@@ -346,6 +397,28 @@ fn open_in_browser(link: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_smoke_run_that_gave_up_says_of_every_window_what_its_page_did() {
+        let window = SmokeWindow {
+            label: MAIN.to_owned(),
+            title: "Tasks".to_owned(),
+            url: "http://127.0.0.1:1/".to_owned(),
+        };
+        assert_eq!(
+            smoke_line(&window, Some(script::SMOKE_PAIRED)),
+            "smoke: main (title \"Tasks\", http://127.0.0.1:1/): holds a session"
+        );
+        let waiting = format!(
+            "{}: loading, code not handed over, the page shows: x",
+            script::SMOKE_WAITING
+        );
+        assert_eq!(
+            smoke_line(&window, Some(&waiting)),
+            "smoke: main (title \"Tasks\", http://127.0.0.1:1/): no session; loading, code not handed over, the page shows: x"
+        );
+        assert!(smoke_line(&window, None).ends_with("(not loaded, or not the page of the hub)"));
+    }
 
     #[test]
     fn a_closed_main_is_opened_again_and_an_open_one_is_shown() {
