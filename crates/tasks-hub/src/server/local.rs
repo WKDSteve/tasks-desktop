@@ -47,6 +47,7 @@ const ACTIONS: [(&str, &[&str]); 5] = [
             "setup_nvim",
             // A clone into a folder from the dialog, and the programs that make it.
             "github_account",
+            "github_sign_in",
             "github_choose",
             "github_job",
             "github_stop",

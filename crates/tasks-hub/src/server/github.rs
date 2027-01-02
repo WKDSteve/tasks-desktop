@@ -6,7 +6,9 @@
 
 use std::path::{Path, PathBuf};
 
-use appkit_hub::github::{Choice, Choices, Github, Problem, Progress, RepoAddress, Step};
+use appkit_hub::github::{
+    Choice, Choices, Github, Problem, Progress, RepoAddress, SignInStep, SignIns, Step,
+};
 use serde_json::Value;
 
 use super::*;
@@ -18,6 +20,7 @@ const JOB_NAME: usize = 32;
 pub(super) struct GithubVaults {
     github: Github,
     choices: Choices<Value>,
+    sign_ins: SignIns,
 }
 
 impl GithubVaults {
@@ -25,6 +28,7 @@ impl GithubVaults {
         Self {
             github,
             choices: Choices::default(),
+            sign_ins: SignIns::default(),
         }
     }
 }
@@ -59,6 +63,24 @@ pub(super) async fn github_account(State(st): State<Arc<Shared>>, body: Bytes) -
             Ok(account) => json!(account),
             Err(why) => problem(why),
         },
+    };
+    axum::Json(answer).into_response()
+}
+
+/// `POST /api/tasks/github_sign_in` `{ "step": "start" }`, `{ "step": "wait", "job" }` or `{ "step": "stop", "job" }`:
+/// let `gh` sign in after a click. What it runs, and that only the one-time code of it is told, is the kit's
+/// ([`SignIns`]).
+pub(super) async fn github_sign_in(State(st): State<Arc<Shared>>, body: Bytes) -> Response {
+    let Ok(step) = serde_json::from_slice::<SignInStep>(&body) else {
+        return error_body(
+            StatusCode::BAD_REQUEST,
+            "bad_request",
+            "step is start, or wait or stop with the job",
+        );
+    };
+    let answer = match st.rt().github.clone() {
+        None => problem(Problem::NoGh),
+        Some(hub) => hub.sign_ins.answer(&hub.github, step).await,
     };
     axum::Json(answer).into_response()
 }

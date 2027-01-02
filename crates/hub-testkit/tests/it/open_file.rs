@@ -379,6 +379,7 @@ async fn as_a_server_the_hub_does_nothing_on_its_machine() {
         ("cloud_copy", r#"{"ref":"dropbox:a"}"#),
         ("setup_vault", "{}"),
         ("github_account", "{}"),
+        ("github_sign_in", r#"{"step":"start"}"#),
         ("github_choose", r#"{"repo":"me/notes","step":"choose"}"#),
         ("github_job", r#"{"job":"0"}"#),
         ("github_stop", r#"{"job":"0"}"#),
