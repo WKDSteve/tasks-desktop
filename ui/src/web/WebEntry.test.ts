@@ -5,18 +5,22 @@ import { render } from 'svelte/server';
 import { describe, expect, it } from 'vitest';
 import WebEntry from './WebEntry.svelte';
 import type { EntryState } from './entry';
+import { GithubVault } from './github-vault';
 
 /** A machine that is only a state: the page reads `state` and subscribes. */
 const machine = (state: EntryState) => ({ state, subscribe: () => () => {}, pick() {}, openRecent() {}, forget() {} });
 const html = (state: EntryState, lang: 'en' | 'de' = 'en') =>
-  render(WebEntry, { props: { entry: machine(state), lang } as never }).body.replace(/<!--.*?-->/g, '');
+  render(WebEntry, { props: { entry: machine(state), lang, github: new GithubVault() } as never }).body.replace(/<!--.*?-->/g, '');
 
 describe('the way in', () => {
   it('says why a browser that cannot choose a folder cannot, and offers no picker', () => {
     const missing = html({ step: 'unsupported', reason: 'missing' });
     expect(missing).toContain('role="alert"');
     expect(missing).toContain('File System Access API');
-    expect(missing).not.toContain('<button');
+    expect(missing).not.toContain('Choose folder');
+    // A repository can still be read there; outside a secure context its files could not be checked.
+    expect(missing).toContain('GitHub …');
+    expect(html({ step: 'unsupported', reason: 'insecure' })).not.toContain('<button');
     expect(html({ step: 'unsupported', reason: 'insecure' })).toContain('secure context');
     expect(html({ step: 'unsupported', reason: 'missing' }, 'de')).toContain('kann keinen Ordner wählen');
   });
@@ -41,6 +45,13 @@ describe('the way in', () => {
     expect(out.match(label('Forget'))).toHaveLength(3);
     expect(out).toContain('needs your permission');
     expect(out).toContain('The browser asks again');
+  });
+
+  it('offers a repository of GitHub, and says what the page speaks to and when', () => {
+    const out = html({ step: 'choose', notice: null, recent: [], readOnly: false });
+    expect(out).toContain('GitHub …');
+    expect(out).toContain('Only when you choose this and type a token does the page speak to api.github.com');
+    expect(html({ step: 'choose', notice: null, recent: [], readOnly: false }, 'de')).toContain('spricht die Seite mit api.github.com');
   });
 
   it('shows no list and no hint when nothing was used before', () => {
@@ -95,7 +106,7 @@ describe('the way in', () => {
 
   it('shows the reading, and the files that were left out', () => {
     expect(html({ step: 'opening', name: 'work' })).toContain('Reading work ...');
-    const done = html({ step: 'open', name: 'work', files: 9, skipped: [{ path: 'a', reason: 'too-large' }, { path: 'b', reason: 'unreadable' }], folder: null, readOnly: false });
+    const done = html({ step: 'open', name: 'work', files: 9, skipped: [{ path: 'a', reason: 'too-large' }, { path: 'b', reason: 'unreadable' }], folder: null, readOnly: false, from: 'folder' });
     expect(done).toContain('2 files were left out');
     expect(html({ step: 'opening', name: 'arbeit' }, 'de')).toContain('Lese arbeit ...');
   });

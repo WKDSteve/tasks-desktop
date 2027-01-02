@@ -5322,6 +5322,17 @@ describe('writing', () => {
       });
     });
 
+    it('gives the reason of the page when the browser is not why nothing is saved', async () => {
+      const m = make({ token: 't', mode: 'web', readOnly: true, readOnlyWords: (lang) => ({ banner: `banner ${lang}`, refused: `refused ${lang}` }) });
+      m.hub.doc = snapshot([task('pub/a', { etag: 'e1' })]);
+      await m.app.start(null);
+      m.app.stop();
+      await m.app.setField('pub/a', 'prio', 1);
+      expect(m.hub.sent).toEqual([]);
+      expect(m.app.toast?.text).toBe(`refused ${m.app.lang}`);
+      expect(m.app.readOnlyWhy.banner).toBe(`banner ${m.app.lang}`);
+    });
+
     it('a page that shows the vault read only locks its controls and sends no change at all', async () => {
       const m = make({ token: 't', mode: 'web', readOnly: true });
       m.hub.doc = snapshot([task('pub/a', { etag: 'e1' })]);

@@ -117,8 +117,8 @@ tasks-hub areas propose [--private=a,b] [--write] | check
 ## In the browser, without installing
 
 For a machine where no program may be installed: the page runs alone in Chrome or Edge (in Firefox and Safari read only) from one HTML file,
-`tasks.html`, with the tasks.nvim engine inside it. There is no hub, no server and no network request (the page's CSP forbids
-one).
+`tasks.html`, with the tasks.nvim engine inside it. There is no hub and no server. The page makes no network request unless
+you choose *GitHub …* (below); its CSP lets it reach `https://api.github.com` and nothing else.
 
 1. Get the file: `git clone` (later `git pull`) of the public repository
    [tasks-web](https://github.com/WKDSteve/tasks-web), which is built again after each green CI run of `main` that changes the page; compare `Get-FileHash tasks.html` with `SHA256SUMS`. The start
@@ -130,7 +130,7 @@ one).
    window of its own, `/shortcut` for a shortcut on the desktop and in the Start menu). Without the script: Options >
    "Create a shortcut ..." in the page gives the line for Windows' "New > Shortcut" (Chrome as a window of its own, or
    the plain address); Chrome saves no downloaded `.lnk` or `.url`, so the page offers none.
-3. Press "Choose folder ..." and pick the vault folder. The page reads the `*.md` files, `areas.json`,
+3. Press "Choose folder ..." and pick the vault folder (or *GitHub …*, see below). The page reads the `*.md` files, `areas.json`,
    `area-groups.json` and `tasks-vault.json` into memory (`.git` and hidden folders are skipped); of the files below an
    `assets/` folder (the attachments of a task, a meeting, an entry of a list) it notes only the name, size and time,
    never the content, except the boards of the drawing surface. A folder with no area
@@ -1055,8 +1055,8 @@ choose, and that copy is your vault to look around in; the page says what is cop
 written before you chose the folder and nothing that is there is written over;
 or *GitHub …*: search the repositories of your account or give an address, and the hub clones the one you take into a
 folder you choose; a clone that is there already in `REPOS_DIR` is offered instead. It needs `git`, and for the list and for
-private repositories the [GitHub CLI](https://cli.github.com) signed in once with `gh auth login`. GitHub is asked only
-after that click. The dialog *Vaults* has the same button),
+private repositories the [GitHub CLI](https://cli.github.com) signed in once:
+*Sign in to GitHub* in that window does it, or `gh auth login`. GitHub is asked only after that click. The dialog *Vaults* has the same button),
 for Neovim in the file dialog when none is found (the hub runs `nvim.exe --version` before it keeps it), and offers
 to install the program to your user folder (no administrator rights; with a link on the desktop and the start at
 login if you want them), or to replace another installed version. The installation stops the hub, copies the
@@ -1231,6 +1231,15 @@ and used as described under "In the browser, without installing". Its built file
   picker (a policy of the organisation), a folder that is gone and a folder over the budget come back to the start
   page with their reason; a browser without the API, or a page that is not a secure context, is told so and offers
   no picker. `web/entry.test.mjs` and `src/web/WebEntry.test.ts` run it without a browser.
+- **A repository on GitHub.** *GitHub …* on the start page reads a vault out of a repository without a clone, **read
+  only**: `ui/src/web/GithubEntry.svelte` (the picker of `appkit-ui`) over `ui/src/web/github-vault.ts` (a folder in
+  memory, `appkit-web/github-folder`). It needs a token of GitHub: the button opens GitHub's page for a new fine-grained
+  one with the right *Contents: read* filled in. The token is kept in the memory of the page and nowhere else, so it is
+  typed again after a reload, and so is the choice. The page shows the newest commit of the default branch as it was when
+  it was opened; who claims a task is not shown, because claims are kept in the git folder. **The limit:** the CSP of the
+  page cannot change while it runs, so it allows `https://api.github.com` from the start. That nothing is asked before the
+  click and a token is held by the page's own code, not by the browser; `ui/e2e-web/github.spec.ts` and the test that
+  ends every other flow without a request check it.
 - **Switching vaults.** `ui/src/web/vault-switch.ts`: the menu Project lists the folders used before (`FolderVaults`,
   the access of each read with `permissionOf`). A click asks for a dropped access inside itself (`grantAccess`), puts
   the id of the folder (only the id) into the tab's `sessionStorage` (`tasks-web.switch-to`) and loads the page again
@@ -1298,8 +1307,8 @@ and used as described under "In the browser, without installing". Its built file
   title), which writes `ui/dist-web/tasks.html` and `SHA256SUMS`: the script inline, the four
   parts of the engine (worker, WASM, Lua sources, vim shim), the style and the long texts (the documents, the reference
   of the engine, the emoji names) gzip-compressed as base64, and a policy as a meta tag
-  (`default-src 'none'; connect-src 'none'; worker-src blob:` and the like: no request of any kind, no outside
-  source). The build refuses a shell that loads something (a `src`, a `href`, a URL, a refresh, a stray script).
+  (`default-src 'none'; connect-src https://api.github.com; worker-src blob:` and the like: nothing is loaded from
+  outside, and one address can be asked, for a vault on GitHub). The build refuses a shell that loads something (a `src`, a `href`, a URL, a refresh, a stray script).
   `web/text-parts.mjs` takes the long texts out of the script; they are unpacked when Look up, the documentation or the
   choice of an emoji first asks for them, and a damaged part is said there while the rest of the page works on. The words
   of the page itself stay in the script, in both languages. A browser without `DecompressionStream` unpacks with

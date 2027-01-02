@@ -63,7 +63,10 @@ export type EntryState =
    * for this folder alone, its list cache, is named by it. The engine's `vault.id` is the name of the mount point and is
    * the same for every folder, so it cannot tell two folders apart.
    */
-  | { step: 'open'; name: string; files: number; skipped: SkippedFile[]; folder: string | null; readOnly: boolean };
+  | { step: 'open'; name: string; files: number; skipped: SkippedFile[]; folder: string | null; readOnly: boolean; from: VaultSource };
+
+/** Where the files come from: a folder of this machine, or a repository on GitHub (read only, in memory). */
+export type VaultSource = 'folder' | 'github';
 
 export interface MountedVault {
   files: number;
@@ -237,7 +240,12 @@ export class Entry {
     await this.start();
   }
 
-  private async enter(handle: DirHandleLike, readOnly: boolean): Promise<void> {
+  /** A repository the person chose on GitHub, as a folder in memory (github-vault.ts). Like one read through an input, it is not written and not remembered. */
+  async openGithub(folder: DirHandleLike): Promise<void> {
+    await this.enter(folder, true, 'github');
+  }
+
+  private async enter(handle: DirHandleLike, readOnly: boolean, from: VaultSource = 'folder'): Promise<void> {
     this.set({ step: 'opening', name: handle.name });
     try {
       const mounted = await this.deps.open(handle, readOnly);
@@ -252,7 +260,7 @@ export class Entry {
           // the next start simply does not list this folder
         }
       }
-      this.set({ step: 'open', name: handle.name, files: mounted.files, skipped: mounted.skipped, folder, readOnly });
+      this.set({ step: 'open', name: handle.name, files: mounted.files, skipped: mounted.skipped, folder, readOnly, from });
     } catch (error) {
       const name = typeof error === 'object' && error !== null ? (error as { name?: unknown }).name : undefined;
       if (error instanceof FolderLimitError) return this.start({ code: 'limit', detail: error.message });
