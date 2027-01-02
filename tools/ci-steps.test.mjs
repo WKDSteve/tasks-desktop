@@ -85,6 +85,18 @@ test("rust: the temp dir is counted only after all tests ran through", () => {
   }
 });
 
+// The 10 GB of the repository's cache (2027-01-02: 12 GB, six copies of the shell's target): GitHub then dropped the
+// publication dates of the lock-age step, and every run asked crates.io for all of them again.
+test("cache: only main saves the big cache of the shell", () => {
+  assert.match(jobText("shell"), /prefix-key: v1-shell\n(?: *#[^\n]*\n)* *save-if: \$\{\{ github\.ref == 'refs\/heads\/main' \}\}\n/);
+});
+
+test("cache: main keeps the lock-age dates when it takes hygiene over", () => {
+  assert.equal(jobIf("lock-age-dates"), "${{ github.ref == 'refs/heads/main' && fromJSON(needs.plan.outputs.results).hygiene == 'reuse' }}");
+  assert.match(jobText("lock-age-dates"), /uses: WKDSteve\/appkit\/ci-kit\/lock-age@[0-9a-f]{40} /);
+  assert.match(jobText("lock-age-dates"), /\n {4}continue-on-error: true\n/, "the dates must not turn a green run of main red");
+});
+
 test("ui and hygiene: the checks do not wait for each other", () => {
   const ui = steps("ui");
   const install = find(ui, "pnpm install --frozen-lockfile");

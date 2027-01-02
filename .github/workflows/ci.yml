@@ -202,6 +202,23 @@ jobs:
           cmp "${RUNNER_TEMP}/golden.md" ui/src/lib/fixtures/sheet-block.golden.md
           cmp "${RUNNER_TEMP}/golden.sha" ui/src/lib/fixtures/sheet-block.SHA256
 
+  # main takes over the result of hygiene, so its lock-age step never runs there, and dates a branch ci/<name> saves are
+  # seen by that branch only. This job keeps them in the cache of main, which every branch reads. It gates nothing:
+  # hygiene has checked the same lock file already, so a refusal of crates.io must not stop the rolling build.
+  lock-age-dates:
+    needs: plan
+    if: ${{ github.ref == 'refs/heads/main' && fromJSON(needs.plan.outputs.results).hygiene == 'reuse' }}
+    continue-on-error: true
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0 (node24)
+        with:
+          persist-credentials: false
+      - uses: WKDSteve/appkit/ci-kit/lock-age@0b756015e540c82747aac77b470bd83269d3f1bc # v0.128.0
+        with:
+          min-days: "7"
+
   ui:
     needs: plan
     if: ${{ fromJSON(needs.plan.outputs.results).ui != 'reuse' }}
@@ -738,6 +755,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           prefix-key: v1-shell
+          # About 1.2 GB per system: one copy per branch filled the 10 GB of the repository, and GitHub then dropped
+          # the small lock-age dates. main runs this job on every push; a branch reads what main saved.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - name: Fetch the pinned engine (tasks.nvim) and lib.nvim
         run: |
           commit="$(sed -n 's/^commit *= *//p' engine.lock)"
